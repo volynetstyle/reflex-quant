@@ -8,6 +8,7 @@ and [alien-signals comparison](https://volynetstyle.github.io/reflex-quant/alien
 
 - [REPORT.md](REPORT.md) records the mechanism basis, evidence and provenance.
 - [LOG.md](LOG.md) records witnesses, design decisions and implementation rationale.
+- The dependency reorder report brings together the order bound, physical experiments, and decisions on candidate implementations. [REORDER-FINAL.md](REORDER-FINAL.md)
 - [COST-MODEL.md](COST-MODEL.md) and [EDGE-CHURN.md](EDGE-CHURN.md) examine costs.
 - [ENGINE-FEEDBACK.md](ENGINE-FEEDBACK.md) records V8 guard, deopt and inlining feedback and checked optimization hints.
 - [ACCESS-AUDIT.md](ACCESS-AUDIT.md) records object-access reuse, callback boundaries, stable-read budgets and rejected hot-path reshapes.
