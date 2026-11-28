@@ -221,9 +221,15 @@ function mark(first: Edge): void {
 
 // -------------------------------------------------------------------- read
 
-/** Bring `n` up to date if it is a stale computed, then track it. */
+/**
+ * Bring `n` up to date if it is a stale computed, then track it. A read
+ * outside tracking returns here, as before the split: through `track` it
+ * paid an extra step (static.read-clean 1.22).
+ */
 export function read(n: Node): unknown {
   if ((n.flags & Flag.Pull) !== 0) pull(n);
+
+  if (active === null) return n.value;
 
   return track(n);
 }
