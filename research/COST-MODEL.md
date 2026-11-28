@@ -1,5 +1,8 @@
 # Physical cost model: probes
 
+> The leaf stages and their numbers predate 2.0: `get` there is the unified read of 1.x; since 2.0 a signal is read with `read`, a computed with `compute`.
+
+
 > **Research record.** Reflex Quant is a high-performance JavaScript signals
 > library developed from a written reactive contract. The probes below examine
 > specific implementations and workloads; they are not a current overall

@@ -388,6 +388,11 @@ set(mouse, { x: 150, y: 20 }); // { col: 1, row: 0 }
 > every signal read, and the engine paid for it in loops that read signals
 > (`track.duplicate-64`, `stable.wide-8`). The types keep them apart: `read`
 > takes a `Signal`, `compute` a `Computed`.
+>
+> A read-only view is therefore a `Computed`, not a `Readable`: hand out
+> `computed(() => read(s))`, which can be tracked with `compute`. A
+> `Readable` (either kind) is accepted only by `peek`. In development builds,
+> `read` on a computed throws; in production it would return a stale value.
 
 ## Good to know
 

@@ -112,7 +112,20 @@ export function effect(fn: () => void | (() => void)): Effect {
  * own loop values in registers (one entry for both kinds did not: the
  * computed path's call spilled them).
  */
-export const read: <T>(source: Signal<T>) => T = track as never;
+export const read: <T>(source: Signal<T>) => T = (
+  __DEV__ ? checkedRead : track
+) as never;
+
+/**
+ * Development only: a computed passed to `read` (past the types, from JS or
+ * a cast) would not be brought up to date, and the read would return its
+ * last value, or undefined before its first run, with no error.
+ */
+function checkedRead(n: Node): unknown {
+  if (n.fn !== null)
+    throw new TypeError("read() takes a signal; read a computed with compute()");
+  return track(n);
+}
 
 /** Read a computed, bringing it up to date first, and depend on it. Kernel `read` itself. */
 export const compute: <T>(source: Computed<T>) => T = readComputed as never;

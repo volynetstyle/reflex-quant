@@ -6,6 +6,7 @@ import { compute, batch, computed, effect, read, peek, set, signal, typeOf, untr
 import { idle } from "../src/kernel";
 import type { Node } from "../src/graph";
 import { checkGraph } from "./support/graph";
+import { dev } from "./support/mode";
 
 const asNode = (handle: unknown): Node => handle as Node;
 const sources = (handle: unknown): Node[] => {
@@ -212,5 +213,16 @@ describe("update: a write computed from the current value", () => {
       update(s, (v) => v + 1);
     });
     expect(seen).toEqual([0, 3]);
+  });
+});
+
+describe("read takes a signal", () => {
+  it.runIf(dev)("throws in development when given a computed, which it would not bring up to date", () => {
+    const s = signal(1);
+    const c = computed(() => read(s) * 10);
+    peek(c);
+    set(s, 2);
+    expect(() => read(c as never)).toThrow(TypeError);
+    expect(compute(c)).toBe(20);
   });
 });
