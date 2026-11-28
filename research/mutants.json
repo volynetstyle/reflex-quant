@@ -15,6 +15,7 @@
     "failed": [
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
       "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation",
+      "semantics.test.ts > commits the same way when a callback the execution calls disposes it",
       "structure.test.ts > O2: a direct write executes the computed without a validation walk"
     ]
   },
@@ -269,6 +270,8 @@
       "semantics.test.ts > read, changing write, reread: the next demand executes again (3, 4, 4)",
       "semantics.test.ts > A→B→A after the first observation is a change (P1): the next demand executes again",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
+      "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
+      "semantics.test.ts > a write during validation is a new change: the demand in progress answers as of its start (P3, D6)",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > a version wrap expires the accepted prefix and keeps SKIPPED in the suffix (RQ5)",
       "structure.test.ts > a long drain holds O(queued watchers) slots, not O(deliveries)",
@@ -345,6 +348,7 @@
     "mechanism": "P5: a new observer receives the invalidation that preceded its edge",
     "killed": true,
     "failed": [
+      "semantics.test.ts > a write during validation is a new change: the demand in progress answers as of its start (P3, D6)",
       "validation-delivery.test.ts > checks a pending source on demand after the first computed subscription (RQ1b)",
       "validation-delivery.test.ts > preserves cutoff when a newly linked pending source validates unchanged (RQ1b, P2)",
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)",
@@ -490,6 +494,7 @@
       "semantics.test.ts > a watcher reading the computed sees the disposing execution's value",
       "semantics.test.ts > an unchanged value from the disposing execution keeps the cutoff (P2)",
       "semantics.test.ts > a disposing execution that throws commits nothing and still detaches (F1)",
+      "semantics.test.ts > a write during validation is a new change: the demand in progress answers as of its start (P3, D6)",
       "surface.test.ts > returning prev is a cutoff (P2): equality without a comparator",
       "torture-lifecycle.test.ts > a throwing peek restores the outer tracking context and records nothing",
       "torture-lifecycle.test.ts > validation surfaces it to the writer, before the effect's own try/catch runs (P4)",
@@ -611,6 +616,7 @@
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
+      "semantics.test.ts > a write during validation is a new change: the demand in progress answers as of its start (P3, D6)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (validation, RQ1b/c)",
       "work-stack.test.ts > restores the enclosing cells on success above suspended validation frames"
     ]
@@ -829,6 +835,7 @@
     "failed": [
       "semantics.test.ts > a failed first run leaves no live watcher and no relation",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
+      "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
       "torture-semantics.test.ts > failed initial effect construction leaves no unreachable live watcher"
     ]

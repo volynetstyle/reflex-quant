@@ -69,7 +69,7 @@ export const surfaceVariants = {
   "flush-call": ["set calls flush() (previous release)", ...setFlush],
   "get-function": [
     "read and peek as surface functions around kernel track and peek (an earlier release's form)",
-    [I, "export const read: <T>(source: Signal<T>) => T = track as never;", "export function read<T>(source: Signal<T>): T {\n  return track(source as unknown as Node) as T;\n}"],
+    [I, "export const read: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedRead : track\n) as never;", "export function read<T>(source: Signal<T>): T {\n  return track(source as unknown as Node) as T;\n}"],
     [I, "export const peek: <T>(source: Readable<T>) => T = refresh as never;", "export function peek<T>(source: Readable<T>): T {\n  return refresh(source as unknown as Node) as T;\n}"],
   ],
 };
