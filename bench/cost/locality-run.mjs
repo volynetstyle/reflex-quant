@@ -90,6 +90,18 @@ if (["walk", "splice", "pages"].includes(group)) {
       ["cost", "lb.shuffle@1024"], ["cost", "lb.shuffle@4096"],
       ["learning", "mixed@512"], ["scenarios", "shared-chaotic.64x32"],
     ],
+    // Repeat (research/INDEXED-REPEAT.md): the target set again, plus phase
+    // switching and admitted-consumer churn; stable.wide-256 on its own.
+    "indexed-repeat": [
+      ["learning", "deep-shuffle@1024"], ["learning", "deep-shuffle@4096"],
+      ["cost", "lb.shuffle@4096"], ["learning", "mixed@512"],
+      ["scenarios", "shared-chaotic.64x32"], ["learning", "deep-phases@4096"],
+      ["learning", "deep-churn@1024"], ["learning", "deep-churn@4096"],
+    ],
+    "indexed-wide": [
+      ["scenarios", "stable.wide-256"], ["scenarios", "stable.wide-8"],
+      ["mechanisms", "track.stable-64"], ["mechanisms", "track.stable-1"],
+    ],
     "indexed-local": [
       ["mechanisms", "track.stable-1"], ["mechanisms", "track.stable-64"],
       ["scenarios", "stable.wide-256"], ["scenarios", "branch.switch-100"],
@@ -101,8 +113,8 @@ if (["walk", "splice", "pages"].includes(group)) {
   for (const [suite, id] of programs[group]) {
     add("quant", suite, id, "bench/quant");
     add("A/A", suite, id, "bench/quant");
-    const labels = group === "indexed-target" ? ["witness", "indexed-only"] :
-      group === "indexed-local" ? ["indexed-only"] : ["observe", "thread", "witness"];
+    const labels = group === "indexed-target" || group === "indexed-repeat" ? ["witness", "indexed-only"] :
+      group === "indexed-local" || group === "indexed-wide" ? ["indexed-only"] : ["observe", "thread", "witness"];
     for (const label of labels)
       add(label, suite, id, `reorder-learning/${label}/api`);
   }
