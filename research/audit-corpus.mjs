@@ -89,11 +89,10 @@ function fetchCorpus() {
 }
 
 /**
- * The audit's scripts call the unified `get` of 1.2.0. Since 2.0 a signal is
- * read with `read` and a computed with `compute`; this entry gives the pinned
- * scripts their `get` on top of both, choosing by handle kind, so the corpus
- * keeps testing semantics rather than the API's spelling. With sources that
- * still export `get` (an older `--src`), theirs is used.
+ * The audit's scripts call the unified `get` of 1.2.0, which `src` still
+ * exports (as the same function as `read`). The entry below keeps a
+ * fallback by handle kind for a source without `get`, so the corpus keeps
+ * testing semantics rather than the API's spelling.
  */
 const compatibility = (index) => `export * from ${JSON.stringify(index)};
 import * as q from ${JSON.stringify(index)};

@@ -28,12 +28,12 @@ workload set, not a claim that Quant wins every benchmark. The separate
 [project CI suite](#performance) measures Quant 1.2.0.
 
 ```ts
-import { signal, computed, effect, read, compute, set } from "reflex-quant";
+import { signal, computed, effect, read, set } from "reflex-quant";
 
 const count = signal(0);
 const doubled = computed(() => read(count) * 2);
 
-effect(() => console.log(`count=${read(count)} doubled=${compute(doubled)}`));
+effect(() => console.log(`count=${read(count)} doubled=${read(doubled)}`));
 // count=0 doubled=0
 
 set(count, 1); // count=1 doubled=2
@@ -105,8 +105,8 @@ const total = computed(() => {
 set(qty, 3);
 set(qty, 5); // runs === 0: nobody asked yet
 
-compute(total); // 20, runs === 1
-compute(total); // 20, runs === 1: cached
+read(total); // 20, runs === 1
+read(total); // 20, runs === 1: cached
 ```
 
 ### 3. Effects react to changes
@@ -149,7 +149,7 @@ const displayName = computed(() =>
   read(showFull) ? `${read(first)} ${read(last)}` : read(first),
 );
 
-effect(() => console.log(compute(displayName))); // "Ada"
+effect(() => console.log(read(displayName))); // "Ada"
 
 set(last, "Byron"); //  (nothing: `last` isn't being read right now)
 set(showFull, true); // "Ada Byron"
@@ -168,7 +168,7 @@ const last = signal("Lovelace");
 const upper = computed(() => read(first).toUpperCase());
 const initials = computed(() => read(first)[0] + read(last)[0]);
 
-effect(() => console.log(`${compute(upper)} (${compute(initials)})`));
+effect(() => console.log(`${read(upper)} (${read(initials)})`));
 // ADA (AL)
 
 set(first, "Grace");
@@ -184,7 +184,7 @@ put:
 const n = signal(1);
 const parity = computed(() => (read(n) % 2 === 0 ? "even" : "odd"));
 
-effect(() => console.log(compute(parity))); // "odd"
+effect(() => console.log(read(parity))); // "odd"
 
 set(n, 3); // (nothing: still "odd")
 set(n, 4); // "even"
@@ -242,9 +242,9 @@ const discount = signal(0);
 const subtotal = computed(() =>
   read(items).reduce((sum, i) => sum + i.price * i.qty, 0),
 );
-const total = computed(() => compute(subtotal) * (1 - read(discount)));
+const total = computed(() => read(subtotal) * (1 - read(discount)));
 
-effect(() => console.log(`Total: $${compute(total).toFixed(2)}`));
+effect(() => console.log(`Total: $${read(total).toFixed(2)}`));
 // Total: $11.00
 
 update(items, (list) => [...list, { name: "Juice", price: 5, qty: 1 }]);
@@ -274,7 +274,7 @@ const visible = computed(() => {
 const left = computed(() => read(todos).filter((t) => !t.done).length);
 
 effect(() =>
-  console.log(`${compute(visible).map((t) => t.text).join(", ")} | ${compute(left)} left`),
+  console.log(`${read(visible).map((t) => t.text).join(", ")} | ${read(left)} left`),
 );
 // Write README, Ship 1.2.0 | 1 left
 
@@ -352,7 +352,7 @@ const cell = computed((prev: Cell | undefined) => {
   return prev && prev.col === next.col && prev.row === next.row ? prev : next;
 });
 
-effect(() => console.log(compute(cell))); // { col: 0, row: 0 }
+effect(() => console.log(read(cell))); // { col: 0, row: 0 }
 
 set(mouse, { x: 10, y: 20 }); //  (nothing: same cell)
 set(mouse, { x: 150, y: 20 }); // { col: 1, row: 0 }
@@ -369,8 +369,9 @@ set(mouse, { x: 150, y: 20 }); // { col: 1, row: 0 }
 | `signal(value)`          | Create a writable value.                                                                      |
 | `computed(fn, initial?)` | Create a lazy, cached derived value. `fn(prev)` receives the last committed value.             |
 | `effect(fn)`             | Run `fn` now and again on every change it read. `fn` may return a cleanup function. Returns a handle. |
-| `read(s)`                | Read a signal and **subscribe** the current computation to it.                                |
-| `compute(c)`             | Bring a computed up to date, read it and **subscribe** the current computation to it.         |
+| `read(x)`                | Read a signal or computed and **subscribe** the current computation to it. `get(x)` is the same function (its 1.x name). |
+| `readSignal(s)`          | `read` for a signal only, without the computed path: faster in loops that read many signals.  |
+| `compute(c)`             | `read` for a computed only (the same function, narrowed by type).                             |
 | `peek(x)`                | Read the up-to-date value **without** subscribing.                                            |
 | `set(s, value)`          | Write a signal. Ignored if `Object.is(old, value)`.                                           |
 | `update(s, fn)`          | `set(s, fn(current))`. `fn` runs untracked. If it throws, nothing is written.                 |
@@ -383,16 +384,13 @@ set(mouse, { x: 150, y: 20 }); // { col: 1, row: 0 }
 > the reactive node. Quant allocates no wrapper object or getter closure, so
 > each signal costs one object.
 >
-> **Why two reads?** A signal never needs to be brought up to date, a computed
-> may have to run first. One function for both carried the computed path into
-> every signal read, and the engine paid for it in loops that read signals
-> (`track.duplicate-64`, `stable.wide-8`). The types keep them apart: `read`
-> takes a `Signal`, `compute` a `Computed`.
->
-> A read-only view is therefore a `Computed`, not a `Readable`: hand out
-> `computed(() => read(s))`, which can be tracked with `compute`. A
-> `Readable` (either kind) is accepted only by `peek`. In development builds,
-> `read` on a computed throws; in production it would return a stale value.
+> **Why `readSignal`?** A signal never needs to be brought up to date; a
+> computed may have to run first. `read` serves both, so the computed path is
+> part of every read, and in loops that read many signals the engine pays for
+> it (`track.duplicate-64`, `stable.wide-8`). `readSignal` takes only a
+> `Signal` and has no computed path. Its type keeps computeds out; past the
+> types (plain JS or a cast), development builds throw, and production builds
+> would return a computed's last value without bringing it up to date.
 
 ## Good to know
 
@@ -414,13 +412,13 @@ const history = computed((prev) => [...prev, read(clicks)], [] as number[]);
 
 set(clicks, 1);
 set(clicks, 2);
-compute(history); // [2]   (1 was never observed)
+read(history); // [2]   (1 was never observed)
 ```
 
 If you need every write, append to the log in the code that does the writing,
 not in a computed.
 
-**Errors don't break the graph.** If a computed throws, `compute` rethrows the error
+**Errors don't break the graph.** If a computed throws, `read` rethrows the error
 and the computed keeps its last good value as `prev`. Once its inputs are fixed,
 it recovers on the next read. If an effect throws during creation, it leaves
 nothing running.
@@ -428,7 +426,7 @@ nothing running.
 Two edges of error recovery are worth knowing. When a computed throws while an
 effect is checking whether it must rerun, that check stops there. The effect
 does not rerun until another change reaches it, even if a source the check
-never got to changes in the meantime; `read` and `compute` still return current values.
+never got to changes in the meantime; `read` still returns current values.
 And an effect whose first run throws can run once more before `effect()`
 throws, if that run triggered an update; side effects such as a request are
 not undone by the rollback.

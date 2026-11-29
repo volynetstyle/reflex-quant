@@ -2,7 +2,7 @@
 // (SPEC, change class "surface API"). Each test states which existing fact
 // the operation exposes; none of them relies on new state.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, effect, read, peek, set, signal, typeOf, untracked, update, type Computed } from "../src/index";
+import { compute, batch, computed, dispose, effect, get, read, readSignal, peek, set, signal, typeOf, untracked, update, type Computed } from "../src/index";
 import { idle } from "../src/kernel";
 import type { Node } from "../src/graph";
 import { checkGraph } from "./support/graph";
@@ -216,13 +216,35 @@ describe("update: a write computed from the current value", () => {
   });
 });
 
-describe("read takes a signal", () => {
-  it.runIf(dev)("throws in development when given a computed, which it would not bring up to date", () => {
+describe("read entries: read (get), readSignal, compute", () => {
+  it("read serves both kinds and get is the same function (1.x)", () => {
+    const s = signal(1);
+    const c = computed(() => read(s) * 10);
+    let seen = 0;
+    const e = effect(() => void (seen = read(s) + read(c)));
+    expect(get).toBe(read);
+    expect(compute).toBe(read);
+    set(s, 2);
+    expect(seen).toBe(22);
+    expect(get(c)).toBe(20);
+    dispose(e);
+  });
+
+  it("readSignal reads and tracks a signal", () => {
+    const s = signal(1);
+    const c = computed(() => readSignal(s) + 1);
+    expect(compute(c)).toBe(2);
+    expect(sources(c)).toEqual([asNode(s)]);
+    set(s, 5);
+    expect(read(c)).toBe(6);
+  });
+
+  it.runIf(dev)("readSignal throws in development on a computed, which it would not bring up to date", () => {
     const s = signal(1);
     const c = computed(() => read(s) * 10);
     peek(c);
     set(s, 2);
-    expect(() => read(c as never)).toThrow(TypeError);
-    expect(compute(c)).toBe(20);
+    expect(() => readSignal(c as never)).toThrow(TypeError);
+    expect(read(c)).toBe(20);
   });
 });

@@ -1,6 +1,6 @@
 # Physical cost model: probes
 
-> The leaf stages and their numbers predate 2.0: `get` there is the unified read of 1.x; since 2.0 a signal is read with `read`, a computed with `compute`.
+> The leaf stages and their numbers predate the split read: `get` there is the unified read, now `read` (with `get` as its alias). The leaf probe's public stage E now times `readSignal`, the signal-only entry.
 
 
 > **Research record.** Reflex Quant is a high-performance JavaScript signals

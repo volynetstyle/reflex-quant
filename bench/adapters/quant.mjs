@@ -3,10 +3,10 @@
 // effect), so both pay the same adapter cost.
 import * as quant from "../../src/index.ts";
 
-// One adapter for both API shapes, so CI can build main with it: read and
-// compute where they exist, the unified get of releases up to 1.3.0 otherwise.
+// One adapter for every API shape, so CI can build main with it: readSignal
+// and compute where they exist, the unified get of 1.x releases otherwise.
 const { batch, computed: c, dispose, effect: e, set, signal: s } = quant;
-const read = quant.read ?? quant.get;
+const read = quant.readSignal ?? quant.get;
 const compute = quant.compute ?? quant.get;
 
 export const name = "quant";

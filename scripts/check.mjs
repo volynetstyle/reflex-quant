@@ -81,7 +81,7 @@ console.log("build split: development diagnoses C1, production carries no diagno
   const adapt = (api) => ({
     signal: (v) => {
       const n = api.signal(v);
-      return { get: () => api.read(n), set: (x) => api.set(n, x) };
+      return { get: () => api.readSignal(n), set: (x) => api.set(n, x) };
     },
     computed: (fn) => {
       const n = api.computed(fn);
@@ -193,7 +193,7 @@ try {
     const consumer = path.join(tmp, `use.${extension}`);
     consumers.push(consumer);
     writeFileSync(consumer, [
-      `import { signal, computed, effect, read, compute, peek, set, update, dispose, typeOf, type Signal, type Computed, type Effect, type Readable } from ${JSON.stringify(path.join(root, "dist", entry).replaceAll("\\", "/"))};`,
+      `import { signal, computed, effect, read, get, readSignal, compute, peek, set, update, dispose, typeOf, type Signal, type Computed, type Effect, type Readable } from ${JSON.stringify(path.join(root, "dist", entry).replaceAll("\\", "/"))};`,
       "const a: Signal<number> = signal(1);",
       "const b: Computed<string> = computed(() => String(read(a)));",
       "const e: Effect = effect(() => {});",
@@ -212,8 +212,12 @@ try {
       "dispose(effect(() => void compute(b)));",
       "// @ts-expect-error a computed cannot be set",
       "set(b, 'x');",
-      "// @ts-expect-error read takes a signal; a computed is read with compute",
-      "read(b);",
+      "const viaRead: string = read(b);",
+      "const viaGet: number = get(a);",
+      "const viaSignal: number = readSignal(a);",
+      "export { viaRead, viaGet, viaSignal };",
+      "// @ts-expect-error readSignal takes a signal; a computed is read with read or compute",
+      "readSignal(b);",
       "// @ts-expect-error compute takes a computed",
       "compute(a);",
       "// Reading is covariant: a Signal<number> is a Readable<number | string>.",
