@@ -34,9 +34,9 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-11-29.
 
 | Hypothesis | Status | Evidence | Open |
 | --- | --- | --- | --- |
-| H2: validation over a dense array of edges instead of the `nextDep` chain | Open. Next physical probe, with no kernel integration. | — | Probe first |
+| H2: validation over a dense array of edges instead of the `nextDep` chain | Physical evidence (CI 46206822354; 6975P-C, 9V45, 9V74). `verify` matches the chain replica (0.90–1.13). vector/chain on the random layout: 0.33–0.36 at 4096 and 0.21–0.26 at 16384. On the ordered layout: 0.72–0.83 at 1024–4096, and near 1 or reversed elsewhere | `research/physical-validate` f334dae, PHYSICAL-VALIDATE.md | Not integrated. Next: the maintenance cost. Find the k/v boundary (order changes per k runs, v validations in between) for a dense validation array kept beside the chain |
 | H3: skip "scalar segments" in validation | Reduced to H2. A changed direct signal marks its consumer DIRTY (`write`), so `verify` runs it without validating any computed source. Watchers have WOKEN for this. A settled signal's version is compared only after a write that reached its consumer mid-run, and the loads of `from` and its flags are needed anyway to tell a signal from a computed. What remains is the walk, i.e. H2. | `src/kernel.ts` `write`, `verify`, `check` | — |
-| H5: hot metadata apart from edges | Open. One data point: +8 B per node measured at about 0 | LOG "Five CI losses" | Physical probe (three layouts) before any integration |
+| H5: hot metadata apart from edges | Physical evidence for validation: source references plus an `Int32Array` of observed versions run at 0.37–0.57 of a dense edge array at random@16384, and 0.56–0.69 at 4096. A pure numeric floor is 0.5–1.7 ns per edge | same | Same maintenance question as H2. Keeping versions apart from the Edge doubles the observation state (tracking writes both) |
 | H4: cost-based adaptation (ski rental) | Blocked until a representation worth switching to exists across runners. The observer's own cost is measured above. | — | — |
 
 ## Engines and proofs

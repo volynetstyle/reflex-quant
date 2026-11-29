@@ -2450,3 +2450,27 @@ what is settled and what is open is [OPEN.md](OPEN.md).
   admitted consumer retains 9–12.5 B per frontier edge, and none of it
   outlives disposal. The indexed-only witness is closed as a production
   candidate.
+
+## Validation walk: physical evidence for H2 and H5 (2026-11-29)
+
+`research/physical-validate` f334dae; PHYSICAL-VALIDATE.md; CI 46206822354
+(Xeon 6975P-C ×2, EPYC 9V45, EPYC 9V74; A/A 0.991–1.035). Physical probes
+only, with no kernel change. A consumer of n settled signals and a cut-off
+gate is validated by the kernel `verify` and by replicas of its walk.
+
+- The kernel's cost per edge equals the chain replica's (0.90–1.13). In ns
+  per edge on the random layout (chain relinked, edges in place, as reordering
+  leaves them):
+
+| n | `verify` | dense Edge array | sources + `Int32Array` versions |
+| ---: | --- | --- | --- |
+| 1024 | 3.3–6.1 | 1.3–2.3 | 1.3–1.6 |
+| 4096 | 4.8–9.0 | 1.5–3.2 | 0.9–1.8 |
+| 16384 | 12.7–23.4 | 2.7–6.1 | 1.5–2.8 |
+
+- The ordered layout narrows the dense array's gain to 0.72–0.83 at
+  1024–4096, and it vanishes or reverses on small frontiers on EPYC 9V45.
+- Not measured: keeping a dense order up to date as the chain changes. That
+  is the cost which sank the tracking-side vectors (REORDER-LOCALITY §10,
+  INDEXED-REPEAT). Nothing is integrated. The next probe is the k/v
+  boundary, in OPEN.md.
