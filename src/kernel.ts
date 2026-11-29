@@ -222,26 +222,54 @@ function mark(first: Edge): void {
 // -------------------------------------------------------------------- read
 
 /**
- * Bring `n` up to date if it is a stale computed, then track it. A read
- * outside tracking returns here, as before the split: through `track` it
- * paid an extra step (static.read-clean 1.22).
+ * Bring `n` up to date if it is a stale computed, then track it. Each
+ * outcome returns on its own and loads the value last: tracking runs no user
+ * code, and V8 then keeps no value in a stack slot across `miss`.
  */
 export function read(n: Node): unknown {
   if ((n.flags & Flag.Pull) !== 0) pull(n);
 
-  if (active === null) return n.value;
+  const c = active;
 
-  return track(n);
+  if (c === null) return n.value;
+
+  if (__STATS__) stats.reads++;
+
+  const last = cursor;
+  const next = last === null ? c.firstDep : last.nextDep;
+
+  if (next !== null && next.from === n) {
+    if (__STATS__) stats.hits++;
+
+    cursor = next;
+    next.ver = n.ver;
+
+    return n.value;
+  }
+
+  if (last !== null) {
+    // The cursor's own source again: a repeat keeps its first observation
+    // (P5); anything else is resolved by `miss`.
+    if (last.from === n) {
+      if (__STATS__) stats.repeats++;
+
+      return n.value;
+    }
+    miss(c, n, last, next);
+  } else if (next !== null) miss(c, n, last, next);
+  // No relation yet: the first read of a first run links at once.
+  else attach(c, n, null, null);
+
+  return n.value;
 }
 
 /**
- * Track a read of `n`, which needs no pull: a signal, or a computed `read`
- * has brought up to date. A signal read has this entry of its own, so when
- * it is inlined into a caller it carries no call to `pull`; with feedback
- * warmed by computed reads, that call kept the caller's loop values in
- * stack slots. Each outcome returns on its own and loads the value last:
- * tracking runs no user code, and V8 then keeps no value in a stack slot
- * across `miss`.
+ * `read` for a node that needs no pull: a signal (`readSignal`). The same
+ * tracking body as `read`, kept as its own copy so that `read` stays the
+ * single function of 1.x and a signal read carries no call to `pull`: when
+ * a caller inlines one entry for both kinds, feedback warmed by computed
+ * reads makes that call keep the caller's loop values in stack slots
+ * (track.duplicate-64). Change both copies together.
  */
 export function track(n: Node): unknown {
   const c = active;

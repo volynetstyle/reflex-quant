@@ -10,7 +10,7 @@ import {
 } from "../../reference/reflex/test/differential/harness";
 import type { Observation, Op, Program } from "../../reference/reflex/test/differential/api";
 import { RuntimeMachine } from "../../reference/reflex/test/differential/internal/machine/RuntimeMachine";
-import { createNode, read, write } from "../../src/kernel";
+import { createNode, read, track, write } from "../../src/kernel";
 import type { Node } from "../../src/graph";
 import { run, stop, watcher } from "../../src/host";
 import { ContractSpecMachine } from "./contract-spec";
@@ -26,7 +26,9 @@ export class QuantMachine extends RuntimeMachine<Node, Node, Node> {
       createProducer: (value) => keep(createNode(null, value, 0)),
       createComputed: (compute) => keep(createNode(compute as Node["fn"], undefined, Flag.Dirty)),
       createWatcher: (compute) => keep(watcher(compute, false)),
-      readProducer: (n) => read(n) as never,
+      // Producers through track (readSignal), computeds through read: the
+      // tracking body has two copies, and each is under this suite.
+      readProducer: (n) => track(n) as never,
       writeProducer: (n, value) => write(n, value),
       readComputed: (n) => read(n) as never,
       runWatcher: run,

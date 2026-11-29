@@ -117,13 +117,14 @@ export const read: <T>(source: Readable<T>) => T = readNode as never;
 export const get: <T>(source: Readable<T>) => T = read;
 
 /**
- * `read` for a signal only, without the computed path: kernel `track`
- * under the public type. A signal never needs a pull, so this entry has no
- * path into user code, and a caller that inlines it keeps its own loop
- * values in registers (through `read`, the computed path's call spilled
- * them: track.duplicate-64). The type admits signals only. A computed
- * passed past the types would not be brought up to date: development builds
- * throw, production builds return its last value.
+ * `read` for a signal only, without the computed path: kernel `track` (a
+ * copy of `read`'s tracking body, without its pull) under the public type.
+ * A signal never needs a pull, so this entry has no path into user code,
+ * and a caller that inlines it keeps its own loop values in registers
+ * (through `read`, the computed path's call spilled them:
+ * track.duplicate-64). The type admits signals only. A computed passed past
+ * the types would not be brought up to date: development builds throw,
+ * production builds return its last value.
  */
 export const readSignal: <T>(source: Signal<T>) => T = (
   __DEV__ ? checkedReadSignal : track

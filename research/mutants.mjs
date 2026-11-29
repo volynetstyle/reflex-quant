@@ -103,10 +103,10 @@ export const mutants = [
   ["queued-in-deliver", "convention (truthful state): a watcher taken off the ring loses QUEUED before the call that delivers it",
     [H, "    queuedWatcher.flags = flags;\n", ""]],
   ["no-cycle-check", "BUSY checked on read (cycle detection)",
-    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  if (active === null) return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Busy)) !== 0) pull(n);\n  if (active === null) return n.value;"],
+    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  const c = active;", "  if ((n.flags & (Flag.Pull & ~Flag.Busy)) !== 0) pull(n);\n  const c = active;"],
     [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Busy)) !== 0) pull(n);\n  return n.value;"]],
   ["no-checking-read", "C1 (development diagnostic): CHECKING on read, so a node under validation is a cycle, not its previous value",
-    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  if (active === null) return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Checking)) !== 0) pull(n);\n  if (active === null) return n.value;"],
+    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  const c = active;", "  if ((n.flags & (Flag.Pull & ~Flag.Checking)) !== 0) pull(n);\n  const c = active;"],
     [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Checking)) !== 0) pull(n);\n  return n.value;"]],
   ["no-checking-descent", "C1 (development diagnostic): CHECKING on every node a validation descends into, not only on its root",
     [K, "                ? (sf & ~Flag.Validate) | Flag.Checking\n", "                ? sf & ~Flag.Validate\n"]],
@@ -156,11 +156,12 @@ export const mutants = [
   ["queue-shrink-eager", "LOG 50: the ring is given back once small drains have delivered a ring's worth, not at the first",
     [H, "      if ((spare += taken) > mask) shrink(calm);", "      shrink(calm);"]],
   ["repeat-refresh", "P5: a repeated read keeps the first observation's version (immediate, prefix-scan and found repeats)",
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;"],
+    // Both copies of the tracking body: kernel read and track (readSignal).
+    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
     [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
     [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"]],
   ["no-repeat-check", "immediate repeat recognised before the scans",
-    [T, "    if (last.from === n) {\n      if (__STATS__) stats.repeats++;\n      return n.value;\n    }\n", ""]],
+    [T, "    if (last.from === n) {\n      if (__STATS__) stats.repeats++;\n      return n.value;\n    }\n", "", 2]],
   ["run-direct", "effects run inside the host's drain loop",
     [I, "  start(effectNode);", "  run(effectNode);"],
     [I, "import { drainNow, hold, size, start, stop, watcher } from \"./host\";", "import { drainNow, hold, size, run, stop, watcher } from \"./host\";"]],
@@ -190,14 +191,15 @@ function build(id, edits) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   cpSync(path.join(root, "src"), dir, { recursive: true });
-  for (const [file, find, replace] of edits) {
+  // An edit occurs exactly once, unless it names its count (the tracking body
+  // is kept in two copies: kernel read and track).
+  for (const [file, find, replace, count = 1] of edits) {
     const target = path.join(dir, file);
     // Mutants are written against compact source; the real files carry blank
     // lines for reading, so drop them in this throwaway copy.
-    const text = readFileSync(target, "utf8").replace(/\r?\n([ \t]*\r?\n)+/g, "\n");
-    const at = text.indexOf(find);
-    if (at < 0 || text.indexOf(find, at + 1) >= 0) throw new Error(`${id}: edit not found once in ${file}: ${find.slice(0, 60)}`);
-    writeFileSync(target, text.slice(0, at) + replace + text.slice(at + find.length));
+    const parts = readFileSync(target, "utf8").replace(/\r?\n([ \t]*\r?\n)+/g, "\n").split(find);
+    if (parts.length !== count + 1) throw new Error(`${id}: edit found ${parts.length - 1} times, not ${count}, in ${file}: ${find.slice(0, 60)}`);
+    writeFileSync(target, parts.join(replace));
   }
   return dir;
 }

@@ -94,7 +94,8 @@ export const reorderVariants = {
   ],
   "refresh-repeats": [
     "release dd13a76, before P5: a repeated read refreshes the observed version (fails the P5 semantic tests; kept to time the change)",
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;"],
+    // Both copies of the tracking body: kernel read and track (readSignal).
+    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
     [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
     [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
   ],
@@ -125,12 +126,12 @@ function variantSource(id, edits) {
   const dir = path.join(out, "src", id);
   rmSync(dir, { recursive: true, force: true });
   cpSync(path.join(root, "src"), dir, { recursive: true });
-  for (const [file, find, replace] of edits) {
+  // An edit occurs exactly once, unless it names its count (a body kept in two copies).
+  for (const [file, find, replace, count = 1] of edits) {
     const target = path.join(dir, file);
-    const text = readFileSync(target, "utf8").replace(/\r?\n([ \t]*\r?\n)+/g, "\n");
-    const at = text.indexOf(find);
-    if (at < 0 || text.indexOf(find, at + 1) >= 0) throw new Error(`${id}: edit not found once in ${file}: ${find.slice(0, 60)}`);
-    writeFileSync(target, text.slice(0, at) + replace + text.slice(at + find.length));
+    const parts = readFileSync(target, "utf8").replace(/\r?\n([ \t]*\r?\n)+/g, "\n").split(find);
+    if (parts.length !== count + 1) throw new Error(`${id}: edit found ${parts.length - 1} times, not ${count}, in ${file}: ${find.slice(0, 60)}`);
+    writeFileSync(target, parts.join(replace));
   }
   return dir;
 }
