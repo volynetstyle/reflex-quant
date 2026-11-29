@@ -132,7 +132,9 @@ export const readSignal: <T>(source: Signal<T>) => T = (
 
 function checkedReadSignal(n: Node): unknown {
   if (n.fn !== null)
-    throw new TypeError("readSignal() takes a signal; read a computed with read() or compute()");
+    throw new TypeError(
+      "readSignal() takes a signal; read a computed with read() or compute()",
+    );
   return track(n);
 }
 
