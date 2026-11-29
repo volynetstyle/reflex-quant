@@ -9,7 +9,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const variants = ["plain", "fnnode", "bound", "split"];
+const variants = ["plain", "fnnode", "bound", "split", "closure", "selfprop", "selfsplit", "plain-pad", "bound-late"];
 const fold = (a, v) => (Math.imul(a, 31) + (Number(v) | 0)) | 0;
 
 function perm(n, seed) {
@@ -39,7 +39,7 @@ const cells = {
   // shuffled read order, and a cut-off gate.
   "validate.random@4096": (q) => {
     const n = 4096, order = perm(n, 1777);
-    const srcs = Array.from({ length: n }, (_, i) => q.sig(i).h);
+    const srcs = q.sigs(n, (i) => i).map((s) => s.h);
     const x = q.sig(0);
     const { rs, rc } = q;
     const gate = q.comp(() => rs(x.h) & 0);

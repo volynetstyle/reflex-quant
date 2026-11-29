@@ -42,10 +42,15 @@ const edits = {
   n.gen = 0;
   return n;`], ['import { stats } from "./instrumentation";', 'import { stats } from "./instrumentation";\nimport { read, track } from "./kernel";']],
   bound: [],
+  closure: [],
+  selfprop: [],
+  "plain-pad": [],
+  "bound-late": [],
   split: [[nodeLiteral, `  // A signal never has dependencies or runs: no firstDep, lastDep, gen.
   if (fn === null) return { flags, value, ver: 0, fn, firstSub: null, slot: null } as unknown as Node;
 ${nodeLiteral}`]],
 };
+edits.selfsplit = edits.split;
 const entry = {
   plain: `import { signal, computed, readSignal, read, set } from "./index";
 export const name = "plain";
@@ -74,6 +79,30 @@ export const rc = (h) => h();
 export { set };`;
 entry.split = entry.bound.replace("BOUND", "split");
 entry.bound = entry.bound.replace("BOUND", "bound");
+const sigsLoop = "export const sigs = (n, f) => Array.from({ length: n }, (_, i) => sig(f(i)));";
+const closure = `import { signal, computed, set } from "./index";
+import { read, track } from "./kernel";
+export const name = "closure";
+export const sig = (v) => { const n = signal(v); return { h: () => track(n), n }; };
+export const comp = (f) => { const n = computed(f); return { h: () => read(n), n }; };
+export const rs = (h) => h();
+export const rc = (h) => h();
+export { set };`;
+const self = (name) => `import { signal, computed, set } from "./index";
+import { read, track } from "./kernel";
+export const name = "${name}";
+export const sig = (v) => { const n = signal(v); const h = function self() { return track(self.node); }; h.node = n; return { h, n }; };
+export const comp = (f) => { const n = computed(f); const h = function self() { return read(self.node); }; h.node = n; return { h, n }; };
+export const rs = (h) => h();
+export const rc = (h) => h();
+export { set };`;
+// Layout control: plain nodes, each followed by a retained object about the size of Function-as-Node's overhead.
+const plainPad = entry.plain.replace('export const name = "plain";', 'export const name = "plain-pad";' + "\nconst pads = [];\n" + "const pad = () => pads.push({ a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0 });")
+  .replace("export const sig = (v) => { const n = signal(v); return { h: n, n }; };", "export const sig = (v) => { const n = signal(v); pad(); return { h: n, n }; };");
+// Layout control: bound handles made after all source nodes, not interleaved with them.
+const boundLate = entry.bound.replace('"bound"', '"bound-late"') + "\nexport const sigs = (n, f) => { const ns = Array.from({ length: n }, (_, i) => signal(f(i))); return ns.map((x) => ({ h: readSignalThis.bind(x), n: x })); };";
+Object.assign(entry, { closure, selfprop: self("selfprop"), selfsplit: self("selfsplit"), "plain-pad": plainPad, "bound-late": boundLate });
+for (const id of ["plain", "fnnode", "bound", "split", "closure", "selfprop", "selfsplit", "plain-pad"]) entry[id] += "\n" + sigsLoop;
 
 rmSync(out, { recursive: true, force: true });
 for (const [id, list] of Object.entries(edits)) {
