@@ -1,0 +1,107 @@
+name: Indexed witness repeat
+# Repeat of CI 44396961622 (research/INDEXED-REPEAT.md): the same bundles,
+# more runners, stable.wide-256 on its own, phase switching, admitted-consumer
+# churn and retained memory. Production sources and the release check are
+# not touched by this branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/indexed-witness-repeat]
+    paths:
+      - "research/reorder-learning*"
+      - "research/indexed-retained.mjs"
+      - "bench/cost/learning.mjs"
+      - "bench/cost/locality-run.mjs"
+      - ".github/workflows/reorder-indexed-repeat.yml"
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: node research/reorder-learning-build.mjs indexed-only
+      - run: npx --no-install tsc -p .cache/reorder-learning/indexed-only/tsconfig.json
+      - run: node --expose-gc research/reorder-learning-witness.mjs indexed-only
+      - run: node --expose-gc research/reorder-witness.mjs .cache/reorder-learning/indexed-only/raw-stats/index.mjs
+      - run: npm test
+        env:
+          QUANT_SRC: .cache/reorder-learning/indexed-only/src
+      - run: npm run test:production
+        env:
+          QUANT_SRC: .cache/reorder-learning/indexed-only/src
+  timing:
+    needs: contract
+    name: ${{ matrix.group }} repeat ${{ matrix.repeat }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: indexed-repeat, repeat: 1, rounds: 7 }
+          - { group: indexed-repeat, repeat: 2, rounds: 7 }
+          - { group: indexed-repeat, repeat: 3, rounds: 7 }
+          - { group: indexed-repeat, repeat: 4, rounds: 7 }
+          - { group: indexed-wide, repeat: 1, rounds: 11 }
+          - { group: indexed-wide, repeat: 2, rounds: 11 }
+          - { group: indexed-wide, repeat: 3, rounds: 11 }
+          - { group: indexed-wide, repeat: 4, rounds: 11 }
+          - { group: indexed-wide, repeat: 5, rounds: 11 }
+          - { group: indexed-wide, repeat: 6, rounds: 11 }
+          - { group: indexed-local, repeat: 1, rounds: 7 }
+          - { group: indexed-local, repeat: 2, rounds: 7 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: node bench/build.mjs
+      - run: node research/reorder-learning-build.mjs witness indexed-only
+      - run: lscpu | head -20
+      - run: node bench/cost/locality-run.mjs "${{ matrix.group }}" "${{ matrix.rounds }}"
+        env:
+          REPETITION: ${{ matrix.repeat }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.group }}-${{ matrix.repeat }}
+          path: .cache/locality-results
+          include-hidden-files: true
+  retained:
+    needs: contract
+    name: retained memory ${{ matrix.repeat }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: node bench/build.mjs
+      - run: node research/reorder-learning-build.mjs witness indexed-only
+      - run: node --expose-gc research/indexed-retained.mjs 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retained-${{ matrix.repeat }}
+          path: .cache/locality-results
+          include-hidden-files: true
