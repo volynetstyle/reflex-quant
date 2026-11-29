@@ -1,0 +1,54 @@
+name: Engines
+# Cross-engine measurement environment (bench/engines/): the bench bundles
+# of this branch and of main in Node 22.23.4 (V8), SpiderMonkey and
+# JavaScriptCore shells installed by jsvu from the engines' official builds.
+# A push runs the checksum check only (rounds 0); timing is a later step.
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Timing rounds (0 = checksums only)
+        required: false
+        default: "0"
+  push:
+    branches: [research/engines-env]
+    paths:
+      - "bench/engines/**"
+      - ".github/workflows/engines.yml"
+permissions:
+  contents: read
+jobs:
+  engines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          path: .cache/quant-main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: node bench/build.mjs --main "$PWD/.cache/quant-main"
+      - name: Install SpiderMonkey and JavaScriptCore (jsvu 3.0.6)
+        run: |
+          npx --yes jsvu@3.0.6 --os=linux64 --engines=spidermonkey,javascriptcore
+          cat ~/.jsvu/status.json
+      - run: lscpu | head -20
+      - run: node bench/engines/build.mjs
+      - run: node bench/engines/run.mjs --rounds "${ROUNDS}" --engines node,sm,jsc
+        env:
+          ROUNDS: ${{ inputs.rounds || '0' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engines
+          path: |
+            .cache/engines/results.json
+            .cache/engines/manifest.json
+          include-hidden-files: true
