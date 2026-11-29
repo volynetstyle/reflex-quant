@@ -76,3 +76,87 @@ only as a sanity bound:
 If any condition fails, indexed-only stays a research build and the failure
 is recorded with its data. Production integration is not part of this repeat
 in any case.
+
+## Results: CI [46205288266](https://github.com/volynetstyle/reflex-quant/actions/runs/46205288266)
+
+The contract job passed. The bundles hash to the bytes of 44396961622.
+Each cell is the median of paired rounds against Quant within one job.
+Raw rounds, GC counts, structural counters and heap readings are in
+[INDEXED-REPEAT-RESULTS.json](./INDEXED-REPEAT-RESULTS.json).
+
+### Target group (`indexed-repeat`, 4 × 7 rounds)
+
+| Cell | 9V45 (A/A) | Xeon 8573C (A/A) | EPYC 7763 (A/A) | EPYC 9V74 (A/A) |
+| --- | ---: | ---: | ---: | ---: |
+| deep-shuffle@4096, indexed-only | 0.811 (*1.051*) | 0.926 (1.023) | 0.948 (1.016) | 0.843 (1.002) |
+| deep-shuffle@4096, first vector | 0.842 | 0.857 | 0.780 | 0.838 |
+| deep-shuffle@1024, indexed-only | 0.855 | 0.914 | 1.033 | 0.975 |
+| lb.shuffle@4096, indexed-only | 1.001 | 0.990 | 0.996 | 0.995 |
+| mixed@512, indexed-only | 1.006 | 0.995 | 0.996 | 1.007 |
+| shared-chaotic.64x32, indexed-only | 0.977 | 0.912 | 1.024 | 0.957 |
+| deep-phases@4096, indexed-only | 1.140 | 1.124 | 1.146 | 1.085 |
+| deep-phases@4096, first vector | 1.054 | 1.068 | 1.003 | 1.054 |
+| deep-churn@1024, indexed-only | 1.313 | 1.182 | 1.071 | 1.190 |
+| deep-churn@4096, indexed-only | 1.185 | 1.163 | 1.096 | 1.152 |
+
+Italic A/A is outside [0.97, 1.03], so that cell does not count.
+lb.shuffle@4096 and mixed@512 had zero enrolments, promotions and witness
+passes.
+
+### Stable paths (`indexed-wide`, 6 × 11 rounds; `indexed-local`, 2 × 7)
+
+| Cell | EPYC 7763 | EPYC 7763 | EPYC 7763 | Xeon 6975P-C | EPYC 9V74 | EPYC 9V74 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| stable.wide-256 (A/A) | 1.052 (0.994) | 1.066 (1.000) | 1.064 (0.988) | 1.005 (1.007) | *1.046 (1.042)* | 1.045 (0.998) |
+| stable.wide-8 | 1.000 | 1.000 | 1.000 | 1.004 | 1.033 | 0.998 |
+| track.stable-64 | 1.001 | 1.001 | 1.002 | 0.996 | 1.000 | 0.999 |
+| track.stable-1 | 1.001 | 1.001 | 0.999 | 1.000 | 1.000 | 1.001 |
+
+In `indexed-local`, stable.wide-256 was 1.051 on EPYC 9V74 and 1.005 on Xeon
+8573C. edit.insert-one-256 was 1.068 on Xeon 8573C (A/A 0.995) and 1.004 on
+9V74. swaps-nested@8 was 1.042 on 8573C, but its A/A of 0.972 falls outside
+the window. Every other local cell was within 0.98–1.03.
+
+### Retained memory (2 × 7 repeats, both on EPYC 7763)
+
+| n | k | extra / admitted consumer | per frontier edge | extra after dispose, total |
+| ---: | ---: | ---: | ---: | ---: |
+| 1024 | 16 | 11.9 / 12.8 KB | 11.6 / 12.5 B | 29 / 32 KB |
+| 1024 | 64 | 11.3 / 11.1 KB | 11.0 / 10.8 B | 35 / 37 KB |
+| 4096 | 16 | 37.8 / 37.8 KB | 9.2 / 9.2 B | 33 / 32 KB |
+
+### Against the predictions
+
+1. deep-shuffle@4096 ≤0.85 in at least three of four repeats: **failed**.
+   The counted repeats gave 0.926, 0.948 and 0.843, and the uncounted one
+   gave 0.811. Together with 44396961622 (0.905 on 8573C, 0.737 on 9V45), the
+   gain on this cell ranges from 5% (EPYC 7763) to 26% (9V45). It depends on
+   the runner.
+2. Private shuffle and mixed graph ≤1.05 with zero enrolment: **held**.
+3. Phase switching ≤1.05: **failed**, at 1.085–1.146 on four CPUs. In the
+   same cell the first vector lands at 1.003–1.068. The narrower variant pays
+   more for each re-enrolment.
+4. Admitted churn ≤1.05: **failed**, at 1.071–1.313. Admitting a consumer
+   costs its vector, the wrapper, the width walk and about three times
+   Quant's GC events at 4096. A consumer that lives nine runs does not
+   recover that cost.
+5. stable.wide-256 ≤1.05 on six runners: **failed**. It reproduces on EPYC
+   7763, at 1.052, 1.064 and 1.066 with A/A ≤1.000. On EPYC 9V74 it is
+   borderline, at 1.045 and 1.051, and on both Intel types it is 1.005. The
+   path trains nothing and its source is byte-identical, so the bundle's
+   other code changes the machine code. That is the same open observation as
+   in 44387697094. edit.insert-one-256 at 1.068 on 8573C also exceeds the
+   local gate.
+6. Retained memory: the bound of at most 12 bytes per edge is met at 4096
+   and at k = 64. It is just exceeded once at 1024 with 16 consumers (12.5 B),
+   where the fixed per-consumer state is a larger share. After disposal,
+   the extra does not grow with the number of consumers (29–37 KB in total
+   at both k): **held**. No per-consumer retention outlives disposal.
+
+**Verdict.** The indexed-only witness stays a research build. Its gain is
+real for one regime: a dense permutation by a consumer that indexes slots
+because its sources are widely shared. The gain varies by runner from 5% to
+26%. Switching the specialization on and off, or admitting short-lived
+consumers, costs more than it saves. The bundle also slows a path it never
+trains on AMD CPUs. Production sources and the release check were not
+changed.
