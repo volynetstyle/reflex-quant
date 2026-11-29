@@ -2436,3 +2436,17 @@ what is settled and what is open is [OPEN.md](OPEN.md).
 - **Repeat** of the indexed-only control is preregistered and running:
   `research/indexed-witness-repeat`, INDEXED-REPEAT.md, CI 46205288266.
   Production sources and the release check do not change there.
+- **Repeat result** (CI 46205288266; INDEXED-REPEAT.md and raw rounds at
+  `research/indexed-witness-repeat` 9b91186). The bundles were byte-identical
+  to 44396961622. Four of the six preregistered conditions failed:
+  - deep-shuffle@4096 came in at 0.811 (A/A 1.051, not counted), 0.926, 0.948
+    and 0.843, so the gain is 5–26% depending on the runner.
+  - Phase switching cost 1.085–1.146.
+  - Admitted churn cost 1.071–1.313.
+  - stable.wide-256 reproduced at 1.052–1.066 on EPYC 7763 with A/A ≤1.000,
+    on a path with no training, and 1.005 on Intel.
+
+  Private shuffle and mixed held at about 1.0 with zero enrolment. An
+  admitted consumer retains 9–12.5 B per frontier edge, and none of it
+  outlives disposal. The indexed-only witness is closed as a production
+  candidate.
