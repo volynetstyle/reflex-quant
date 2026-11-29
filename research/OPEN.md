@@ -39,6 +39,12 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-11-29.
 | H5: hot metadata apart from edges | Physical evidence for validation: source references plus an `Int32Array` of observed versions run at 0.37–0.57 of a dense edge array at random@16384, and 0.56–0.69 at 4096. A pure numeric floor is 0.5–1.7 ns per edge | same | Same maintenance question as H2. Keeping versions apart from the Edge doubles the observation state (tracking writes both) |
 | H4: cost-based adaptation (ski rental) | Blocked until a representation worth switching to exists across runners. The observer's own cost is measured above. | — | — |
 
+## Surface (2.0 candidates)
+
+| Hypothesis | Status | Evidence | Open |
+| --- | --- | --- | --- |
+| Callable handles (`a()` reads, `set(a, v)` writes): the handle's own [[Call]] chooses the signal or the computed read path, so neither `readSignal` nor `compute` is needed | Open, for 2.0. The gate is no second heap object per node. A V8 pre-check (Node 25, `%DebugPrint`) shows a JS function has **no in-object property slots**: Node's nine fields land in a separate `PropertyArray[9]`. That is a JSFunction of 64 B plus a PropertyArray of about 88 B, against a plain Node of 96 B, and one more dependent load on every field access, including the `e.from.flags` and `e.from.ver` loads that dominate `verify` (H2). alien-signals 3.2.1 also uses two objects: a `JSBoundFunction` (48 B) over `signalOper` with a separate state object | 2026-11-29 check; no branch | A layout that keeps the fields in-object on a callable is not known in V8. `class extends Function` compiles through `Function` (dynamic code). Measure creation, memory and the H2 walk before any surface work |
+
 ## Engines and proofs
 
 | Hypothesis | Status | Evidence | Open |
