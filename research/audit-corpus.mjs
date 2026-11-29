@@ -88,11 +88,26 @@ function fetchCorpus() {
   return out;
 }
 
+/**
+ * The audit's scripts call the unified `get` of 1.2.0, which `src` still
+ * exports (as the same function as `read`). The entry below keeps a
+ * fallback by handle kind for a source without `get`, so the corpus keeps
+ * testing semantics rather than the API's spelling.
+ */
+const compatibility = (index) => `export * from ${JSON.stringify(index)};
+import * as q from ${JSON.stringify(index)};
+export const get = q.get ?? ((h) => (q.typeOf(h) === "computed" ? q.compute(h) : q.read(h)));
+`;
+
 async function bundle(dev) {
   const esbuild = require("esbuild");
   const outfile = path.join(cache, "build", dev ? "dev.js" : "prod.js");
   await esbuild.build({
-    entryPoints: [path.join(src, "index.ts")],
+    stdin: {
+      contents: compatibility(path.join(src, "index.ts").replaceAll("\\", "/")),
+      resolveDir: src,
+      loader: "js",
+    },
     bundle: true,
     platform: "neutral",
     target: "es2022",

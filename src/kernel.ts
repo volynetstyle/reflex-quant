@@ -263,6 +263,49 @@ export function read(n: Node): unknown {
   return n.value;
 }
 
+/**
+ * `read` for a node that needs no pull: a signal (`readSignal`). The same
+ * tracking body as `read`, kept as its own copy so that `read` stays the
+ * single function of 1.x and a signal read carries no call to `pull`: when
+ * a caller inlines one entry for both kinds, feedback warmed by computed
+ * reads makes that call keep the caller's loop values in stack slots
+ * (track.duplicate-64). Change both copies together.
+ */
+export function track(n: Node): unknown {
+  const c = active;
+
+  if (c === null) return n.value;
+
+  if (__STATS__) stats.reads++;
+
+  const last = cursor;
+  const next = last === null ? c.firstDep : last.nextDep;
+
+  if (next !== null && next.from === n) {
+    if (__STATS__) stats.hits++;
+
+    cursor = next;
+    next.ver = n.ver;
+
+    return n.value;
+  }
+
+  if (last !== null) {
+    // The cursor's own source again: a repeat keeps its first observation
+    // (P5); anything else is resolved by `miss`.
+    if (last.from === n) {
+      if (__STATS__) stats.repeats++;
+
+      return n.value;
+    }
+    miss(c, n, last, next);
+  } else if (next !== null) miss(c, n, last, next);
+  // No relation yet: the first read of a first run links at once.
+  else attach(c, n, null, null);
+
+  return n.value;
+}
+
 /** `read` without its tracking half: bring `n` up to date, record no relation. */
 export function peek(n: Node): unknown {
   if ((n.flags & Flag.Pull) !== 0) pull(n);

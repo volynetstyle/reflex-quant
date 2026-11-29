@@ -10,7 +10,7 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-11-29.
 
 | Hypothesis | Status | Evidence | Open |
 | --- | --- | --- | --- |
-| A signal read without the computed path (split read) | Measured: `track.duplicate-64` 0.82, `stable.wide-8` 0.88, `track.stable-64` 0.90 against main, geomean 0.970 over 101 rows, no row above 1.02 at its lower bound | `research/split-read`, CI 44932199705, 46189428810, 46192828295 (LOG on the branch, "Split read") | The 1.x-compatible form (`read` universal, `get` its alias, `readSignal`, `compute`) keeps the gain through `readSignal` (CI 46204546471: 0.979). Universal `read` on the split kernel costs 1.x code: `track.stable-64` 1.053, `duplicate-64` 1.076 (CI 46204549278, LOG on the branch, "Conflict"). A single-function kernel `read` beside `track` is untested. `validate-wide@16` 1.06 on EPYC 7763 and 0.96 on 9V74. Other engines. |
+| A signal read without the computed path (split read) | **Merged, R0 closed.** Universal `read`/`get` keeps main's single-function body (pooled geomean 0.999, no row above 1.02). `readSignal` is a separate copy of the tracking body (0.966; duplicate-64 0.878). Scar: diamond@1024 +2.2% on EPYC 9V74 | LOG "Split read", "Resolution" | — |
 | Cursor field, append marker, padding, PACKED stacks, allocation sites | Ablated, none merged | LOG "Five CI losses, and the cursor's place" (8ec3702) | — |
 | Unobserved write keeps its version | Merged | 1016714 | — |
 

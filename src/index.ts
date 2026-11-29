@@ -1,5 +1,5 @@
-// Public API: signal, computed, effect, get, peek, set, update, dispose,
-// batch, untracked, typeOf. A handle is the node itself: nothing is allocated besides
+// Public API: signal, computed, effect, read (get), readSignal, compute, peek,
+// set, update, dispose, batch, untracked, typeOf. A handle is the node itself: nothing is allocated besides
 // the node, and handle <-> node conversions are type assertions only (no
 // runtime wrapper). Every operation here exposes existing kernel and host
 // semantics; none adds state.
@@ -9,7 +9,8 @@ import {
   dispose as detach,
   createNode,
   peek as refresh,
-  read,
+  read as readNode,
+  track,
   untracked,
   write,
 } from "./kernel";
@@ -26,7 +27,7 @@ declare const WRITE: unique symbol;
 declare const COMPUTED: unique symbol;
 declare const EFFECT: unique symbol;
 
-/** Anything `get` accepts. */
+/** Anything `read` and `peek` accept: a signal or a computed. */
 export interface Readable<out T> {
   readonly [READ]: T;
 }
@@ -105,13 +106,40 @@ export function effect(fn: () => void | (() => void)): Effect {
 }
 
 /**
- * Kernel `read` itself under the public type: a signal's flags are 0, so one
- * read path serves signals and computeds, and no surface function stands in
- * front of it.
+ * Read a signal or a computed and, inside a computed or effect, depend on
+ * it; a stale computed is brought up to date first. Kernel `read` itself
+ * under the public type: one entry serves both kinds, as `get` has since
+ * 1.0, and no surface function stands in front of it.
  */
-export const get: <T>(source: Readable<T>) => T = read as never;
+export const read: <T>(source: Readable<T>) => T = readNode as never;
 
-/** `get` without observation: up to date, but the running consumer does not depend on it. */
+/** The 1.x name of `read`: the same function. */
+export const get: <T>(source: Readable<T>) => T = read;
+
+/**
+ * `read` for a signal only, without the computed path: kernel `track` (a
+ * copy of `read`'s tracking body, without its pull) under the public type.
+ * A signal never needs a pull, so this entry has no path into user code,
+ * and a caller that inlines it keeps its own loop values in registers
+ * (through `read`, the computed path's call spilled them:
+ * track.duplicate-64). The type admits signals only. A computed passed past
+ * the types would not be brought up to date: development builds throw,
+ * production builds return its last value.
+ */
+export const readSignal: <T>(source: Signal<T>) => T = (
+  __DEV__ ? checkedReadSignal : track
+) as never;
+
+function checkedReadSignal(n: Node): unknown {
+  if (n.fn !== null)
+    throw new TypeError("readSignal() takes a signal; read a computed with read() or compute()");
+  return track(n);
+}
+
+/** `read` for a computed only: the same function, narrowed by type. */
+export const compute: <T>(source: Computed<T>) => T = read;
+
+/** A read without observation: up to date, but the running consumer does not depend on it. */
 export const peek: <T>(source: Readable<T>) => T = refresh as never;
 
 /**

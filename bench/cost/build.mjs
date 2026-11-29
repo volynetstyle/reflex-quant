@@ -57,7 +57,7 @@ const setFlush = [
 
 /**
  * The public write and read paths against the release (current: set tests
- * the queue at the call site, LOG 27; get and peek are kernel read and peek
+ * the queue at the call site, LOG 27; read and peek are kernel track and peek
  * under the public type, LOG 30). flush-call and get-function are the earlier
  * forms, kept as regression guards; size-first and commit, measured in two
  * runs (research/COST-MODEL.md), are retired. None changes an answer: run.mjs
@@ -66,10 +66,14 @@ const setFlush = [
  */
 export const surfaceVariants = {
   current: ["set tests the queue at the call site: as released"],
+  "universal-read": [
+    "signals read through the compatible universal read (kernel read), as 1.x code does, instead of readSignal",
+    [I, "export const readSignal: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedReadSignal : track\n) as never;", "export const readSignal: <T>(source: Signal<T>) => T = readNode as never;"],
+  ],
   "flush-call": ["set calls flush() (previous release)", ...setFlush],
   "get-function": [
-    "get and peek as surface functions around kernel read and peek (previous release)",
-    [I, "export const get: <T>(source: Readable<T>) => T = read as never;", "export function get<T>(source: Readable<T>): T {\n  return read(source as unknown as Node) as T;\n}"],
+    "readSignal and peek as surface functions around kernel track and peek (an earlier release's form)",
+    [I, "export const readSignal: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedReadSignal : track\n) as never;", "export function readSignal<T>(source: Signal<T>): T {\n  return track(source as unknown as Node) as T;\n}"],
     [I, "export const peek: <T>(source: Readable<T>) => T = refresh as never;", "export function peek<T>(source: Readable<T>): T {\n  return refresh(source as unknown as Node) as T;\n}"],
   ],
 };
@@ -90,7 +94,8 @@ export const reorderVariants = {
   ],
   "refresh-repeats": [
     "release dd13a76, before P5: a repeated read refreshes the observed version (fails the P5 semantic tests; kept to time the change)",
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;"],
+    // Both copies of the tracking body: kernel read and track (readSignal).
+    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
     [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
     [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
   ],
@@ -121,12 +126,12 @@ function variantSource(id, edits) {
   const dir = path.join(out, "src", id);
   rmSync(dir, { recursive: true, force: true });
   cpSync(path.join(root, "src"), dir, { recursive: true });
-  for (const [file, find, replace] of edits) {
+  // An edit occurs exactly once, unless it names its count (a body kept in two copies).
+  for (const [file, find, replace, count = 1] of edits) {
     const target = path.join(dir, file);
-    const text = readFileSync(target, "utf8").replace(/\r?\n([ \t]*\r?\n)+/g, "\n");
-    const at = text.indexOf(find);
-    if (at < 0 || text.indexOf(find, at + 1) >= 0) throw new Error(`${id}: edit not found once in ${file}: ${find.slice(0, 60)}`);
-    writeFileSync(target, text.slice(0, at) + replace + text.slice(at + find.length));
+    const parts = readFileSync(target, "utf8").replace(/\r?\n([ \t]*\r?\n)+/g, "\n").split(find);
+    if (parts.length !== count + 1) throw new Error(`${id}: edit found ${parts.length - 1} times, not ${count}, in ${file}: ${find.slice(0, 60)}`);
+    writeFileSync(target, parts.join(replace));
   }
   return dir;
 }

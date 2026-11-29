@@ -2474,3 +2474,104 @@ gate is validated by the kernel `verify` and by replicas of its walk.
   is the cost which sank the tracking-side vectors (REORDER-LOCALITY §10,
   INDEXED-REPEAT). Nothing is integrated. The next probe is the k/v
   boundary, in OPEN.md.
+
+
+## Split read: `readSignal` beside the universal `read` (2026-11-28/29)
+
+- **Change.** Kernel `read` is cut into `read`, which pulls a stale computed
+  and returns untracked reads at once, and `track`, which holds the tracking
+  body. The public API keeps one universal entry and adds two narrowed ones:
+  - `read` is kernel `read`, for signals and computeds. `get` is the same
+    function (its 1.x name), so 1.x code keeps working.
+  - `readSignal` is kernel `track` and takes signals only. Development builds
+    throw on a computed. Production builds would return the computed's last
+    value without bringing it up to date, which is why it is not the default.
+  - `compute` is `read`, narrowed to computeds by type.
+- **Why.** In a caller that inlines one entry for both kinds, the computed
+  path's call to `pull` warmed in every signal read. On V8 12.4 that kept the
+  caller's loop values in stack slots (`track.duplicate-64` 1.42 against the
+  best runtime). Given a signal, `track` has no path into user code.
+- **CI** (paired with main on one runner, 9 rounds, Node 22.23.4, 101 rows;
+  the CPU is that of the job holding the row):
+
+| Run | Commit | Form | Geomean | duplicate-64 | stable-64 | wide-8 / wide-256 | static.read-clean | read.computed-clean | validate-wide@16 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 44932199705 | c0d8d22 | read(signal) / compute(computed), `get` removed | 0.973 | 0.815 | 0.911 (6975P-C) | 0.764 / 0.865 | **1.216** (9V74) | **1.116** (6975P-C) | 0.958 (9V74) |
+| 46189428810 | 1874a1f | + kernel `read` returns an untracked read before `track` | 0.974 | 0.888 | 0.876 (7763) | 0.901 / 0.910 | 0.999 (7763) | 1.000 (7763) | **1.056** (7763) |
+| 46191716239 | 7659f68 | + development check | — | — | — | — | — | — | — |
+| 46192828295 | 801840d | same production code as 1874a1f | 0.970 | 0.820 | 0.901 (6975P-C) | 0.875 / 0.895 | 0.999 (9V45) | 1.000 (9V74) | 0.958 (9V74) |
+| 46204546471 | df1bf61 | universal `read` + `readSignal` + `compute`; bench reads signals with `readSignal` | 0.979 | 0.888 | 0.878 (7763) | 0.833 / 0.935 | 1.000 (9V74) | 0.991 (9V45) | **1.061** (7763) |
+
+  - 46191716239 failed before timing: the cost probe's `get-function` anchor
+    still named the old text of `read`.
+  - The first run's two regressions came from `compute` reaching `track`
+    before its `active === null` test. 1874a1f returns there, and both rows
+    have been at 1.00 since.
+  - Against the best other runtime, `track.duplicate-64` went from 1.42 to
+    0.98–1.15.
+- **validate-wide@16 depends on the CPU.** EPYC 7763 gave 1.056 and 1.061.
+  EPYC 9V74 gave 0.958 twice, before and after 1874a1f. In absolute terms
+  this is about 3 ns per step (64 against 61). The earlier reading of 1.056
+  as runner noise was wrong: the row reproduces on one CPU type and reverses
+  on another. The cause is not identified.
+- **Not done here:** the 2.0.0 version, the site, and a release.
+
+### Conflict: the compatible `read` costs 1.x code on this kernel
+
+CI 46204549278 (`research/split-read-universal` fd779c0) uses the same
+sources as df1bf61. Its bench adapter reads signals and computeds through the
+universal `read`, the way 1.x code calls `get`. It is paired with main's
+`get`:
+
+| Geomean | duplicate-64 | stable-64 | wide-8 / wide-256 | static.read-clean | validate-wide@16 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.013 | 1.076 (9V74) | **1.053 [1.046, 1.057]** (9V74) | 1.025 / 1.044 (6975P-C) | 0.998 (6975P-C) | 1.000 (6975P-C) |
+
+- Compatibility keeps the gain where code adopts `readSignal`. Code that keeps
+  calling `read` or `get` on signals pays 3–8% on signal-heavy loops,
+  compared with the 1.x kernel. This is one run, on two CPU types.
+- Probable cause, not isolated: on main the tracking body sits inline in the
+  one kernel `read`. Here it is a call from `read` to `track`, and `track`
+  tests `active` again.
+- An untested resolution: keep main's single-function kernel `read` as the
+  universal entry, and keep `track` as a second copy of the tracking body for
+  `readSignal`. Two copies of one body cost bundle bytes and a maintenance
+  obligation. This study did not reopen the split itself, so the option is
+  recorded rather than tried.
+
+### Resolution: a single-function `read` beside a copy for `readSignal` (merged)
+
+- **Result.** A universal read does not have to cost more. The cost came from
+  mixing two paths in one hot implementation body: the computed pull path
+  and signal tracking. Kernel `read` keeps main's single-function form, byte
+  for byte, as the universal entry (`read`, `get`, `compute`). `track` is a
+  separate copy of the tracking body for signals only (`readSignal`). With
+  this layout the JIT penalty disappears and the 1.x API loses nothing.
+- **CI**, paired, Node 22.23.4. Pooled figures are the median of 18 paired
+  rounds with a 95% order-statistic interval.
+  - Universal `read`/`get` against main (46267361580 + 46269990918): geomean
+    0.999 / 1.000.
+    - track.stable-64: 1.000 [0.999, 1.000].
+    - duplicate-64: 1.000.
+    - stable.wide-8 / 256: 0.999 / 0.996.
+    - static.read-clean 1.000, read.computed-clean 0.999.
+    - signal-create 1.001, computed-create 1.004.
+    - No row has a pooled lower bound above 1.02.
+  - `readSignal` against main (46267357583): geomean 0.966.
+    - track.stable-64 0.881, duplicate-64 0.878.
+    - stable.wide-8 0.762, stable.wide-256 0.877.
+  - Against the split kernel's `readSignal` (46267365046, paired on one
+    runner): 0.996, so the gain is the same.
+- **Scar.** diamond@1024 pools to 1.022 [1.013, 1.037], both times on EPYC
+  9V74. Without the `readSignal` export, so with `track` tree-shaken
+  (46272051850, `research/split-read-mono-noexport`), it was 1.001, but on
+  EPYC 7763. CPU and bundle layout are therefore confounded. The read path
+  itself is unchanged.
+- branch-switch@256 pools to 1.014–1.019 in every variant, including the one
+  without `track`. That is ≤2% and common to the surface changes, not the copy.
+- **Maintenance.** The differential suite reads producers through `track` and
+  computeds through `read`. A mutant in only one copy is killed by 4 and 3
+  tests respectively. Mutant anchors in both copies carry an explicit count.
+  64 mutants are killed, and the 3 convention mutants survive, as on main.
+- **Bundle.** Production gzip is 2975 B, against 2936 on main (+39 B).
+- R0 is closed.
