@@ -36,15 +36,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node bench/build.mjs --main "$PWD/.cache/quant-main"
-      - name: Install SpiderMonkey and JavaScriptCore (jsvu 3.0.6)
+      # Pinned to the versions jsvu resolved in CI 46205752117 (2026-11-29).
+      - name: Install SpiderMonkey 162.0b3 and JavaScriptCore 327978 (jsvu 3.0.6)
         run: |
-          npx --yes jsvu@3.0.6 --os=linux64 --engines=spidermonkey,javascriptcore
-          cat ~/.jsvu/status.json
+          npx --yes jsvu@3.0.6 --os=linux64 spidermonkey@162.0b3
+          npx --yes jsvu@3.0.6 --os=linux64 javascriptcore@327978
+          ls ~/.jsvu/bin
       - run: lscpu | head -20
       - run: node bench/engines/build.mjs
       - run: node bench/engines/run.mjs --rounds "${ROUNDS}" --engines node,sm,jsc
         env:
           ROUNDS: ${{ inputs.rounds || '0' }}
+          SM: /home/runner/.jsvu/bin/spidermonkey-162.0b3
+          JSC: /home/runner/.jsvu/bin/javascriptcore-327978
       - uses: actions/upload-artifact@v4
         with:
           name: engines
