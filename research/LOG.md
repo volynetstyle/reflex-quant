@@ -2472,9 +2472,9 @@ what is settled and what is open is [OPEN.md](OPEN.md).
     0.98–1.15.
 - **validate-wide@16 depends on the CPU.** EPYC 7763 gave 1.056 and 1.061.
   EPYC 9V74 gave 0.958 twice, before and after 1874a1f. In absolute terms
-  this is about 3 ns per step (64 against 61). Calling it "runner noise", as I
-  did at first, was wrong. The row reproduces on one CPU type and reverses on
-  another. The cause is not identified.
+  this is about 3 ns per step (64 against 61). The earlier reading of 1.056
+  as runner noise was wrong: the row reproduces on one CPU type and reverses
+  on another. The cause is not identified.
 - **Not done here:** the 2.0.0 version, the site, and a release.
 
 ### Conflict: the compatible `read` costs 1.x code on this kernel
