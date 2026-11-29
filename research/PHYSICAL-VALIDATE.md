@@ -67,3 +67,77 @@ must weigh the cost of maintaining a dense order. That cost was measured
 for tracking in REORDER-LOCALITY.md §10 and in INDEXED-REPEAT.md, and it
 weighs most on reordering consumers. Those are the consumers that produce
 the random layout. If 1 fails, H2 for validation is closed, and with it H3.
+
+## Results: CI [46206822354](https://github.com/volynetstyle/reflex-quant/actions/runs/46206822354)
+
+Four jobs, 7 rounds each, on Node 22.23.4. Every job used the same
+quant-internals bundle (`672f53b8`). All A/A values fell within 0.991–1.035.
+Raw rounds are in [PHYSICAL-VALIDATE-RESULTS.json](./PHYSICAL-VALIDATE-RESULTS.json).
+
+### Cost per edge (ns), random layout
+
+| n | CPU | chain | kernel | vector | split | floor |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1024 | Xeon 6975P-C | 4.44 | 4.48 | 1.66 | 1.33 | 1.18 |
+| 1024 | EPYC 9V45 | 3.36 | 3.33 | 1.29 | 1.60 | 1.05 |
+| 1024 | EPYC 9V74 | 5.94 | 6.13 | 2.33 | 1.61 | 1.65 |
+| 4096 | Xeon 6975P-C | 5.53 | 5.54 | 1.90 | 1.31 | 1.17 |
+| 4096 | EPYC 9V45 | 4.56 | 4.84 | 1.54 | 0.93 | 0.49 |
+| 4096 | EPYC 9V74 | 8.96 | 9.03 | 3.24 | 1.80 | 1.07 |
+| 16384 | Xeon 6975P-C | 23.79 | 23.42 | 6.14 | 2.36 | 0.78 |
+| 16384 | EPYC 9V45 | 12.88 | 12.66 | 2.66 | 1.53 | 0.48 |
+| 16384 | EPYC 9V74 | 19.87 | 19.90 | 5.02 | 2.84 | 1.06 |
+
+The second 6975P-C job agrees with the first to within 2%. `kernel` is
+(kernel@n − kernel.ordered@16) / (n − 16), i.e. `verify` itself.
+
+### Paired ratios (four jobs: 6975P-C, 9V45, 6975P-C, 9V74)
+
+| Cell | vector / chain | split / vector |
+| --- | --- | --- |
+| random@256 | 0.874, 1.126, 0.864, 0.511 | 0.91, 0.84, 0.91, 0.75 |
+| random@1024 | 0.371, 0.445, 0.375, 0.410 | 0.80, 1.21, 0.80, 0.71 |
+| random@4096 | 0.344, 0.332, 0.345, 0.358 | 0.69, 0.61, 0.69, 0.56 |
+| random@16384 | 0.262, 0.206, 0.259, 0.253 | 0.37, 0.57, 0.38, 0.57 |
+| ordered@256 | 0.919, 1.330, 0.918, 1.020 | 0.91, 0.86, 0.91, 0.81 |
+| ordered@1024 | 0.723, 1.103, 0.757, 0.975 | 0.82, 0.82, 0.82, 0.64 |
+| ordered@4096 | 0.775, 0.810, 0.788, 0.834 | 0.81, 0.80, 0.81, 0.63 |
+| ordered@16384 | 0.964, 0.935, 0.943, 0.851 | 0.31, 0.57, 0.33, 0.67 |
+
+### Against the predictions
+
+1. **H2 holds** at the thresholds. vector/chain on the random layout was
+   0.33–0.36 at 4096 and 0.21–0.26 at 16384, on all four jobs and three CPU
+   types. The null half of the prediction failed in the other direction:
+   - The gain also appears on ordered layouts: 0.72–0.83 at 1024–4096 on
+     Intel and at 4096 on AMD.
+   - It appears at random@256 on EPYC 9V74 (0.511).
+   - On EPYC 9V45 it reverses on small, ordered frontiers (1.10–1.33).
+2. **H5 holds.** split/vector at random@16384 was 0.37–0.57 on all four.
+   Not touching the edge pays further once the frontier leaves the cache.
+   On ordered layouts at 16384, split/vector is 0.31–0.67 even where
+   vector/chain is near 1.
+3. **Fidelity holds.** kernel/chain was 0.90–1.13 at n ≥ 1024 on both
+   layouts. The walk replica costs what `verify` costs.
+
+### What this establishes, and what it does not
+
+- `verify` on a frontier whose chain order differs from memory order costs
+  3.4–9 ns per edge at 1024–4096 and 13–24 ns at 16384. The same comparison
+  over dense source references and versions costs 0.9–2.8 ns. That is
+  physical evidence of a 3–10× gap in the validation walk. It comes from the
+  dependent `nextDep` load and from touching the Edge.
+- The random layout is a proxy. It is what reordering produces: `moveDep`
+  relinks the chain while the edges stay where they were allocated. A
+  consumer whose edges were born in read order is near the ordered rows,
+  where the gap is 1.2–1.6× at 1024–4096.
+- A dense representation would have to be maintained wherever the chain
+  changes. That cost was measured on the tracking side (REORDER-LOCALITY
+  §10, INDEXED-REPEAT) and weighs most on exactly those reordering
+  consumers. This probe does not measure it.
+- Nothing is integrated. The next question is a lower bound with a
+  maintenance cost. For one consumer whose order changes every k runs and
+  that validates v times in between, compare a dense validation array kept
+  beside the chain (rebuilt when the order changes, used only by `verify`)
+  against the chain. Measure the k/v boundary where it pays, before any
+  kernel design.
