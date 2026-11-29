@@ -6,7 +6,7 @@ import { CounterLimit, Flag } from "../../src/graph.ts";
 import type { Node } from "../../src/graph.ts";
 
 // `get` is the public signal read, `readSignal` (`read` names the kernel read here).
-export { batch, compute, computed, dispose, effect, readSignal as get, peek, set, signal, untracked, update } from "../../src/index.ts";
+export { batch, compute, computed, dispose, effect, get, peek, set, signal, untracked, update } from "../../src/index.ts";
 export { index, read, write } from "../../src/kernel.ts";
 export { moveDep as move } from "../../src/graph.ts";
 
