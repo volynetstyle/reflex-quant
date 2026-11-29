@@ -63,7 +63,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref_name != 'main'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/heads/main
+          ref: refs/heads/research/split-read # research/split-read-mono-vs-split: the baseline is the current split read
           path: .cache/quant-main
           persist-credentials: false
       - uses: actions/setup-node@v4
