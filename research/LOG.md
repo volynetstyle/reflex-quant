@@ -2406,3 +2406,33 @@ mutation-tracking geomeans):
   field from Smi to tagged (write.no-subscribers 1.086) - placeholders must
   keep field representations; per-site allocation sites cannot show on this
   suite (pretenuring decides once, at setup).
+
+## Reorder learning and the indexed witness: results kept on branches (2026-11-18/19, indexed here 2026-11-29)
+
+These studies never reached main, and this LOG did not name them. Their
+reports, raw rounds and reproducible builds stay on the branches. The map of
+what is settled and what is open is [OPEN.md](OPEN.md).
+
+- **Observer** (`research/reorder-learning` 4d24fcd, CI 44387697094; Xeon
+  6975P-C, EPYC 7763, Xeon 8573C, EPYC 9V74). The variant wraps `fn` after an
+  expensive pass and counts three qualifying passes. The observer alone costs
+  1.03–1.13, and learned reconstruction costs 1.06–1.31.
+- **Selective witness** (same run). A retained vector of exact edges fills and
+  clears slots. deep-shuffle@4096: 0.779 / 0.778, below the preregistered
+  0.90. Private shuffle: 1.23 / 1.23. mixed@512: 1.23 / 1.14.
+  deep-shuffle@1024: 1.04 / 1.16.
+- **Indexed-only witness** (`research/reorder-indexed-witness`: code f9c1422,
+  report caed0dd, CI 44396961622; Xeon 8573C, EPYC 9V45, EPYC 7763, EPYC
+  9V74). Enrolment happens only on a slot-indexing pass. deep-shuffle@4096:
+  0.905 / 0.737. The 0.85 threshold held on one runner of two. Private
+  shuffle and mixed: about 1.0 with zero enrolment. All local controls are
+  ≤1.05 except stable.wide-256 1.059 on EPYC 9V74, at A/A 0.998 and with zero
+  training on that path. Rebuilt on 2026-11-29, the bundles hash to the CI
+  bytes (Quant `3301958f`, first vector `691932f7`, indexed-only `49181df7`).
+- **Exact boundary / resident slot** (`research/reorder-exact-witness`
+  e3259cc) and the transaction slowdown, attributed to the miss guard
+  (`research/reorder-code-shape` b02e02b): see REORDER-EXACT.md there.
+  `SKIPPED` was merged (8953a19).
+- **Repeat** of the indexed-only control is preregistered and running:
+  `research/indexed-witness-repeat`, INDEXED-REPEAT.md, CI 46205288266.
+  Production sources and the release check do not change there.
