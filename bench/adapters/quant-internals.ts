@@ -13,6 +13,8 @@ export const name = "quant-internals";
 
 /** The flags `read` tests before it pulls. */
 export const PULL_FLAGS: number = Flag.Pending | Flag.Busy;
+/** The flags `verify` tests to tell a settled source from one it must pull. */
+export const PENDING_FLAGS: number = Flag.Pending;
 export { UNREAD } from "../../src/graph.ts";
 export const VERSION_MASK: number = CounterLimit.Mask;
 
