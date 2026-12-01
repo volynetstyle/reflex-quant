@@ -48,16 +48,19 @@ jobs:
             package-lock.json
             site/package-lock.json
       - run: npm ci
-      - run: npm ci --prefix site
       - run: npm run typecheck
       - run: npm run build
       - name: Verify release artifacts and diagnostic split
         run: npm run check
+      - name: Test benchmark verification and reporting
+        run: npm run test:bench
       - name: Test development mode
         run: npm test
       - name: Test production mode
         run: npm run test:production
-      - name: Verify every cost probe without timings
+      - name: Verify all benchmark suites and cost probes without timings
         run: npm run check:bench
+      - run: npm ci --prefix site
       - name: Check site models, build and internal URLs
-        run: npm run check:site
+        # Release and benchmark bundles have already been built and verified.
+        run: npm --prefix site run check

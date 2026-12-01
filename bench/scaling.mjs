@@ -198,6 +198,7 @@ export const scenarios = Object.entries(families).flatMap(([family, f]) =>
     group: family,
     family,
     n,
+    verifySteps: family === "fan-in" || family === "validate-wide" ? Math.max(512, n * 2) : 512,
     note: f.note.replaceAll("N", String(n)),
     setup: (api) => f.build(api, n),
   })),

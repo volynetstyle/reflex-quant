@@ -137,25 +137,10 @@ console.log("build split: development diagnoses C1; production artifacts omit th
 {
   const plain = await import(pathToFileURL(path.join(root, ".cache/release/plain.js")).href);
   const { scenarios } = await import(pathToFileURL(path.join(root, "bench/scenarios.mjs")).href);
-  const adapt = (api) => ({
-    signal: (v) => {
-      const n = api.signal(v);
-      return { get: () => api.readSignal(n), set: (x) => api.set(n, x) };
-    },
-    computed: (fn) => {
-      const n = api.computed(fn);
-      return { get: () => api.compute(n) };
-    },
-    effect: (fn) => {
-      const n = api.effect(fn);
-      return () => api.dispose(n);
-    },
-    batch: api.batch,
-  });
   let steps = 0;
   for (const s of scenarios) {
-    const a = s.setup(adapt(esm));
-    const b = s.setup(adapt(plain));
+    const a = s.setup(esm);
+    const b = s.setup(plain);
     for (let i = 1; i <= 300; i++, steps++) {
       const x = a(i);
       const y = b(i);

@@ -1,22 +1,22 @@
 ---
 // Dot plot: each library's time relative to Quant (Quant = 1×), log scale, one row per scenario,
-// sorted by how far alien-signals falls behind. Static SVG: hover via <title>, table view below.
+// sorted by scenario name. Static SVG: hover via <title>, table view below.
 // Series: Quant blue ●, Reflex aqua ■, alien-signals orange ◆ (palette validated; shapes are the
 // secondary encoding, the table view covers aqua's 2.8:1 contrast in light mode).
 import { AGG, ROWS, RUN } from "../bench";
 
 const rows = ROWS.map(([name, best, qr, qa]) => ({ name, best, reflex: 1 / qr, alien: 1 / qa })).sort(
-  (a, b) => b.alien - a.alien,
+  (a, b) => a.name.localeCompare(b.name),
 );
-const JOKE = "static.read-clean";
 const geo = (a: number[]) => Math.exp(a.reduce((t, v) => t + Math.log(v), 0) / a.length).toFixed(2);
 const gReflex = geo(rows.map((r) => r.reflex)), gAlien = geo(rows.map((r) => r.alien));
 
-const W = 720, LABEL = 190, RIGHT = 70, ROW = 26, TOP = 30;
-const lo = Math.log2(0.5), hi = Math.log2(8);
+const W = 720, LABEL = 190, RIGHT = 105, ROW = 26, TOP = 30;
+const upper = 2 ** Math.ceil(Math.log2(Math.max(2, ...rows.flatMap((r) => [r.reflex, r.alien]))));
+const lo = Math.log2(0.5), hi = Math.log2(upper);
 const x = (v: number) => LABEL + ((Math.log2(v) - lo) / (hi - lo)) * (W - LABEL - RIGHT);
 const H = TOP + rows.length * ROW + 6;
-const ticks = [0.5, 1, 2, 4, 8];
+const ticks = Array.from({ length: Math.round(hi - lo) + 1 }, (_, i) => 2 ** (lo + i));
 const f = (v: number) => (v >= 10 ? v.toFixed(0) : v.toFixed(2));
 const diamond = (cx: number, cy: number, r = 5.5) => `M${cx},${cy - r}L${cx + r},${cy}L${cx},${cy + r}L${cx - r},${cy}Z`;
 ---
@@ -35,7 +35,6 @@ const diamond = (cx: number, cy: number, r = 5.5) => `M${cx},${cy - r}L${cx + r}
     {rows.map((r, i) => {
       const cy = TOP + i * ROW + ROW / 2;
       const xs = [1, r.reflex, r.alien].map(x);
-      const joke = r.name === JOKE;
       return (
         <g class="row">
           <title>{`${r.name}: Quant 1×, Reflex ${r.reflex.toFixed(2)}×, alien-signals ${r.alien.toFixed(2)}× (time relative to Quant)`}</title>
@@ -45,17 +44,15 @@ const diamond = (cx: number, cy: number, r = 5.5) => `M${cx},${cy - r}L${cx + r}
           <rect class="s-reflex ring" x={x(r.reflex) - 5} y={cy - 5} width="10" height="10" rx="1" />
           <path class="s-alien ring" d={diamond(x(r.alien), cy)} />
           <circle class="s-quant ring" cx={x(1)} cy={cy} r="5" />
-          {joke
-            ? <text class="value joke" x={x(1) + 10} y={cy + 4}>alien wins: turns out the fastest graph is no graph at all :)</text>
-            : <text class="value" x={Math.max(...xs) + 10} y={cy + 4}>{r.alien < 1 ? `alien ${f(r.alien)}×` : `${f(r.alien)}×`}</text>}
+          <text class="value" x={Math.max(...xs) + 10} y={cy + 4}>{`alien ${f(r.alien)}×`}</text>
         </g>
       );
     })}
     {ticks.map((t) => <text class="axis" x={x(t)} y={H + 14} text-anchor="middle">{t}×</text>)}
   </svg>
   <figcaption>
-    Time relative to Reflex Quant (Quant = 1×, log scale, lower is faster). Sorted by alien-signals: the more the
-    scenario looks like a graph, with reorders, fan-in and shared nodes, the further it falls behind. Labels show alien-signals.
+    Time relative to Reflex Quant (Quant = 1×, log scale, lower is faster). Scenarios are shown alphabetically;
+    labels show alien-signals. Historical point estimates have no uncertainty intervals and apply to these workloads.
     CI run <a href={RUN.url}>{RUN.id}</a>, {RUN.machine}.
   </figcaption>
   <details>

@@ -28,25 +28,33 @@
 // Protocol of bench/run.mjs: every cell (bundle, scenario, flags) runs in a
 // fresh process per round, cells in a random order per round, and the value
 // is the median over rounds. Cells that run the same scenario on different
-// bundles must agree on the 64-step checksum first; a lower-bound variant
+// bundles must agree on full numeric traces and callback work; a lower-bound variant
 // that disagrees is excluded, not timed. Timing counts on CI only; the
 // structural columns are machine-independent.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { arch, cpus, platform, release } from "node:os";
 import path from "node:path";
 import { reorderVariants, surfaceVariants, variants } from "./build.mjs";
 import { DECOMPOSE_SIZES, LAYOUT_SIZES, LOWER_SIZES, OPS, REGIME_SIZES } from "./scenarios.mjs";
+import { integer, option as getOption, PROTOCOL, randomOf, roundOrder, sha256, shuffle as shuffled, TIMING, verificationKey, verifyBundles } from "../protocol.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const args = process.argv.slice(2);
-const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const option = (name, fallback) => getOption(args, name, fallback);
 const probeName = args[0];
-const rounds = Number(option("--rounds", 5));
+const rounds = integer(option("--rounds", 5), "--rounds");
+const seed = integer(option("--seed", 0x2545f491), "--seed", 0, 0xffffffff);
 const only = new RegExp(option("--only", "."));
 const outFile = option("--out", path.join(root, `.cache/cost/${probeName}.json`));
+if (!outFile.endsWith(".json")) throw new Error("--out must end in .json");
 const worker = path.join(root, "bench/worker.mjs");
 const structureWorker = path.join(root, "bench/cost/structure-worker.mjs");
+const manifest = JSON.parse(readFileSync(path.join(root, ".cache/bench/manifest.json"), "utf8"));
+verifyBundles(path.join(root, ".cache/bench"), manifest, ["quant", "reflex", "alien"]);
+for (const [file, expected] of Object.entries(manifest.harness?.files ?? {})) {
+  if (sha256(readFileSync(path.join(root, "bench", file))) !== expected) throw new Error(`${file}: harness changed since bundle build; run node bench/build.mjs`);
+}
 
 const RUNTIMES = { quant: "bench/quant", reflex: "bench/reflex", alien: "bench/alien" };
 const INTERNALS = "cost/quant-internals";
@@ -118,7 +126,6 @@ const probes = {
     report: lowerReport,
   },
   reorder: {
-    strict: true,
     structureBundles: { quant: "bench/quant-stats", ...Object.fromEntries(Object.keys(reorderVariants).map((v) => [v, `cost/rv-${v}-stats`])) },
     cells: () =>
       REORDER_WORK.flatMap(([id, suite]) => [
@@ -131,7 +138,6 @@ const probes = {
     report: reorderReport,
   },
   surface: {
-    strict: true,
     cells: () =>
       Object.keys(surfaceVariants).flatMap((v) => [
         ...["leaf.write.E-set", "leaf.read.E-get"].map((id) => cell(v, `cost/surface-${v}`, id)),
@@ -153,15 +159,8 @@ const json = (script, extra) =>
   );
 const runCell = (c, extra = []) => json(worker, [path.join(root, ".cache", c.bundle), c.id, "--suite", c.suite, ...c.flags, ...extra]);
 
-let seed = 0x2545f491;
-const random = () => ((seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 2 ** 32);
-const shuffle = (list) => {
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-  return list;
-};
+const random = randomOf(seed);
+const shuffle = (list) => shuffled(list, random);
 const median = (xs) => {
   const s = xs.filter((x) => x !== undefined).sort((a, b) => a - b);
   if (s.length === 0) return NaN;
@@ -173,11 +172,16 @@ if (cells.length === 0) throw new Error(`${probeName}: no cells matched ${only}`
 
 // 1. Same program, same answers: per scenario, every bundle against the first.
 const excluded = [];
+const verification = {};
 if (!probe.independent) {
   const sums = new Map();
   for (const c of cells) {
     const k = `${c.bundle}|${c.id}`;
-    if (!sums.has(k)) sums.set(k, runCell({ ...c, flags: [] }, ["--verify"]).checksum);
+    if (!sums.has(k)) {
+      const result = runCell({ ...c, flags: [] }, ["--verify"]);
+      verification[k] = result;
+      sums.set(k, verificationKey(result));
+    }
   }
   const reference = new Map();
   for (const c of cells) if (!reference.has(c.id)) reference.set(c.id, sums.get(`${c.bundle}|${c.id}`));
@@ -186,16 +190,16 @@ if (!probe.independent) {
     if (!ok && !excluded.some((x) => x.bundle === c.bundle && x.id === c.id)) excluded.push({ label: c.label, bundle: c.bundle, id: c.id });
     return ok;
   });
-  if (excluded.length) process.stderr.write(`excluded (checksum differs): ${excluded.map((x) => `${x.label} ${x.id}`).join(", ")}\n`);
+  if (excluded.length) process.stderr.write(`excluded (verification differs): ${excluded.map((x) => `${x.label} ${x.id}`).join(", ")}\n`);
   // A candidate that changes an answer is a bug, not a lower bound.
-  if (excluded.length && probe.strict) throw new Error(`${probeName}: a candidate changes answers: ${excluded.map((x) => `${x.label} ${x.id}`).join(", ")}`);
+  if (excluded.length && probeName !== "lower-bound") throw new Error(`${probeName}: a candidate changes answers or callback work: ${excluded.map((x) => `${x.label} ${x.id}`).join(", ")}`);
+}
+if (probe.independent) {
+  for (const c of cells) verification[c.key] = runCell(c, ["--verify"]);
 }
 if (args.includes("--verify-only")) {
   // Independent probes have different answers by design, but every cell must
   // still execute. Otherwise this mode silently skips leaf and decompose.
-  if (probe.independent) {
-    for (const c of cells) runCell(c, ["--verify"]);
-  }
   console.log(`${probeName}: ${cells.length} cells verified; ${excluded.length} excluded`);
   if (excluded.length && probeName !== "lower-bound") process.exitCode = 1;
   process.exit();
@@ -216,14 +220,26 @@ if (probe.structureBundles) {
 
 // 3. Timing.
 const samples = {};
+const blocks = new Map();
+for (const c of cells) {
+  const key = `${c.suite}|${c.id}`;
+  if (!blocks.has(key)) blocks.set(key, []);
+  blocks.get(key).push(c);
+}
+const bases = [...blocks.values()].map((block) => shuffle(block));
+const schedule = [];
 for (let round = 0; round < rounds; round++) {
-  for (const c of shuffle([...cells])) {
+  const order = shuffle(bases).flatMap((block) => roundOrder(block, round));
+  schedule.push(order.map((c) => c.key));
+  for (const c of order) {
     const m = runCell(c, probe.gc ? ["--gc"] : []);
-    const s = (samples[c.key] ??= { ns: [], gcPer1k: [], gcCostShare: [], newSpace: [], oldSpace: [] });
+    if (!Number.isFinite(m.nsPerStep) || m.nsPerStep <= 0) throw new Error(`${c.key}: invalid timing`);
+    const s = (samples[c.key] ??= { ns: [], gcPer1k: [], gcCostShare: [], newSpace: [], oldSpace: [], measurements: [] });
+    s.measurements.push(m);
     s.ns.push(m.nsPerStep);
     if (m.gc) {
       s.gcPer1k.push((m.gc.events / m.steps) * 1000);
-      s.gcCostShare.push((m.gc.costUs * 1000) / (m.nsPerStep * m.steps));
+      s.gcCostShare.push((m.gc.costUs * 1000) / m.elapsedNs);
       s.newSpace.push(m.heap.newSpace);
       s.oldSpace.push(m.heap.oldSpace);
     }
@@ -238,6 +254,7 @@ const summary = Object.fromEntries(
       min: Math.min(...s.ns),
       max: Math.max(...s.ns),
       rounds: s.ns,
+      samples: s.measurements,
       gcPer1k: median(s.gcPer1k),
       gcCostShare: median(s.gcCostShare),
       newSpace: median(s.newSpace),
@@ -412,14 +429,15 @@ function lowerReport() {
   return lines;
 }
 
-const env = { node: process.version, v8: process.versions.v8, cpu: cpus()[0]?.model, cores: cpus().length, os: `${platform()} ${release()} ${arch()}`, api: "native-operations-v1", rounds };
+const bundles = Object.fromEntries([...new Set(cells.map((c) => c.bundle))].map((bundle) => [bundle, sha256(readFileSync(path.join(root, ".cache", bundle, "index.mjs")))]));
+const env = { node: process.version, v8: process.versions.v8, cpu: cpus()[0]?.model, cores: cpus().length, os: `${platform()} ${release()} ${arch()}`, api: "native-operations-v1", protocol: PROTOCOL, timing: TIMING, rounds, seed, manifest, bundles, ratios: "ratios of process-round medians; descriptive cost probes, not a library ranking" };
 const lines = [
   `Node ${env.node} (V8 ${env.v8}), ${env.cpu} x${env.cores}, ${env.os}; ${rounds} rounds; probe ${probeName}`,
   "",
   ...probe.report(),
-  ...(excluded.length ? ["Excluded (checksum differs from the reference on that scenario):", "", ...excluded.map((x) => `- ${x.label} on ${x.id}`), ""] : []),
+  ...(excluded.length ? ["Excluded (result trace or callback work differs from the reference on that scenario):", "", ...excluded.map((x) => `- ${x.label} on ${x.id}`), ""] : []),
 ];
 mkdirSync(path.dirname(outFile), { recursive: true });
-writeFileSync(outFile, JSON.stringify({ env, probe: probeName, cells, summary, structure, excluded }, null, 2) + "\n");
+writeFileSync(outFile, JSON.stringify({ env, probe: probeName, cells, verification, schedule, summary, structure, excluded }, null, 2) + "\n");
 writeFileSync(outFile.replace(/\.json$/, ".md"), lines.join("\n") + "\n");
 console.log(lines.join("\n"));

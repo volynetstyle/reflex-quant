@@ -29,7 +29,9 @@ import { BROAD, RUN } from "../bench";
   <BenchmarkSummary />
   <ScenarioChart />
 
-  <h2>Where Quant is ahead</h2>
+  <p class="note">These are historical point estimates from the original protocol. The ratios were copied from rounded CI logs and contain no uncertainty intervals; close values should not be interpreted as established wins. They do not measure the current release or the revised benchmark protocol.</p>
+
+  <h2>Lower medians in this snapshot</h2>
   <ul class="fingers">
     <li><strong>Rotating the read order</strong> (<code>reorder.rotate-256</code>, 0.53 of the better rival; 0.07 of alien-signals) and <strong>inserting one source</strong> (<code>edit.insert-one-256</code>, 0.70). A relation skipped twice goes to the end of the list, so a rotation costs two out-of-place reads per pass and every other read is a cursor hit; an inserted source costs one new relation and no moves.</li>
     <li><strong>Batched writes</strong> (<code>batch.writes-32</code>, 0.61). A batch defers watcher delivery only; there is no transaction to open or commit.</li>
@@ -38,7 +40,7 @@ import { BROAD, RUN } from "../bench";
     <li><strong>Diamonds</strong> (<code>diamond.8x8</code>, 0.99) and <strong>effect fan-out</strong> (<code>fan-out.effects-1000</code>, 1.00: level with alien-signals, 0.97 of Reflex).</li>
   </ul>
 
-  <h2>Where it is behind</h2>
+  <h2>Higher medians in this snapshot</h2>
   <ul class="fingers">
     <li><strong>Permutations</strong>: <code>long-reorder.256</code> (1.20 of Reflex), <code>value-sort.256x32</code> (1.19) and <code>reorder.reverse-8</code> (1.13). Reflex's tracking is specialized for permutations. Quant's is general: bounded scans, then one linear walk per pass. That is cheaper to specify and check, and slower on a pure permutation.</li>
     <li><strong>The trivial paths</strong>: <code>static.read-clean</code> (1.22 of alien-signals), the stable wide reads (1.13 to 1.17 of Reflex) and <code>static.chain-100</code> (1.11). A read of a clean value is almost all call overhead, and there is the least to save there.</li>
@@ -46,14 +48,18 @@ import { BROAD, RUN } from "../bench";
   </ul>
   <p>Against alien-signals alone the reorder scenarios are the widest gap in Quant's favour, at 0.07 to 0.19 of its time. That one is structural, and the counters on the <a href={href("/dynamic-dependency-tracking/")}>dependency tracking</a> page show it without a clock.</p>
 
-  <h2>Method</h2>
+  <h2>Method of the published snapshot</h2>
   <ul class="fingers">
-    <li><strong>CI only.</strong> Timing runs on GitHub Actions for every build. Local timing is not reported.</li>
+    <li><strong>CI snapshot.</strong> These measurements were collected on GitHub Actions. Local timings are not included in this table.</li>
     <li><strong>Ratios within one runner.</strong> The scenarios run in shards, one job each, and every job times all three runtimes on the same machine. A hosted runner is not a fixed CPU, so times are never compared across jobs; only ratios inside one.</li>
     <li><strong>Fresh process per pair.</strong> Every (runtime, scenario) pair runs in its own process each round, in random order, for 9 rounds. A round's value is the median of 21 batches of about 10 ms, after at least 300 ms and 2,000 steps of warm-up.</li>
-    <li><strong>Same answers first.</strong> Before any timing, the first 64 steps of every scenario must produce the same checksum on all three runtimes. A runtime cannot win by computing something else.</li>
-    <li><strong>Fixed rivals.</strong> Reflex is a frozen production bundle of commit <code>bf71877</code>, behind the same minimal host Quant uses; alien-signals is 3.2.1.</li>
+    <li><strong>Checksum smoke check.</strong> The first 64 steps were compared using an integer checksum. This can miss fractional differences, later behavior and skipped callbacks that leave the same sum. It is weaker evidence than full result comparison.</li>
+    <li><strong>Fixed rivals.</strong> Reflex is a frozen production bundle of commit <code>bf71877</code> with the adapter's synchronous FIFO host; Quant uses its own host. Both hosts' costs are included. Alien Signals is 3.2.1.</li>
   </ul>
+
+  <h2>Current benchmark protocol</h2>
+  <p>The repository now uses <code>isolated-blocks-v2</code>: at least 512 steps of full numeric results and callback counts are hashed before timing; a mismatch stops the comparison. Each scenario's runtimes run consecutively with balanced positions. Reports retain every batch, execution order, seed, build hashes and environment, and report within-round time ratios with bootstrap intervals over whole rounds. Scaling reports identify each runner and reject fitting a family across files. <a href={`${BLOB}/bench/README.md`}>Reproduction, build differences and statistical limits</a>.</p>
+  <p>The historical table above has not been recomputed with this protocol. Neither finite verification nor a timing interval proves equivalent semantics across libraries or performance on other applications.</p>
 
   <h2>What these numbers are not</h2>
   <p>The suite is this project's own, chosen to cover its task list. It is not a general ranking of signals libraries, and the numbers move between runs: the previous published run (1.1.2, run 42794143933) had Quant within 25 % of the better rival on 17 of 18 scenarios with a geometric mean of 1.03; the one shown here (1.2.0) has 18 of 18 and 0.94. Between the two, 1.2.0 changed how a skipped relation is handled and how effects are queued, and the jobs ran on different machines. The trajectory over every CI run is in <a href={`${BLOB}/research/HISTORY.md`}>HISTORY.md</a>.</p>

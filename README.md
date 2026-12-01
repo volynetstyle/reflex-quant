@@ -284,6 +284,11 @@ Reflex and alien-signals on the same runners. The
 [performance history](https://github.com/volynetstyle/reflex-quant/blob/main/research/HISTORY.md)
 records changes across runs.
 
+The [benchmark methodology](https://github.com/volynetstyle/reflex-quant/blob/main/bench/README.md) describes verification, native API
+adapters, process isolation, balanced execution order, paired ratios and their
+uncertainty. Reports retain raw samples and build hashes. Published historical
+snapshots use their original protocol and do not measure the current release.
+
 The broader [JS Reactivity Benchmark](https://volynetstyle.github.io/js-reactivity-benchmark/),
 maintained by Quant's author, compares a larger set of runtimes. Its
 [November 10, 2026 snapshot](https://github.com/volynetstyle/js-reactivity-benchmark/blob/9a26a3bee200fe9610e19cc21e0b8e02730b5459/index.html)
@@ -333,8 +338,8 @@ npm run test:production
 To verify the benchmark scenarios without collecting timings:
 
 ```sh
-node bench/build.mjs
-node bench/run.mjs --verify-only
+npm run test:bench
+npm run check:bench
 ```
 
 See the [research guide](https://github.com/volynetstyle/reflex-quant/blob/main/research/README.md)

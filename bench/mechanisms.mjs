@@ -60,7 +60,7 @@ export const scenarios = [
     setup(api) {
       const s = api.signal(0);
       return (i) => {
-        for (let k = 0; k < N; k++) api.set(s, i * N + k);
+        for (let k = 0; k < N; k++) api.set(s, (i & 0xffff) * N + k);
         return api.readSignal(s);
       };
     },

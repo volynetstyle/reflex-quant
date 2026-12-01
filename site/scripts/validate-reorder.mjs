@@ -44,16 +44,16 @@ const nextOf = (prev) => {
   return edits[int(edits.length)](prev).filter((x) => x !== undefined);
 };
 
-function real(api, keys) {
+function real(api) {
   const src = Object.fromEntries(POOL.map((k) => [k, api.signal(0)]));
   const order = api.signal(0);
   let reads = [];
-  const c = api.computed(() => { order.get(); for (const k of reads) src[k].get(); return reads.length; });
+  const c = api.computed(() => { api.readSignal(order); for (const k of reads) api.readSignal(src[k]); return reads.length; });
   return (next) => {
     reads = next;
     const before = { ...api.stats };
-    order.set(order.get() + 1);   // invalidate
-    c.get();                      // run: reads `order`, then the sequence
+    api.set(order, api.readSignal(order) + 1); // invalidate
+    api.compute(c);                           // run: reads `order`, then the sequence
     const d = Object.fromEntries(Object.keys(api.stats).map((k) => [k, api.stats[k] - before[k]]));
     return d;
   };

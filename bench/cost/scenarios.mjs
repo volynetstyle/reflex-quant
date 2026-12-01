@@ -270,7 +270,7 @@ const leaf = {
     const n = q.signal(0);
     return (i) => {
       for (let k = 0; k < OPS; k++) {
-        const v = i * OPS + k;
+        const v = (i & 0xffff) * OPS + k;
         if (!Object.is(n.value, v)) n.value = v;
       }
       return n.value;
@@ -281,7 +281,7 @@ const leaf = {
     const M = q.VERSION_MASK;
     return (i) => {
       for (let k = 0; k < OPS; k++) {
-        const v = i * OPS + k;
+        const v = (i & 0xffff) * OPS + k;
         if (!Object.is(n.value, v)) {
           n.value = v;
           n.ver = (n.ver + 1) & M;
@@ -296,7 +296,7 @@ const leaf = {
     return (i) => {
       let t = 0;
       for (let k = 0; k < OPS; k++) {
-        const v = i * OPS + k;
+        const v = (i & 0xffff) * OPS + k;
         if (!Object.is(n.value, v)) {
           n.value = v;
           n.ver = (n.ver + 1) & M;
@@ -310,7 +310,7 @@ const leaf = {
     const n = q.signal(0);
     const { write } = q;
     return (i) => {
-      for (let k = 0; k < OPS; k++) write(n, i * OPS + k);
+      for (let k = 0; k < OPS; k++) write(n, (i & 0xffff) * OPS + k);
       return n.value;
     };
   },
@@ -318,21 +318,21 @@ const leaf = {
     const n = q.signal(0);
     const { set } = q;
     return (i) => {
-      for (let k = 0; k < OPS; k++) set(n, i * OPS + k);
+      for (let k = 0; k < OPS; k++) set(n, (i & 0xffff) * OPS + k);
       return n.value;
     };
   },
   "write.operation": (api) => {
     const s = api.signal(0);
     return (i) => {
-      for (let k = 0; k < OPS; k++) api.set(s, i * OPS + k);
+      for (let k = 0; k < OPS; k++) api.set(s, (i & 0xffff) * OPS + k);
       return api.readSignal(s);
     };
   },
   "write.bare": (api) => {
     const g = api.signal(0);
     return (i) => {
-      for (let k = 0; k < OPS; k++) g(i * OPS + k);
+      for (let k = 0; k < OPS; k++) g((i & 0xffff) * OPS + k);
       return g();
     };
   },

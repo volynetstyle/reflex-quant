@@ -34,6 +34,10 @@ on:
         description: Timing rounds (fresh process per runtime and scenario per round)
         required: false
         default: "9"
+      seed:
+        description: Reproducible scenario and runtime order seed (uint32)
+        required: false
+        default: "625341585"
 
 permissions:
   contents: read
@@ -48,12 +52,13 @@ defaults:
 
 env:
   ROUNDS: ${{ inputs.rounds || '9' }}
+  BENCH_SEED: ${{ inputs.seed || '625341585' }}
 
 jobs:
   bundles:
     name: build and verify bench bundles
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,6 +76,14 @@ jobs:
           node-version: "22.23.4"
           cache: npm
       - run: npm ci
+      - name: Require correct release and semantics before timing
+        run: |
+          npm run typecheck
+          npm run build
+          npm run check
+          npm run test:bench
+          npm test
+          npm run test:production
       - name: Build and verify the cost probes
         env:
           MAIN_CHECKOUT: ${{ steps.main.outcome }}
@@ -80,11 +93,6 @@ jobs:
           else
             npm run check:bench
           fi
-      - name: Same answers on every runtime
-        run: |
-          node bench/run.mjs --suite mechanisms --verify-only
-          node bench/run.mjs --suite scenarios --verify-only
-          node bench/run.mjs --suite scaling --verify-only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-bundles
@@ -161,7 +169,7 @@ jobs:
           MECHANISM: ${{ matrix.mechanism }}
         run: |
           mkdir -p artifacts
-          node bench/run.mjs --suite mechanisms --only "^$MECHANISM\\." --rounds "$ROUNDS" --out "artifacts/mechanism-$MECHANISM.json"
+          node bench/run.mjs --suite mechanisms --only "^$MECHANISM\\." --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/mechanism-$MECHANISM.json"
           { echo "## Mechanism: $MECHANISM"; echo; cat "artifacts/mechanism-$MECHANISM.md"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -202,7 +210,7 @@ jobs:
           ONLY: ${{ matrix.shard.only }}
         run: |
           mkdir -p artifacts
-          node bench/run.mjs --suite scenarios --only "$ONLY" --rounds "$ROUNDS" --out "artifacts/scenarios-$SHARD.json"
+          node bench/run.mjs --suite scenarios --only "$ONLY" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/scenarios-$SHARD.json"
           { echo "## Scenarios: $SHARD"; echo; cat "artifacts/scenarios-$SHARD.md"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -231,6 +239,8 @@ jobs:
           - insert-one
           - reverse
           - shuffle
+          - replace-all
+          - replace-all-shared
           - mount-dispose
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -248,7 +258,7 @@ jobs:
           FAMILY: ${{ matrix.family }}
         run: |
           mkdir -p artifacts
-          node bench/run.mjs --suite scaling --only "^$FAMILY@" --rounds "$ROUNDS" --out "artifacts/scaling-$FAMILY.json"
+          node bench/run.mjs --suite scaling --only "^$FAMILY@" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/scaling-$FAMILY.json"
           node bench/scaling-report.mjs "artifacts/scaling-$FAMILY.json" --out "artifacts/scaling-$FAMILY.report.md"
           { echo "## Scaling: $FAMILY"; echo; cat "artifacts/scaling-$FAMILY.report.md"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -282,7 +292,7 @@ jobs:
           mkdir -p artifacts
           # Slopes are per family, each fitted within one runner; absolute
           # times in this merged table come from different runners.
-          node bench/scaling-report.mjs shards/scaling-*.json --out artifacts/scaling.md
+          node bench/scaling-report.mjs shards/scaling-*.json --require-complete --out artifacts/scaling.md
           { echo "## Scaling: all families"; echo; cat artifacts/scaling.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -321,7 +331,7 @@ jobs:
           PROBE: ${{ matrix.probe }}
         run: |
           mkdir -p artifacts
-          node bench/cost/run.mjs "$PROBE" --rounds "$ROUNDS" --out "artifacts/cost-$PROBE.json"
+          node bench/cost/run.mjs "$PROBE" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/cost-$PROBE.json"
           { echo "## Cost probe: $PROBE"; echo; cat "artifacts/cost-$PROBE.md"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

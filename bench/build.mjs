@@ -15,6 +15,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { sha256 } from "./protocol.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const out = path.join(root, ".cache/bench");
@@ -51,16 +52,27 @@ async function bundle(name, entry, { stats = false, alias = {}, readable = false
 
 const manifest = {};
 const quantAdapter = path.join(root, "bench/adapters/quant.mjs");
+const revision = (cwd) => {
+  try { return execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  catch { return null; }
+};
+const dirty = (cwd, paths) => {
+  try { return execFileSync("git", ["status", "--porcelain", "--", ...paths], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() !== ""; }
+  catch { return null; }
+};
 
 await bundle("quant", quantAdapter);
 // Same code, original identifiers: for V8 shape traces (bench/shape.mjs).
 await bundle("quant-readable", quantAdapter, { readable: true });
 await bundle("quant-stats", path.join(root, "bench/adapters/quant-stats.mjs"), { stats: true });
-manifest.quant = { source: "src", minifier: "esbuild" };
+manifest.quant = { source: "src", version: require("./package.json").version, commit: revision(root), dirty: dirty(root, ["src"]), minifier: `esbuild ${esbuild.version}` };
+manifest.harness = { commit: revision(root), dirty: dirty(root, ["bench"]), files: Object.fromEntries(
+  ["run.mjs", "worker.mjs", "protocol.mjs", "suites.mjs", "scenarios.mjs", "mechanisms.mjs", "scaling.mjs", "cost/scenarios.mjs", "cost/run.mjs", "cost/build.mjs", "tradeoffs.mjs"]
+    .map((file) => [file, sha256(readFileSync(path.join(root, "bench", file)))]),
+) };
 
 if (args.length !== 0) {
   const main = path.resolve(args[1]);
-  const revision = (cwd) => execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
   const sources = {
     name: "quant-main-sources",
     setup(builder) {
@@ -71,7 +83,7 @@ if (args.length !== 0) {
   };
   await bundle("quant-main", quantAdapter, { plugins: [sources] });
   manifest.quant.commit = revision(root);
-  manifest["quant-main"] = { commit: revision(main), minifier: "esbuild" };
+  manifest["quant-main"] = { commit: revision(main), version: JSON.parse(readFileSync(path.join(main, "package.json"), "utf8")).version, dirty: dirty(main, ["src"]), minifier: `esbuild ${esbuild.version}` };
 }
 
 // Frozen production oracle built from the Reflex baseline commit.
@@ -82,7 +94,7 @@ copyFileSync(path.join(root, "bench/adapters/reflex.mjs"), path.join(reflexDir, 
 manifest.reflex = { commit: "bf718774a5bf9c15cda769712d226d9fc4d4da23", build: "frozen production oracle" };
 
 await bundle("alien", path.join(root, "bench/adapters/alien.mjs"), { alias: { "alien-signals": path.join(alienEsm, "index.mjs") } });
-manifest.alien = { version: alienVersion, minifier: "esbuild" };
+manifest.alien = { version: alienVersion, minifier: `esbuild ${esbuild.version}` };
 
 // alien-stats: the lab's link counters, applied to the same alien sources.
 const instrumented = path.join(out, "alien-src");
@@ -105,5 +117,9 @@ writeFileSync(
 writeFileSync(path.join(instrumented, "adapter.mjs"), readFileSync(path.join(root, "bench/adapters/alien.mjs"), "utf8") + 'export { stats } from "alien-signals";\n');
 await bundle("alien-stats", path.join(instrumented, "adapter.mjs"), { alias: { "alien-signals": path.join(instrumented, "index.mjs") } });
 
+for (const name of ["quant", "reflex", "alien", ...(manifest["quant-main"] ? ["quant-main"] : [])]) {
+  manifest[name].files = Object.fromEntries((name === "reflex" ? ["index.mjs", "runtime.mjs"] : ["index.mjs"])
+    .map((file) => [file, sha256(readFileSync(path.join(out, name, file)))]));
+}
 writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-console.log(JSON.stringify(manifest));
+console.log(`bench bundles: quant ${manifest.quant.version}${manifest["quant-main"] ? ", quant-main" : ""}, Reflex ${manifest.reflex.commit.slice(0, 7)}, alien-signals ${alienVersion}; hashes in .cache/bench/manifest.json`);

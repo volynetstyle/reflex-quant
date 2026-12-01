@@ -116,6 +116,7 @@ export const scenarios = [
   // ------------------------------------------------------------- fan-in
   {
     id: "fan-in.1024",
+    verifySteps: 2048,
     group: "fan-in",
     note: "one effect sums 1024 signals; one write per step",
     setup(api) {
@@ -209,12 +210,12 @@ export const scenarios = [
   {
     id: "value-sort.256x32",
     group: "value-sort",
-    note: "32 consumers read 256 sources in one shared value-sorted order; each step swaps two adjacent ranks",
+    note: "32 consumers read 256 fixed-valued sources in precomputed rank orders; adjacent swaps, no sorting timed",
     setup(api) {
       const n = 256;
       const ps = range(n).map((i) => api.signal(i));
-      // ranks[k] = source at rank k; a step swaps two neighbours' values, so
-      // the sorted order changes in two positions (a realistic re-sort).
+      // Synthetic rank orders: the source values stay fixed. Sorting and
+      // rank maintenance are outside this tracking workload.
       const orders = [];
       let ranks = range(n);
       for (let k = 0; k < 64; k++) {
@@ -269,7 +270,7 @@ export const scenarios = [
   {
     id: "long-reorder.256",
     group: "long reorder",
-    note: "one consumer, a uniform random permutation of 256 sources per pass (hostile)",
+    note: "one consumer cycles through 16 fixed seeded permutations of 256 sources per pass",
     setup(api) {
       const ps = range(256).map((i) => api.signal(i));
       const orders = range(16).map((k) => permutation(256, 1234 + k));

@@ -2575,3 +2575,47 @@ universal `read`, the way 1.x code calls `get`. It is paired with main's
   64 mutants are killed, and the 3 convention mutants survive, as on main.
 - **Bundle.** Production gzip is 2975 B, against 2936 on main (+39 B).
 - R0 is closed.
+
+## Benchmark verification and comparison protocol (2026-12-01)
+
+- **Classification.** Benchmark methodology and harness optimization; CI repair.
+  No core mechanism, invariant, bound or mechanism-basis claim changes.
+- **Witnesses.** CI 46662051920 failed in the release check with
+  `TypeError: api.compute is not a function`; Pages 46662052064 failed with
+  `TypeError: order.get is not a function`. Both consumers still expected
+  per-handle wrappers after the neutral benchmark API switched to native
+  operations. Both failures reproduced locally. Release scenarios now consume
+  the native API directly, and the reorder validator uses `readSignal`, `set`
+  and `compute` on both instrumented runtimes.
+- **Verification.** The old 64-step integer fold missed fractions, signed zero,
+  later differences and skipped callbacks with constant outputs. The new
+  preflight hashes complete numeric results and per-step callback counts over
+  at least 512 steps, with two cycles for wide source-index workloads. A
+  mismatch stops the runner before timing. This is evidence for these finite
+  workloads, not equivalence between runtime contracts.
+- **Measurement.** `isolated-blocks-v2` groups a scenario's fresh processes
+  together, balances runtime positions, records the seed/order and retains all
+  process and batch samples. Reports use median within-round ratios, with a
+  whole-round bootstrap interval. Historical ratio-of-medians fields remain
+  identifiable for old readers. Bundles and harness files carry verified hashes.
+  Scaling fits cannot combine a family's sizes from different files/runners.
+  Cost probes retain raw measurements; GC share uses total sampled elapsed time.
+- **Optimization.** Warm-up checks the clock per 64 steps, outside timing.
+  Leaf write inputs stay bounded so calibration throughput does not select a
+  different numeric representation. Compatibility CI reuses the already-built
+  release and benchmark bundles for site checks. Timing jobs require passing
+  release, development, production and benchmark-protocol checks first.
+  The scaling matrix now includes `replace-all` and `replace-all-shared`,
+  previously omitted despite belonging to the suite. A coverage guard checks
+  that CI selects every public workload exactly once.
+- **Evidence.** Local Node 25.2.0: development 238 passed; production 228 passed
+  and 10 development-only diagnostics skipped. The 111 public suite scenarios
+  and 406 cost cells passed verification on all selected builds. Protocol tests
+  cover checksum blind spots, skipped work, abort-before-timing, raw output,
+  bundle mutation, pairing and invalid scaling merges. The site models matched
+  4,800 reorder passes and 272,115 tracked reads; the release check passed.
+- **Publication boundary.** The site's old 1.2.0 point estimates remain a dated
+  snapshot without uncertainty intervals. They were not replaced by local
+  timings or presented as measurements of the current release. Workload scope,
+  adapter/build differences, statistical limits and reproduction are documented
+  in `bench/README.md`. No runtime speedup is claimed by this harness change.
