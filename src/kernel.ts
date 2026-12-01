@@ -129,15 +129,17 @@ export function write(s: Node, value: unknown): boolean {
 
     if (__STATS__) stats.marks++;
 
-    if ((f & (Flag.Busy | Flag.Stale)) === Flag.Busy) {
+    if ((f & Flag.Busy) !== 0) {
       // Running: it may not have read s yet, so versions decide.
-      n.flags = f | Flag.Stale;
+      if ((f & Flag.Stale) === 0) {
+        n.flags = f | Flag.Stale;
 
-      if ((f & Flag.Watch) !== 0) wake(n);
-      else {
-        const subs = n.firstSub;
+        if ((f & Flag.Watch) !== 0) wake(n);
+        else {
+          const subs = n.firstSub;
 
-        if (subs !== null) mark(subs);
+          if (subs !== null) mark(subs);
+        }
       }
     } else if ((f & Flag.Watch) !== 0) {
       n.flags = f | Flag.Dirty | Flag.Woken;
