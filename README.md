@@ -264,8 +264,8 @@ for the precise failure and in-pass invalidation rules.
 A computation must not demand a node whose execution or validation is already
 in progress. This includes reactive cycles. The development build diagnoses
 such demands; for example, enable it in Node with
-`--conditions=development`. The production build does not provide the same
-diagnostic.
+`--conditions=development`. The production build does not diagnose such
+demands.
 
 Quant's stack-safety guarantee applies to its own graph walks. It does not
 cover unbounded synchronous nesting of user callbacks that demand one another.

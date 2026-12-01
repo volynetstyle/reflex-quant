@@ -51,9 +51,12 @@ jobs:
       - run: npm ci --prefix site
       - run: npm run typecheck
       - run: npm run build
-      - run: npm run check
-      - run: npm test
-      - run: npm run test:production
+      - name: Verify release artifacts and diagnostic split
+        run: npm run check
+      - name: Test development mode
+        run: npm test
+      - name: Test production mode
+        run: npm run test:production
       - name: Verify every cost probe without timings
         run: npm run check:bench
       - name: Check site models, build and internal URLs

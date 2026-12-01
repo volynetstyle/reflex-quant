@@ -60,7 +60,7 @@ A program that breaks a precondition is erroneous, and no invariant covers it. T
 
 - **C1 no demand on an evaluation in progress.** A demand (a read, or the validation of a computed or a watcher) never reaches a node whose own execution or validation is in progress, however that node was invalidated. This covers a cycle in the graph, and a write during an evaluation whose synchronous drain demands such a node. Types cannot rule it out: the demand is made through a closure, and it depends on the order of evaluation.
   - The development build fails such a demand with a cycle error, so the node's committed value never answers it. The error is a failed read (F2), and in validation a failed validation (P4). `test/semantics.test.ts` executes the diagnosis against the development build.
-  - The production build keeps only the check it always had: a read of a node whose run is on the stack. Otherwise it may answer with a committed value, and a node may stay clean while holding a value its sources have moved past.
+  - The production build does not diagnose demands on a node whose execution or validation is in progress. It may answer with a committed value, and a node may stay clean while holding a value its sources have moved past.
   - The provenance spec assumes acyclic evaluation, so C1 is no contract decision.
 
 ### Contract decisions

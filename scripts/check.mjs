@@ -94,10 +94,19 @@ for (const [api, format] of [[esmDev, "esm development"], [cjsDev, "cjs developm
   if (Object.keys(api).sort().join() !== Object.keys(esm).sort().join()) fail(`${format} exports different names`);
 }
 
-// The build split: the development build diagnoses the C1 precondition, the
-// production build carries no diagnosis. What production answers for this
-// erroneous program is not a contract; that it answers proves the diagnosis
-// was compiled out.
+// C1 is diagnosed in development only. Exercise both direct reads and
+// validation through the shipped development artifacts. Do not execute
+// erroneous programs in production: their results are not part of C1.
+const cycleError = "Cycle detected";
+function expectCycle(run, label) {
+  let error;
+  try {
+    run();
+  } catch (caught) {
+    error = caught;
+  }
+  if (!(error instanceof Error) || error.message !== cycleError) fail(`${label}: expected ${cycleError}, got ${String(error)}`);
+}
 function cycleThroughValidation({ signal, computed, read, compute, set }) {
   const cyclic = signal(false);
   const holder = {};
@@ -105,18 +114,23 @@ function cycleThroughValidation({ signal, computed, read, compute, set }) {
   holder.b = computed(() => compute(a) + 1);
   compute(holder.b);
   set(cyclic, true);
-  try {
-    compute(holder.b);
-    return "answered";
-  } catch (error) {
-    return error.message;
+  return () => compute(holder.b);
+}
+for (const [api, format] of [[esmDev, "esm development"], [cjsDev, "cjs development"]]) {
+  for (const operation of ["compute", "peek"]) {
+    const cyclic = api.signal(false);
+    let c;
+    c = api.computed(() => api.read(cyclic) ? api[operation](c) : 0);
+    api.compute(c);
+    api.set(cyclic, true);
+    expectCycle(() => api.compute(c), `${format}: ${operation} of an executing computed`);
   }
+  expectCycle(cycleThroughValidation(api), `${format}: cycle through a validating node`);
 }
-for (const [api, format, expected] of [[esm, "esm", "answered"], [cjs, "cjs", "answered"], [esmDev, "esm development", "Cycle detected"], [cjsDev, "cjs development", "Cycle detected"]]) {
-  const got = cycleThroughValidation(api);
-  if (got !== expected) fail(`${format}: a cycle through a validating node gave "${got}", expected "${expected}"`);
+for (const [format, file] of [["esm", pkg.exports["."].import.default], ["cjs", pkg.exports["."].require.default]]) {
+  if (readFileSync(path.join(root, file), "utf8").includes(cycleError)) fail(`${format}: production artifact carries the cycle diagnostic`);
 }
-console.log("build split: development diagnoses C1, production carries no diagnosis");
+console.log("build split: development diagnoses C1; production artifacts omit the cycle diagnostic");
 
 // Minification changes nothing: the minified build and its unminified twin
 // run every bench scenario, and every step returns the same value.

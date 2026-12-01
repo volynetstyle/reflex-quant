@@ -37,6 +37,10 @@ lets a self-disposed watcher store its returned cleanup. It is **resource
 correctness** (a closure that never runs stays reachable from a dead handle)
 and fails one test. The table below predates both and is not renumbered.
 
+**C1 diagnostic update (2026-12-01).** The read-side BUSY check now diagnoses
+cycles only in development. The historical `no-cycle-check` row below is a
+development diagnostic witness, not evidence for a production mechanism.
+
 ## Per-ablation classification
 
 | Ablation | Class | What the failing test proves | Obligation (cluster) |

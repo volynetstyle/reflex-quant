@@ -102,7 +102,7 @@ export const mutants = [
       "  w.flags = flags | Flag.Queued;\n  if (size > mask) grow();\n  queue[(head + size++) & mask] = w;"]],
   ["queued-in-deliver", "convention (truthful state): a watcher taken off the ring loses QUEUED before the call that delivers it",
     [H, "    queuedWatcher.flags = flags;\n", ""]],
-  ["no-cycle-check", "BUSY checked on read (cycle detection)",
+  ["no-cycle-check", "C1 (development diagnostic): reject a read of a BUSY node",
     [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  const c = active;", "  if ((n.flags & (Flag.Pull & ~Flag.Busy)) !== 0) pull(n);\n  const c = active;"],
     [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Busy)) !== 0) pull(n);\n  return n.value;"]],
   ["no-checking-read", "C1 (development diagnostic): CHECKING on read, so a node under validation is a cycle, not its previous value",

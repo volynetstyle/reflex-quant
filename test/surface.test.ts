@@ -139,7 +139,7 @@ describe("peek: read without observation", () => {
     expect(seen).toEqual([11, 22]);
   });
 
-  it("peeking a computed inside its own run is a cycle, as for get", () => {
+  it.runIf(dev)("development diagnoses peeking a computed inside its own run", () => {
     const flag = signal(false);
     const holder: { c?: Computed<number> } = {};
     const c = computed((): number => (read(flag) ? peek(holder.c!) : 0));

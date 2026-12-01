@@ -52,6 +52,12 @@ development tests, 225 production (seven diagnosis tests skipped), 67
 ablations in `mutants.mjs`, ESM release 2,930 B gzip (`dist/index.js` with
 its banner).
 
+**C1 diagnostic update (2026-12-01).** The BUSY cycle diagnostic on read is
+now also development-only. The `no-cycle-check` witness tests a development
+diagnostic, not a production correctness mechanism. Earlier ablation counts and
+classifications below describe their stated snapshots. BUSY still serves
+production semantics such as deferred disposal.
+
 **Result.** The invariants admit a substantially different architecture of
 about the same per-object size: versions instead of change bits, bounded
 exact searches backed by an on-demand mark or source-side index instead of

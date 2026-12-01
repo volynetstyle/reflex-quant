@@ -318,9 +318,9 @@ export function peek(n: Node): unknown {
  * checked first to last and the first changed one makes the node run. A
  * STALE or UNVERIFIED source is descended into (the stack keeps the edge to
  * climb back through). A DIRTY source runs.
- * A node whose run is on the stack is a cycle. A development build also
- * diagnoses a node whose validation is on the stack (CHECKING): C1 is a
- * precondition, so its committed value never answers such a demand there.
+ * A development build diagnoses a demand on a node whose run or validation
+ * is on the stack (BUSY or CHECKING): C1 is a precondition, so its committed
+ * value never answers such a demand there.
  */
 function pull(root: Node): void {
   const f = root.flags;

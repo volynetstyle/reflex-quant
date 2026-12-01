@@ -346,7 +346,7 @@ describe("tracking boundaries", () => {
     expect(compute(c)).toBe(2); // and not left stale
   });
 
-  it("cycles throw instead of overflowing", () => {
+  it.runIf(dev)("development diagnoses a computed demanding itself while running", () => {
     const flag = signal(false);
     const holder: { c?: Computed<number> } = {};
     const c = computed((): number => (read(flag) ? compute(holder.c!) : 0));
