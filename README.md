@@ -383,6 +383,8 @@ set(mouse, { x: 150, y: 20 }); // { col: 1, row: 0 }
 > **Why `read(count)` and not `count()` or `count.value`?** Here the handle *is*
 > the reactive node. Quant allocates no wrapper object or getter closure, so
 > each signal costs one object.
+> Handles are opaque: their fields are internal and can differ between builds.
+> Access values through `read`, `readSignal`, `compute` or `peek`.
 >
 > **Why `readSignal`?** A signal never needs to be brought up to date; a
 > computed may have to run first. `read` serves both, so the computed path is

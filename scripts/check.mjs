@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import { graphFields } from "./graph-fields.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
@@ -20,7 +21,7 @@ const fail = (message) => {
 };
 
 function smoke(api, format) {
-  const { signal, computed, effect, read, compute, set, dispose, batch, typeOf } = api;
+  const { signal, computed, effect, read, compute, set, update, dispose, batch, typeOf } = api;
   const a = signal(1);
   const b = computed(() => read(a) * 2);
   const seen = [];
@@ -34,6 +35,50 @@ function smoke(api, format) {
   set(a, 4);
   if (seen.join() !== "2,6") fail(`${format}: effect saw ${seen.join()}`);
   if (compute(b) !== 8) fail(`${format}: computed is ${compute(b)}`);
+
+  // Values supplied by a consumer may themselves have graph field names.
+  const payload = { value: 1, flags: "user", from: "left", to: "right", firstDep: "data" };
+  const objectSignal = signal(payload);
+  const objectComputed = computed(() => {
+    const value = read(objectSignal);
+    return `${value.value}:${value.flags}:${value.from}:${value.to}:${value.firstDep}`;
+  });
+  if (read(objectSignal) !== payload || compute(objectComputed) !== "1:user:left:right:data") fail(`${format}: altered a user value`);
+  update(objectSignal, (value) => ({ ...value, value: value.value + 1 }));
+  if (compute(objectComputed) !== "2:user:left:right:data") fail(`${format}: altered user value properties`);
+
+  // Exercise failure recovery and replacement of a committed dependency on
+  // the shipped artifacts, including fields used only on the failure path.
+  const chooseLeft = signal(true);
+  const left = signal(1);
+  const right = signal(10);
+  const shouldFail = signal(false);
+  let runs = 0;
+  const branch = computed(() => {
+    runs++;
+    const value = read(chooseLeft) ? read(left) : read(right);
+    if (read(shouldFail)) throw new Error("expected failure");
+    return value;
+  });
+  if (compute(branch) !== 1) fail(`${format}: initial branch failed`);
+  set(shouldFail, true);
+  let failed = false;
+  try {
+    compute(branch);
+  } catch (error) {
+    if (error.message !== "expected failure") throw error;
+    failed = true;
+  }
+  if (!failed) fail(`${format}: expected computation failure`);
+  set(shouldFail, false);
+  if (compute(branch) !== 1) fail(`${format}: failed computation did not recover`);
+  set(chooseLeft, false);
+  if (compute(branch) !== 10) fail(`${format}: branch did not switch`);
+  const before = runs;
+  set(left, 2);
+  if (compute(branch) !== 10 || runs !== before) fail(`${format}: obsolete dependency was retained`);
+  set(right, 20);
+  if (compute(branch) !== 20) fail(`${format}: new dependency did not propagate`);
 }
 
 const esm = await import(pathToFileURL(path.join(root, pkg.exports["."].import.default)).href);
@@ -106,8 +151,8 @@ console.log("build split: development diagnoses C1, production carries no diagno
   console.log(`minified = unminified on ${scenarios.length} scenarios, ${steps} steps`);
 }
 
-// Property names are not mangled by the build. Inspect the counter names in
-// the actual minified outputs as well as the named, syntax-optimized twin.
+// Counter names are distinct from graph fields, so they remain recognizable
+// in the minified outputs and the named, syntax-optimized twin.
 const counterSource = ts.createSourceFile("instrumentation.ts", readFileSync(path.join(root, "src/instrumentation.ts"), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 const counterDeclaration = counterSource.statements.flatMap((statement) => ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : []).find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === "stats");
 if (!counterDeclaration || !counterDeclaration.initializer || !ts.isObjectLiteralExpression(counterDeclaration.initializer)) fail("cannot inspect research counter names");
@@ -150,10 +195,19 @@ for (const file of ["dist/index.js", "dist/index.cjs", "dist/index.development.j
   checkStandalone(file, file.endsWith("inspect.js"));
 }
 
-// Machine shape of the release: no identity function (a type assertion that
-// leaked into runtime as a call), and one allocation site per object shape,
-// so V8 sees one Node map and one Edge map.
-function checkShape(file) {
+// Check the actual shapes in both formats, using the exact mapping produced by
+// esbuild; development and the inspection twin retain the original names.
+const { shapes, fields } = graphFields(root);
+const fieldManifest = JSON.parse(readFileSync(path.join(root, ".cache/release/fields.json"), "utf8"));
+if (JSON.stringify(fieldManifest.shapes) !== JSON.stringify(shapes)) fail("graph schema changed since the build");
+const mangled = fields.map((field) => fieldManifest.mangled[field]);
+if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new Set(mangled).size !== fields.length) {
+  fail("graph fields are not mapped to unique single-character names");
+}
+
+// No identity function (a type assertion leaked into runtime as a call), and
+// one allocation site per shape, so V8 sees one Node map and one Edge map.
+function checkShape(file, names = {}) {
   const tree = ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const sites = { node: 0, edge: 0 };
   const returned = (body) => {
@@ -169,16 +223,17 @@ function checkShape(file) {
     }
     if (ts.isObjectLiteralExpression(node)) {
       const keys = new Set(node.properties.map((p) => p.name?.getText(tree)));
-      if (["flags", "value", "ver", "fn", "firstDep", "firstSub", "slot", "gen"].every((k) => keys.has(k))) sites.node++;
-      if (["from", "to", "ver", "gen", "prevDep", "nextDep", "prevSub", "nextSub"].every((k) => keys.has(k))) sites.edge++;
+      if (shapes.Node.every((key) => keys.has(names[key] ?? key))) sites.node++;
+      if (shapes.Edge.every((key) => keys.has(names[key] ?? key))) sites.edge++;
     }
     ts.forEachChild(node, visit);
   }
   visit(tree);
   if (sites.node !== 1 || sites.edge !== 1) fail(`${file}: ${sites.node} Node and ${sites.edge} Edge allocation sites, expected one each`);
 }
-for (const file of ["dist/index.js", "dist/index.development.js", ".cache/release/inspect.js"]) checkShape(file);
-console.log("release shape: no identity functions, one Node and one Edge allocation site");
+for (const file of ["dist/index.js", "dist/index.cjs"]) checkShape(file, fieldManifest.mangled);
+for (const file of ["dist/index.development.js", "dist/index.development.cjs", ".cache/release/inspect.js"]) checkShape(file);
+console.log(`release shape: ${fields.length} single-character graph fields, one Node and one Edge allocation site`);
 for (const file of ["index.d.ts", "index.d.cts"]) {
   const tree = ts.createSourceFile(file, readFileSync(path.join(root, "dist", file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   if (tree.statements.some((node) => ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier))) fail(`${file} references another module`);

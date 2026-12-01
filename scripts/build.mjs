@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { graphFields } from "./graph-fields.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const dist = path.join(root, "dist");
@@ -16,6 +17,7 @@ const require = createRequire(path.join(root, "package.json"));
 
 const esbuild = require("esbuild");
 const tsc = require.resolve("typescript/bin/tsc");
+const { shapes, fields } = graphFields(root);
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
@@ -35,8 +37,16 @@ const common = {
   banner: { js: `/* reflex-quant ${version} | MIT */` },
   logLevel: "warning",
 };
-await esbuild.build({ ...common, format: "esm", outfile: path.join(dist, "index.js") });
-await esbuild.build({ ...common, format: "cjs", outfile: path.join(dist, "index.cjs") });
+// Only the Node/Edge schema is private. esbuild applies this by name across
+// the bundle, so graphFields also checks the source for collisions.
+const mangleProps = new RegExp(`^(?:${fields.map((field) => field.replace(/[$]/g, "\\$&")).join("|")})$`);
+const esm = await esbuild.build({ ...common, mangleProps, mangleCache: {}, format: "esm", outfile: path.join(dist, "index.js") });
+const cjs = await esbuild.build({ ...common, mangleProps, mangleCache: esm.mangleCache, format: "cjs", outfile: path.join(dist, "index.cjs") });
+const mangled = fields.map((field) => esm.mangleCache[field]);
+if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new Set(mangled).size !== fields.length ||
+    fields.some((field) => cjs.mangleCache[field] !== esm.mangleCache[field])) {
+  throw new Error("property mangling: expected one unique character per field, shared by ESM and CJS");
+}
 // Development build: the same source with its diagnostics, names and layout
 // kept for debugging; constants still folded, so each build sees one mask.
 const development = { ...common, define: { __STATS__: "false", __DEV__: "true" }, minify: false, minifySyntax: true };
@@ -47,6 +57,7 @@ await esbuild.build({ ...development, format: "cjs", outfile: path.join(dist, "i
 await esbuild.build({ ...common, minify: false, sourcemap: false, banner: {}, format: "esm", outfile: path.join(root, ".cache/release/plain.js") });
 // Same syntax optimizations as the release, retaining names for inspection.
 await esbuild.build({ ...common, minify: false, minifySyntax: true, sourcemap: false, banner: {}, format: "esm", outfile: path.join(root, ".cache/release/inspect.js") });
+writeFileSync(path.join(root, ".cache/release/fields.json"), JSON.stringify({ shapes, mangled: esm.mangleCache }));
 
 // Inline the two re-exported signatures so
 // neither format needs to publish internal declarations.

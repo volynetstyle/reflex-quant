@@ -129,17 +129,15 @@ export function write(s: Node, value: unknown): boolean {
 
     if (__STATS__) stats.marks++;
 
-    if ((f & Flag.Busy) !== 0) {
+    if ((f & (Flag.Busy | Flag.Stale)) === Flag.Busy) {
       // Running: it may not have read s yet, so versions decide.
-      if ((f & Flag.Stale) === 0) {
-        n.flags = f | Flag.Stale;
+      n.flags = f | Flag.Stale;
 
-        if ((f & Flag.Watch) !== 0) wake(n);
-        else {
-          const subs = n.firstSub;
+      if ((f & Flag.Watch) !== 0) wake(n);
+      else {
+        const subs = n.firstSub;
 
-          if (subs !== null) mark(subs);
-        }
+        if (subs !== null) mark(subs);
       }
     } else if ((f & Flag.Watch) !== 0) {
       n.flags = f | Flag.Dirty | Flag.Woken;
@@ -325,7 +323,7 @@ export function peek(n: Node): unknown {
 function pull(root: Node): void {
   const f = root.flags;
 
-  if ((f & Flag.Active) !== 0) throw new Error("Cycle detected");
+  if (__DEV__ && (f & Flag.Active) !== 0) throw new Error("Cycle detected");
 
   if ((f & Flag.Dirty) !== 0) return exec(root);
 
@@ -368,7 +366,8 @@ function verify(root: Node, f: Flags): void {
               continue;
             }
           } else {
-            if ((sf & Flag.Active) !== 0) throw new Error("Cycle detected");
+            if (__DEV__ && (sf & Flag.Active) !== 0)
+              throw new Error("Cycle detected");
 
             if ((sf & Flag.Dirty) === 0) {
               s.flags = __DEV__
