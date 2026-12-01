@@ -109,6 +109,7 @@ const env = {
   cpu: cpus()[0]?.model,
   cores: cpus().length,
   os: `${platform()} ${release()} ${arch()}`,
+  api: "native-operations-v1",
   suite,
   rounds,
   manifest,
@@ -120,7 +121,7 @@ const fmt = (ns) => (ns >= 1e6 ? `${(ns / 1e6).toFixed(2)} ms` : ns >= 1e3 ? `${
 const columns = ["scenario", ...runtimes, "quant / best", "quant / reflex", "quant / alien"];
 if (compareMain) columns.push("quant / main (paired)");
 const lines = [
-  `Node ${env.node} (V8 ${env.v8}), ${env.cpu} x${env.cores}, ${env.os}; ${rounds} rounds; reflex ${env.manifest.reflex.commit.slice(0, 7)}, alien ${env.manifest.alien.version}`,
+  `Node ${env.node} (V8 ${env.v8}), ${env.cpu} x${env.cores}, ${env.os}; ${rounds} rounds; ${env.api}; reflex ${env.manifest.reflex.commit.slice(0, 7)}, alien ${env.manifest.alien.version}`,
   "",
   ...(compareMain ? [`Quant ${manifest.quant.commit} vs main ${manifest["quant-main"].commit}. Main ratios are the median of paired ratios, with the pair range in brackets.`, ""] : []),
   `| ${columns.join(" | ")} |`,

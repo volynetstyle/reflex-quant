@@ -41,36 +41,22 @@ function flush() {
   if (failed) throw first;
 }
 
-class SignalRef {
-  constructor(node) {
-    this.n = node;
-  }
-  get() {
-    return rt.readProducer(this.n);
-  }
-  set(value) {
-    rt.writeProducer(this.n, value);
-    flush();
-  }
-}
+export const signal = rt.createProducer;
+export const readSignal = rt.readProducer;
+export const computed = rt.createConsumer;
+export const compute = rt.readConsumer;
+export const dispose = rt.disposeWatcher;
 
-class ComputedRef {
-  constructor(node) {
-    this.n = node;
-  }
-  get() {
-    return rt.readConsumer(this.n);
-  }
+export function set(node, value) {
+  rt.writeProducer(node, value);
+  flush();
 }
-
-export const signal = (value) => new SignalRef(rt.createProducer(value));
-export const computed = (fn) => new ComputedRef(rt.createConsumer(fn));
 
 export function effect(fn) {
   const w = rt.createWatcher(fn);
   if (rt.claimWatcherSchedule(w)) queue.push(w);
   flush();
-  return () => rt.disposeWatcher(w);
+  return w;
 }
 
 export function batch(fn) {

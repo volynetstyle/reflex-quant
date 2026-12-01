@@ -52,19 +52,19 @@ function layoutShuffle(api, n, { pad = 0, churn = 0 } = {}) {
   const tick = api.signal(0);
   let building = true;
   const c = api.computed(() => {
-    const order = orders[tick.get() & 3];
+    const order = orders[api.readSignal(tick) & 3];
     let t = 0;
     for (let i = 0; i < order.length; i++) {
-      t = (t + ps[order[i]].get()) & SMI;
+      t = (t + api.readSignal(ps[order[i]])) & SMI;
       if (building) junk();
     }
     return t;
   });
-  c.get();
+  api.compute(c);
   building = false;
   for (let r = 0; r < churn; r++) for (let k = 0; k < 1 << 20; k++) escaped = { k, r };
   escaped = null;
-  return (i) => (tick.set(i), c.get() + (keep.length & 0));
+  return (i) => (api.set(tick, i), api.compute(c) + (keep.length & 0));
 }
 
 // --------------------------------------------------------------- decompose
@@ -254,14 +254,14 @@ const leaf = {
     const { get } = q;
     return loopRead(() => get(n));
   },
-  // ---- read: through the neutral bench adapter (quant, reflex, alien bundles)
-  "read.adapter": (api) => {
+  // ---- read: the neutral operation on each runtime's native handle
+  "read.operation": (api) => {
     const s = api.signal(3);
-    return loopRead(() => s.get());
+    return loopRead(() => api.readSignal(s));
   },
   // ---- read: alien's signal function called directly (alien bundle)
   "read.bare": (api) => {
-    const g = api.signal(3).get;
+    const g = api.signal(3);
     return loopRead(() => g());
   },
 
@@ -322,19 +322,18 @@ const leaf = {
       return n.value;
     };
   },
-  "write.adapter": (api) => {
+  "write.operation": (api) => {
     const s = api.signal(0);
     return (i) => {
-      for (let k = 0; k < OPS; k++) s.set(i * OPS + k);
-      return s.get();
+      for (let k = 0; k < OPS; k++) api.set(s, i * OPS + k);
+      return api.readSignal(s);
     };
   },
   "write.bare": (api) => {
-    const ref = api.signal(0);
-    const g = ref.set;
+    const g = api.signal(0);
     return (i) => {
       for (let k = 0; k < OPS; k++) g(i * OPS + k);
-      return ref.get();
+      return g();
     };
   },
 };

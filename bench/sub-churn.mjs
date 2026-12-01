@@ -31,7 +31,7 @@ const s = api.signal(0);
 let sink = 0;
 const mk = () =>
   api.effect(() => {
-    sink += s.get();
+    sink += api.readSignal(s);
   });
 const long = Array.from({ length: LONG }, mk);
 const short = Array.from({ length: SHORT }, mk);
@@ -39,11 +39,11 @@ let li = 0,
   si = 0,
   peak = 0;
 const step = (i) => {
-  short[si]();
+  api.dispose(short[si]);
   short[si] = mk();
   si = (si + 1) % SHORT;
   if (i % PERIOD === 0) {
-    long[li]();
+    api.dispose(long[li]);
     long[li] = mk();
     li = (li + 1) % LONG;
   }

@@ -6,8 +6,8 @@
 // lb-<variant>     quant behind the neutral adapter, with one constant-factor
 //                  mechanism removed or replaced (lower bounds, not proposals);
 //                  lb-identity has no edit, as a control for cell noise
-// surface-<v>      host/surface A/B candidates: raw API (surface-<v>) and the
-//                  neutral adapter (surface-<v>-api); semantics unchanged
+// surface-<v>      host/surface A/B candidates: internals (surface-<v>) and the
+//                  neutral operations (surface-<v>-api); semantics unchanged
 //
 // Lower-bound variants are exact on the lb.* workloads (one consumer, no
 // nesting), which run.mjs checks by checksum before timing; elsewhere they may

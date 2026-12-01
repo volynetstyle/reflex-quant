@@ -94,10 +94,10 @@ const probes = {
     independent: true,
     cells: () => [
       ...["read.A-value", "read.B-flags", "read.C-active", "read.D-kernel", "read.E-get"].map((s) => cell(`quant ${s}`, INTERNALS, `leaf.${s}`)),
-      ...Object.entries(RUNTIMES).map(([r, b]) => cell(`${r} read.adapter`, b, "leaf.read.adapter")),
+      ...Object.entries(RUNTIMES).map(([r, b]) => cell(`${r} read.operation`, b, "leaf.read.operation")),
       cell("alien read.bare", RUNTIMES.alien, "leaf.read.bare"),
       ...["write.A-is", "write.B-version", "write.C-subs", "write.D-kernel", "write.E-set"].map((s) => cell(`quant ${s}`, INTERNALS, `leaf.${s}`)),
-      ...Object.entries(RUNTIMES).map(([r, b]) => cell(`${r} write.adapter`, b, "leaf.write.adapter")),
+      ...Object.entries(RUNTIMES).map(([r, b]) => cell(`${r} write.operation`, b, "leaf.write.operation")),
       cell("alien write.bare", RUNTIMES.alien, "leaf.write.bare"),
     ],
     report: leafReport,
@@ -412,7 +412,7 @@ function lowerReport() {
   return lines;
 }
 
-const env = { node: process.version, v8: process.versions.v8, cpu: cpus()[0]?.model, cores: cpus().length, os: `${platform()} ${release()} ${arch()}`, rounds };
+const env = { node: process.version, v8: process.versions.v8, cpu: cpus()[0]?.model, cores: cpus().length, os: `${platform()} ${release()} ${arch()}`, api: "native-operations-v1", rounds };
 const lines = [
   `Node ${env.node} (V8 ${env.v8}), ${env.cpu} x${env.cores}, ${env.os}; ${rounds} rounds; probe ${probeName}`,
   "",

@@ -22,9 +22,9 @@ export function permutation(n, seed) {
   return order;
 }
 
-const sumOf = (nodes, order) => {
+const sumOf = (nodes, order, read) => {
   let t = 0;
-  for (let i = 0; i < order.length; i++) t = (t + nodes[order[i]].get()) & SMI;
+  for (let i = 0; i < order.length; i++) t = (t + read(nodes[order[i]])) & SMI;
   return t;
 };
 
@@ -34,34 +34,35 @@ export const families = {
     note: "write -> N-deep computed chain -> effect (push + pull depth)",
     build(api, n) {
       const s = api.signal(0);
-      let node = s;
-      for (let k = 0; k < n; k++) {
+      let node = api.computed(() => api.readSignal(s) + 1);
+      api.compute(node);
+      for (let k = 1; k < n; k++) {
         const prev = node;
-        node = api.computed(() => prev.get() + 1);
+        node = api.computed(() => api.compute(prev) + 1);
         // Built bottom-up: the first read must not nest N user callbacks.
-        node.get();
+        api.compute(node);
       }
       let out = 0;
       const leaf = node;
-      api.effect(() => void (out = leaf.get()));
-      return (i) => (s.set(i), out);
+      api.effect(() => void (out = api.compute(leaf)));
+      return (i) => (api.set(s, i), out);
     },
   },
   "chain-cutoff": {
     note: "write marks an N-deep chain; the head cuts off (push + validation, no recompute)",
     build(api, n) {
       const s = api.signal(1);
-      let node = api.computed(() => (s.get() > 0 ? 1 : 0));
+      let node = api.computed(() => (api.readSignal(s) > 0 ? 1 : 0));
       for (let k = 0; k < n; k++) {
         const prev = node;
-        node = api.computed(() => prev.get() + 1);
+        node = api.computed(() => api.compute(prev) + 1);
         // Built bottom-up: the first read must not nest N user callbacks.
-        node.get();
+        api.compute(node);
       }
       let runs = 0;
       const leaf = node;
-      api.effect(() => void (leaf.get(), runs++));
-      return (i) => (s.set(i + 1), runs);
+      api.effect(() => void (api.compute(leaf), runs++));
+      return (i) => (api.set(s, i + 1), runs);
     },
   },
   "fan-out-effects": {
@@ -69,8 +70,8 @@ export const families = {
     build(api, n) {
       const s = api.signal(0);
       let out = 0;
-      for (let k = 0; k < n; k++) api.effect(() => void (out = (out + s.get()) & SMI));
-      return (i) => (s.set(i), out);
+      for (let k = 0; k < n; k++) api.effect(() => void (out = (out + api.readSignal(s)) & SMI));
+      return (i) => (api.set(s, i), out);
     },
   },
   "fan-in": {
@@ -79,30 +80,30 @@ export const families = {
       const ps = range(n).map((k) => api.signal(k));
       const order = range(n);
       let out = 0;
-      api.effect(() => void (out = sumOf(ps, order)));
-      return (i) => (ps[(i * 7) % n].set(-i), out);
+      api.effect(() => void (out = sumOf(ps, order, api.readSignal)));
+      return (i) => (api.set(ps[(i * 7) % n], -i), out);
     },
   },
   diamond: {
     note: "one source -> N computeds -> one sink computed; write + read sink",
     build(api, n) {
       const s = api.signal(0);
-      const cs = range(n).map((k) => api.computed(() => s.get() + k));
+      const cs = range(n).map((k) => api.computed(() => api.readSignal(s) + k));
       const order = range(n);
-      const sink = api.computed(() => sumOf(cs, order));
-      sink.get();
-      return (i) => (s.set(i & 0xffff), sink.get());
+      const sink = api.computed(() => sumOf(cs, order, api.compute));
+      api.compute(sink);
+      return (i) => (api.set(s, i & 0xffff), api.compute(sink));
     },
   },
   "validate-wide": {
     note: "N cut-off gates under one sink; one source changes; the sink validates N edges",
     build(api, n) {
       const ps = range(n).map((k) => api.signal(k + 1));
-      const gates = ps.map((p) => api.computed(() => (p.get() > 0 ? 1 : 0)));
+      const gates = ps.map((p) => api.computed(() => (api.readSignal(p) > 0 ? 1 : 0)));
       const order = range(n);
-      const sink = api.computed(() => sumOf(gates, order));
-      sink.get();
-      return (i) => (ps[i % n].set(i + 1), sink.get());
+      const sink = api.computed(() => sumOf(gates, order, api.compute));
+      api.compute(sink);
+      return (i) => (api.set(ps[i % n], i + 1), api.compute(sink));
     },
   },
   "branch-switch": {
@@ -111,11 +112,11 @@ export const families = {
       const cond = api.signal(true);
       const a = range(n).map((k) => api.signal(k));
       const b = range(n).map((k) => api.signal(-k));
-      const cs = range(n).map((k) => api.computed(() => (cond.get() ? a[k].get() : b[k].get())));
+      const cs = range(n).map((k) => api.computed(() => (api.readSignal(cond) ? api.readSignal(a[k]) : api.readSignal(b[k]))));
       const order = range(n);
       let out = 0;
-      api.effect(() => void (out = sumOf(cs, order)));
-      return (i) => (cond.set((i & 1) === 0), out);
+      api.effect(() => void (out = sumOf(cs, order, api.compute)));
+      return (i) => (api.set(cond, (i & 1) === 0), out);
     },
   },
   "insert-one": {
@@ -125,9 +126,9 @@ export const families = {
       const half = n >> 1;
       const orders = [range(n), [...range(half), n, ...range(n - half).map((k) => k + half)]];
       const tick = api.signal(0);
-      const c = api.computed(() => sumOf(ps, orders[tick.get() & 1]));
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      const c = api.computed(() => sumOf(ps, orders[api.readSignal(tick) & 1], api.readSignal));
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   reverse: {
@@ -136,9 +137,9 @@ export const families = {
       const ps = range(n).map((k) => api.signal(k));
       const orders = [range(n), range(n).reverse()];
       const tick = api.signal(0);
-      const c = api.computed(() => sumOf(ps, orders[tick.get() & 1]));
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      const c = api.computed(() => sumOf(ps, orders[api.readSignal(tick) & 1], api.readSignal));
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   shuffle: {
@@ -147,9 +148,9 @@ export const families = {
       const ps = range(n).map((k) => api.signal(k));
       const orders = range(4).map((k) => permutation(n, 0x9e3779b9 + k));
       const tick = api.signal(0);
-      const c = api.computed(() => sumOf(ps, orders[tick.get() & 3]));
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      const c = api.computed(() => sumOf(ps, orders[api.readSignal(tick) & 3], api.readSignal));
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   "replace-all": {
@@ -158,9 +159,9 @@ export const families = {
       const sets = [range(n).map((k) => api.signal(k)), range(n).map((k) => api.signal(n + k))];
       const order = range(n);
       const tick = api.signal(0);
-      const c = api.computed(() => sumOf(sets[tick.get() & 1], order));
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      const c = api.computed(() => sumOf(sets[api.readSignal(tick) & 1], order, api.readSignal));
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   "replace-all-shared": {
@@ -168,12 +169,12 @@ export const families = {
     build(api, n) {
       const sets = [range(n).map((k) => api.signal(k)), range(n).map((k) => api.signal(n + k))];
       const order = range(n);
-      const other = api.computed(() => (sumOf(sets[0], order) + sumOf(sets[1], order)) & SMI);
-      other.get();
+      const other = api.computed(() => (sumOf(sets[0], order, api.readSignal) + sumOf(sets[1], order, api.readSignal)) & SMI);
+      api.compute(other);
       const tick = api.signal(0);
-      const c = api.computed(() => sumOf(sets[tick.get() & 1], order));
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      const c = api.computed(() => sumOf(sets[api.readSignal(tick) & 1], order, api.readSignal));
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   "mount-dispose": {
@@ -183,8 +184,8 @@ export const families = {
       let out = 0;
       return (i) => {
         const stops = [];
-        for (let k = 0; k < n; k++) stops.push(api.effect(() => void (out += s.get())));
-        for (let k = 0; k < n; k++) stops[k]();
+        for (let k = 0; k < n; k++) stops.push(api.effect(() => void (out += api.readSignal(s))));
+        for (let k = 0; k < n; k++) api.dispose(stops[k]);
         return (out + i) & SMI;
       };
     },

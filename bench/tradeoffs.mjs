@@ -24,13 +24,13 @@ const L = 1024;
 function alternating(api, ps, orders) {
   const tick = api.signal(0);
   const c = api.computed(() => {
-    const order = orders[tick.get() & 1];
+    const order = orders[api.readSignal(tick) & 1];
     let t = 0;
-    for (let k = 0; k < order.length; k++) t = (t + ps[order[k]].get()) & SMI;
+    for (let k = 0; k < order.length; k++) t = (t + api.readSignal(ps[order[k]])) & SMI;
     return t;
   });
-  c.get();
-  return (i) => (tick.set(i), c.get());
+  api.compute(c);
+  return (i) => (api.set(tick, i), api.compute(c));
 }
 
 const swapped = (order, at) => {
@@ -53,12 +53,12 @@ export const families = {
       const cond = api.signal(true);
       const a = api.signal(1);
       const b = api.signal(2);
-      const cs = range(n).map(() => api.computed(() => (cond.get() ? a.get() : b.get())));
-      for (const c of cs) c.get();
+      const cs = range(n).map(() => api.computed(() => (api.readSignal(cond) ? api.readSignal(a) : api.readSignal(b))));
+      for (const c of cs) api.compute(c);
       return (i) => {
-        cond.set((i & 1) === 0);
+        api.set(cond, (i & 1) === 0);
         let t = 0;
-        for (const c of cs) t = (t + c.get()) & SMI;
+        for (const c of cs) t = (t + api.compute(c)) & SMI;
         return t;
       };
     },
@@ -70,17 +70,17 @@ export const families = {
       const cond = api.signal(true);
       const a = api.signal(1);
       const b = api.signal(2);
-      for (let k = 0; k < n; k++) for (const s of [a, b]) api.computed(() => s.get()).get();
+      for (let k = 0; k < n; k++) for (const s of [a, b]) api.compute(api.computed(() => api.readSignal(s)));
       const ts = range(32).map((k) => api.signal(k));
       const c = api.computed(() => {
         let t = 0;
-        for (let k = 0; k < 16; k++) t += ts[k].get();
-        t += cond.get() ? a.get() : b.get();
-        for (let k = 16; k < 32; k++) t += ts[k].get();
+        for (let k = 0; k < 16; k++) t += api.readSignal(ts[k]);
+        t += api.readSignal(cond) ? api.readSignal(a) : api.readSignal(b);
+        for (let k = 16; k < 32; k++) t += api.readSignal(ts[k]);
         return t & SMI;
       });
-      c.get();
-      return (i) => (cond.set((i & 1) === 0), c.get());
+      api.compute(c);
+      return (i) => (api.set(cond, (i & 1) === 0), api.compute(c));
     },
   },
   "replace-all-k1": {
@@ -140,11 +140,11 @@ export const families = {
       const big = api.signal(0);
       const small = api.signal(0);
       let out = 0;
-      for (let k = 0; k < n; k++) api.effect(() => void (out = (out + big.get()) & SMI));
-      api.effect(() => void (out = (out + small.get()) & SMI));
+      for (let k = 0; k < n; k++) api.effect(() => void (out = (out + api.readSignal(big)) & SMI));
+      api.effect(() => void (out = (out + api.readSignal(small)) & SMI));
       return (i) => {
-        big.set(i);
-        for (let k = 1; k <= 4; k++) small.set(i * 4 + k);
+        api.set(big, i);
+        for (let k = 1; k <= 4; k++) api.set(small, i * 4 + k);
         return out;
       };
     },
@@ -154,15 +154,15 @@ export const families = {
 function replaceAll(api, n, others) {
   const cond = api.signal(true);
   const pools = range(2).map((side) => range(n).map((k) => api.signal(side * n + k)));
-  for (const pool of pools) for (const s of pool) for (let j = 0; j < others; j++) api.computed(() => s.get()).get();
+  for (const pool of pools) for (const s of pool) for (let j = 0; j < others; j++) api.compute(api.computed(() => api.readSignal(s)));
   const c = api.computed(() => {
-    const set = pools[cond.get() ? 0 : 1];
+    const set = pools[api.readSignal(cond) ? 0 : 1];
     let t = 0;
-    for (let k = 0; k < n; k++) t = (t + set[k].get()) & SMI;
+    for (let k = 0; k < n; k++) t = (t + api.readSignal(set[k])) & SMI;
     return t;
   });
-  c.get();
-  return (i) => (cond.set((i & 1) === 0), c.get());
+  api.compute(c);
+  return (i) => (api.set(cond, (i & 1) === 0), api.compute(c));
 }
 
 export const scenarios = Object.entries(families).flatMap(([family, f]) =>

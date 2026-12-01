@@ -1,8 +1,9 @@
 // Benchmark scenarios over one neutral API, so quant, Reflex and
 // alien-signals run the same program:
 //
-//   api.signal(v) -> { get(), set(v) }    api.computed(fn) -> { get() }
-//   api.effect(fn) -> stop                 api.batch(fn)
+//   api.signal(v) -> handle       api.readSignal(handle), api.set(handle, v)
+//   api.computed(fn) -> handle    api.compute(handle)
+//   api.effect(fn) -> handle      api.dispose(handle), api.batch(fn)
 //
 // `setup(api)` builds the graph outside the measured region and returns
 // `step(i)`, one measured operation; its return value is folded into a sink
@@ -22,15 +23,15 @@ function permutation(n, seed) {
   return order;
 }
 
-const sumOf = (nodes, order) => {
+const sumOf = (nodes, order, read) => {
   let t = 0;
-  for (let i = 0; i < order.length; i++) t += nodes[order[i]].get();
+  for (let i = 0; i < order.length; i++) t += read(nodes[order[i]]);
   return t;
 };
 
 /** A consumer that reads `nodes` in the order `orders[tick % orders.length]`. */
 function ordered(api, nodes, orders, tick, salt = 0) {
-  return api.computed(() => sumOf(nodes, orders[(tick.get() + salt) % orders.length]));
+  return api.computed(() => sumOf(nodes, orders[(api.readSignal(tick) + salt) % orders.length], api.readSignal));
 }
 
 export const scenarios = [
@@ -41,11 +42,11 @@ export const scenarios = [
     note: "1000 reads of a clean computed outside tracking",
     setup(api) {
       const s = api.signal(3);
-      const c = api.computed(() => s.get() * 2);
-      c.get();
+      const c = api.computed(() => api.readSignal(s) * 2);
+      api.compute(c);
       return () => {
         let t = 0;
-        for (let i = 0; i < 1000; i++) t += c.get();
+        for (let i = 0; i < 1000; i++) t += api.compute(c);
         return t;
       };
     },
@@ -56,15 +57,15 @@ export const scenarios = [
     note: "write -> 100-deep computed chain -> effect",
     setup(api) {
       const s = api.signal(0);
-      let node = s;
-      for (let i = 0; i < 100; i++) {
+      let node = api.computed(() => api.readSignal(s) + 1);
+      for (let i = 1; i < 100; i++) {
         const prev = node;
-        node = api.computed(() => prev.get() + 1);
+        node = api.computed(() => api.compute(prev) + 1);
       }
       let out = 0;
       const leaf = node;
-      api.effect(() => void (out = leaf.get()));
-      return (i) => (s.set(i), out);
+      api.effect(() => void (out = api.compute(leaf)));
+      return (i) => (api.set(s, i), out);
     },
   },
   // ------------------------------------------------------------- stable
@@ -75,9 +76,9 @@ export const scenarios = [
     setup(api) {
       const ps = range(8).map((i) => api.signal(i));
       const order = range(8);
-      const c = api.computed(() => sumOf(ps, order));
-      c.get();
-      return (i) => (ps[i & 7].set(-i), c.get());
+      const c = api.computed(() => sumOf(ps, order, api.readSignal));
+      api.compute(c);
+      return (i) => (api.set(ps[i & 7], -i), api.compute(c));
     },
   },
   {
@@ -87,9 +88,9 @@ export const scenarios = [
     setup(api) {
       const ps = range(256).map((i) => api.signal(i));
       const order = range(256);
-      const c = api.computed(() => sumOf(ps, order));
-      c.get();
-      return (i) => (ps[i & 255].set(-i), c.get());
+      const c = api.computed(() => sumOf(ps, order, api.readSignal));
+      api.compute(c);
+      return (i) => (api.set(ps[i & 255], -i), api.compute(c));
     },
   },
   // ------------------------------------------------------------ diamond
@@ -99,17 +100,17 @@ export const scenarios = [
     note: "8 layers of 8 nodes, each reading two of the layer above; read the sink",
     setup(api) {
       const s = api.signal(0);
-      let layer = range(8).map((k) => api.computed(() => s.get() + k));
+      let layer = range(8).map((k) => api.computed(() => api.readSignal(s) + k));
       for (let l = 1; l < 8; l++) {
         const prev = layer;
-        layer = range(8).map((k) => api.computed(() => prev[k].get() + prev[(k + 1) & 7].get()));
+        layer = range(8).map((k) => api.computed(() => api.compute(prev[k]) + api.compute(prev[(k + 1) & 7])));
       }
       const last = layer;
       const order = range(8);
-      const sink = api.computed(() => sumOf(last, order));
-      sink.get();
+      const sink = api.computed(() => sumOf(last, order, api.compute));
+      api.compute(sink);
       // Bounded input: the layered sums stay Smi for every runtime.
-      return (i) => (s.set(i & 0xffff), sink.get());
+      return (i) => (api.set(s, i & 0xffff), api.compute(sink));
     },
   },
   // ------------------------------------------------------------- fan-in
@@ -121,8 +122,8 @@ export const scenarios = [
       const ps = range(1024).map((i) => api.signal(i));
       const order = range(1024);
       let out = 0;
-      api.effect(() => void (out = sumOf(ps, order)));
-      return (i) => (ps[(i * 7) & 1023].set(-i), out);
+      api.effect(() => void (out = sumOf(ps, order, api.readSignal)));
+      return (i) => (api.set(ps[(i * 7) & 1023], -i), out);
     },
   },
   // ------------------------------------------------------------ fan-out
@@ -133,8 +134,8 @@ export const scenarios = [
     setup(api) {
       const s = api.signal(0);
       let out = 0;
-      for (let k = 0; k < 1000; k++) api.effect(() => void (out = (out + s.get()) & 0x3fffffff));
-      return (i) => (s.set(i), out);
+      for (let k = 0; k < 1000; k++) api.effect(() => void (out = (out + api.readSignal(s)) & 0x3fffffff));
+      return (i) => (api.set(s, i), out);
     },
   },
   {
@@ -143,11 +144,11 @@ export const scenarios = [
     note: "one signal -> 1000 computeds -> one effect summing them",
     setup(api) {
       const s = api.signal(0);
-      const cs = range(1000).map((k) => api.computed(() => s.get() + k));
+      const cs = range(1000).map((k) => api.computed(() => api.readSignal(s) + k));
       const order = range(1000);
       let out = 0;
-      api.effect(() => void (out = sumOf(cs, order)));
-      return (i) => (s.set(i), out);
+      api.effect(() => void (out = sumOf(cs, order, api.compute)));
+      return (i) => (api.set(s, i), out);
     },
   },
   // ------------------------------------------------------------ dynamic
@@ -159,11 +160,11 @@ export const scenarios = [
       const cond = api.signal(true);
       const a = range(100).map((k) => api.signal(k));
       const b = range(100).map((k) => api.signal(-k));
-      const cs = range(100).map((k) => api.computed(() => (cond.get() ? a[k].get() : b[k].get())));
+      const cs = range(100).map((k) => api.computed(() => (api.readSignal(cond) ? api.readSignal(a[k]) : api.readSignal(b[k]))));
       const order = range(100);
       let out = 0;
-      api.effect(() => void (out = sumOf(cs, order)));
-      return (i) => (cond.set((i & 1) === 0), out);
+      api.effect(() => void (out = sumOf(cs, order, api.compute)));
+      return (i) => (api.set(cond, (i & 1) === 0), out);
     },
   },
   {
@@ -176,8 +177,8 @@ export const scenarios = [
       const edited = [...range(128), 256, ...range(128).map((k) => k + 128)];
       const tick = api.signal(0);
       const c = ordered(api, ps, [plain, edited], tick);
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   {
@@ -188,8 +189,8 @@ export const scenarios = [
       const ps = range(8).map((i) => api.signal(i));
       const tick = api.signal(0);
       const c = ordered(api, ps, [range(8), range(8).reverse()], tick);
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   {
@@ -201,8 +202,8 @@ export const scenarios = [
       const orders = range(256).map((r) => range(256).map((k) => (k + r) & 255));
       const tick = api.signal(0);
       const c = ordered(api, ps, orders, tick);
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   {
@@ -224,11 +225,11 @@ export const scenarios = [
       }
       const tick = api.signal(0);
       const cs = range(32).map(() => ordered(api, ps, orders, tick));
-      cs.forEach((c) => c.get());
+      cs.forEach((c) => api.compute(c));
       return (i) => {
-        tick.set(i);
+        api.set(tick, i);
         let t = 0;
-        for (const c of cs) t += c.get();
+        for (const c of cs) t += api.compute(c);
         return t;
       };
     },
@@ -243,8 +244,8 @@ export const scenarios = [
       const odd = [...range(128), ...range(128).map((k) => k + 256)];
       const tick = api.signal(0);
       const c = ordered(api, ps, [even, odd], tick);
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   {
@@ -256,11 +257,11 @@ export const scenarios = [
       const orders = range(16).map((k) => permutation(64, 0x9e3779b9 + k));
       const tick = api.signal(0);
       const cs = range(32).map((j) => ordered(api, ps, orders, tick, j));
-      cs.forEach((c) => c.get());
+      cs.forEach((c) => api.compute(c));
       return (i) => {
-        tick.set(i);
+        api.set(tick, i);
         let t = 0;
-        for (const c of cs) t += c.get();
+        for (const c of cs) t += api.compute(c);
         return t;
       };
     },
@@ -274,8 +275,8 @@ export const scenarios = [
       const orders = range(16).map((k) => permutation(256, 1234 + k));
       const tick = api.signal(0);
       const c = ordered(api, ps, orders, tick);
-      c.get();
-      return (i) => (tick.set(i), c.get());
+      api.compute(c);
+      return (i) => (api.set(tick, i), api.compute(c));
     },
   },
   // ------------------------------------------------------- effects/host
@@ -287,10 +288,10 @@ export const scenarios = [
       const ps = range(32).map((i) => api.signal(i));
       const order = range(32);
       let out = 0;
-      api.effect(() => void (out = sumOf(ps, order)));
+      api.effect(() => void (out = sumOf(ps, order, api.readSignal)));
       return (i) => {
         api.batch(() => {
-          for (let k = 0; k < 32; k++) ps[k].set(i + k);
+          for (let k = 0; k < 32; k++) api.set(ps[k], i + k);
         });
         return out;
       };
@@ -306,8 +307,8 @@ export const scenarios = [
       return () => {
         let out = 0;
         const stops = [];
-        for (let k = 0; k < 100; k++) stops.push(api.effect(() => void (out = (out + sumOf(ps, order)) & 0x3fffffff)));
-        for (const stop of stops) stop();
+        for (let k = 0; k < 100; k++) stops.push(api.effect(() => void (out = (out + sumOf(ps, order, api.readSignal)) & 0x3fffffff)));
+        for (const stop of stops) api.dispose(stop);
         return out;
       };
     },
