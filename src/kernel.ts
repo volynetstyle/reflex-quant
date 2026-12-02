@@ -668,18 +668,16 @@ export function index(c: Node, next: Edge | null): void {
 export function claim(s: Node, e: Edge): void {
   const cell = s.slot;
 
-  if (cell !== null) stack[top++] = cell;
+  stack[top++] = cell !== null ? cell : e;
   s.slot = e;
 }
 
 /** Clear the run's slots, give back the cells it displaced. */
 function unindex(n: Node, base: number): void {
-  for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.slot = null;
-
   while (top > base) {
     const cell = stack[--top] as Edge;
     stack[top] = null;
-    cell.from.slot = cell;
+    cell.from.slot = cell.to === n ? null : cell;
   }
   trim();
 }
