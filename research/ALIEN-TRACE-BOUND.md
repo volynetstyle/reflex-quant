@@ -18,7 +18,7 @@ retained execution history? No reactive runtime, engine, or memory
 representation takes part. Costs of validation, graph traversal and
 retention are a later phase (H_C) and are not treated here.
 
-**Evidence:** `research/alien-trace-bound.mjs`. It is self-checking: every
+**Evidence:** `research/alien-trace-bound.mjs` (A1, A2, layer 2) and `research/alien-trace-compose.mjs` (A3). Both are self-checking: every
 claim marked *checked* below is an assertion that stops the script.
 `ALIEN-TRACE-BOUND-RESULTS.json` holds the full run (Node 25.2.0).
 
@@ -116,25 +116,93 @@ So the precise statement is:
 > Last-run validation is decision-optimal for its retained trace, but
 > retaining the most recent run is not optimal among one-run caches. It is
 > 2-competitive against an offline one-slot cache with bypass
-> (M ≤ 2·OPT − 1), and this is tight.
+> (M ≤ 2·OPT − 1), and this is tight. The bound composes over any graph
+> (LAST ≤ 2·OPT − m, section A3).
 
 LAST1 is still a reasonable online choice. A2 bounds what any one-run
 policy, even an offline one, can save. But Alien's sentence "no
 implementation that keeps one run per node can call fewer functions" is
 false as written.
 
-### A3: composition over a graph (open, not claimed)
+### A3: the bound composes over a graph (proved; checked)
 
-A2 fixes the demand sequence from outside. In a graph, a parent's policy
-decides which child values are demanded at all. If a parent's validation
-hits, its children are only compared, not necessarily rerun. If it misses,
-the rerun may take another branch. Changing policies therefore changes the
-children's demand sequences, so local 2-competitiveness does not compose
-automatically.
+**The worry.** A2 assumes demands are fixed from outside. In a graph, a
+parent's retained run decides how the parent is served, and that could
+change which children are demanded. If it did, the children's demand
+sequences would depend on the parents' policies, and the local bounds would
+not simply add up.
 
-A graph-wide bound, or an adversarial family that breaks one, is open.
-Alien's own random corpus in `bound.spec.ts` is graph-level and compares only
-LAST1 and MEMO∞ there.
+**Model.** Signals hold the state. Each computed retains at most one run and
+validates it in read order, stopping at the first mismatch, as Alien's
+`checkDirty` does. Within one root request, a computed's answer is memoized
+for that request only, as in Alien's `checked[i] === epoch`. Nothing outlives
+the request. Cost is getter calls over the graph.
+
+**Lemma (demand does not depend on policy).** Within a request at state s, the
+computeds demanded are exactly P(s): those on the current runs' paths from
+the root. This holds whatever every slot holds.
+
+**Proof.** By induction from the root. Take a demanded computed.
+- **Valid slot.** Its trace is its current run (bridge). Validation demands
+  exactly that run's dependencies.
+- **Invalid slot.** Validation demands the prefix up to the first mismatch.
+  Every earlier value agrees, so the current run reads those same
+  dependencies in that order. Execution then demands the rest of the current
+  run's dependencies.
+- **Empty slot.** It executes, which demands the current run's dependencies.
+
+In every case the demanded dependencies are exactly the current run's. ∎
+
+**Theorem.** Let σᵢ be computed i's sequence of run identities at the states
+where i ∈ P(s), and let m be the number of computeds demanded at least once.
+Each σᵢ is fixed by the state sequence alone (lemma). A computed's calls
+depend only on its own slot and its own σᵢ. Therefore
+
+    OPT  = Σᵢ OPT1(σᵢ)
+    LAST = Σᵢ LAST1(σᵢ) ≤ Σᵢ (2·OPT1(σᵢ) − 1) = 2·OPT − m
+
+The factor stays 2 at any depth and in any DAG; there is no 2^h.
+
+**The lower bound covers other validation orders.** A validation in any other
+order, or a rule that demands more, still has to demand P(s): an exact
+answer needs every value on the current path. Extra demands can only add
+calls to a node's sequence. So the bound holds against any exact one-run
+policy, whatever its validation order.
+
+**The memo is not needed for the bound.** Without the in-request memo, a
+second demand of a node at the same state is adjacent to the first in that
+node's sequence, with the same identity. LAST1 hits it, and the extra demand
+can only raise OPT1.
+
+**Checked** by `research/alien-trace-compose.mjs`. Every case asserts three
+things:
+- LAST = Σ LAST1 per node;
+- LAST ≤ 2·OPT − m;
+- on every 13th case, spread evenly over the corpus: the joint exact DP over
+  all slots and every admit/bypass choice equals Σ OPT1, and every policy
+  demands exactly P(s).
+
+| shape | computeds | trees | cases | with joint DP | max LAST/OPT |
+| --- | ---: | --- | ---: | ---: | --- |
+| depth-1 | 1 | all 74, depth ≤ 2 | 6,466,490 | 497,423 | 11/6 |
+| chain-2 | 2 | all 22,348 pairs, depth ≤ 2 | 7,710,060 | 593,082 | 11/6 |
+| chain-3 | 3 | 20,000 random, depth ≤ 3 | 6,900,000 | 530,770 | 33/18 (m = 3) |
+| diamond | 3 | 20,000 random, depth ≤ 3 | 6,900,000 | 530,770 | 33/18 (m = 3) |
+| shared-3 | 3, 3 signals | 20,000 random, depth ≤ 3 | 11,780,000 | 906,154 | 33/18 (m = 3) |
+
+Each shape is checked on every state sequence of length ≤ 4 (≤ 8 for
+depth-1, ≤ 3 with three signals), plus four random sequences of length 12
+and one alternation of length 11 per tree set. The maxima sit exactly on
+the bound: 11 = 2·6 − 1 and 33 = 2·18 − 3.
+
+**What the proof rests on.**
+1. Read-order validation that stops at the first mismatch. This is the A1
+   property again.
+2. Deterministic getters.
+3. Demands fixed by the state sequence.
+
+Writes made from inside getters, and effects whose scheduling depends on
+earlier runs, are outside the model.
 
 ### Layer 2: memory budget × policy × recurrence (measured on synthetic workloads)
 
@@ -195,9 +263,9 @@ validation cost is H_C, the next phase.
   that knows more about a getter, such as purity, monotonicity or
   value-equality classes of its result, is outside these bounds; Alien
   states the same restriction.
-- **Counted cost.** Calls are counted per node, at demands fixed from
-  outside (see A3). Effects follow the same model with "run" in place of
-  "getter call".
+- **Counted cost.** Calls are counted per node; in a graph, the demands
+  follow from the state sequence (A3). Effects follow the same model with
+  "run" in place of "getter call".
 - **Workloads.** Layer 2 is synthetic and measures recurrence structure,
   not any application.
 - **What is not compared.** Nothing here compares runtimes, or Quant's

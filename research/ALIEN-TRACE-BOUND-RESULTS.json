@@ -315,5 +315,144 @@
         "MEMO∞": 14
       }
     }
-  ]
+  ],
+  "compose": {
+    "shapes": {
+      "depth-1": {
+        "signals": 2,
+        "computeds": 1,
+        "trees": "all 74 combinations, depth ≤ 2",
+        "exhaustiveSequencesUpTo": 8,
+        "cases": 6466490,
+        "jointDpCases": 497423,
+        "maxLastOverOpt": 1.8333333333333333,
+        "witness": {
+          "seq": [
+            3,
+            0,
+            3,
+            0,
+            3,
+            0,
+            3,
+            0,
+            3,
+            0,
+            3
+          ],
+          "last": 11,
+          "opt": 6,
+          "nodes": 1
+        }
+      },
+      "chain-2": {
+        "signals": 2,
+        "computeds": 2,
+        "trees": "all 22348 combinations, depth ≤ 2",
+        "exhaustiveSequencesUpTo": 4,
+        "cases": 7710060,
+        "jointDpCases": 593082,
+        "maxLastOverOpt": 1.8333333333333333,
+        "witness": {
+          "seq": [
+            3,
+            2,
+            3,
+            2,
+            3,
+            2,
+            3,
+            2,
+            3,
+            2,
+            3
+          ],
+          "last": 11,
+          "opt": 6,
+          "nodes": 1
+        }
+      },
+      "chain-3": {
+        "signals": 2,
+        "computeds": 3,
+        "trees": "20000 random, depth ≤ 3",
+        "exhaustiveSequencesUpTo": 4,
+        "cases": 6900000,
+        "jointDpCases": 530770,
+        "maxLastOverOpt": 1.8333333333333333,
+        "witness": {
+          "seq": [
+            0,
+            2,
+            0,
+            2,
+            0,
+            2,
+            0,
+            2,
+            0,
+            2,
+            0
+          ],
+          "last": 33,
+          "opt": 18,
+          "nodes": 3
+        }
+      },
+      "diamond": {
+        "signals": 2,
+        "computeds": 3,
+        "trees": "20000 random, depth ≤ 3",
+        "exhaustiveSequencesUpTo": 4,
+        "cases": 6900000,
+        "jointDpCases": 530770,
+        "maxLastOverOpt": 1.8333333333333333,
+        "witness": {
+          "seq": [
+            0,
+            3,
+            0,
+            3,
+            0,
+            3,
+            0,
+            3,
+            0,
+            3,
+            0
+          ],
+          "last": 33,
+          "opt": 18,
+          "nodes": 3
+        }
+      },
+      "shared-3": {
+        "signals": 3,
+        "computeds": 3,
+        "trees": "20000 random, depth ≤ 3",
+        "exhaustiveSequencesUpTo": 3,
+        "cases": 11780000,
+        "jointDpCases": 906154,
+        "maxLastOverOpt": 1.8333333333333333,
+        "witness": {
+          "seq": [
+            4,
+            6,
+            4,
+            6,
+            4,
+            6,
+            4,
+            6,
+            4,
+            6,
+            4
+          ],
+          "last": 33,
+          "opt": 18,
+          "nodes": 3
+        }
+      }
+    }
+  }
 }
