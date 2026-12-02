@@ -2748,3 +2748,38 @@ calls, by measuring what the evidence costs.
   the matrix, not an independent validation.
 - **Not measured yet.** Computed-source frontiers and detached/unobserved
   computeds.
+
+## H7, phase 2: last-value evidence on a computed-source frontier (2026-12-02)
+
+- **Question.** On a frontier of computeds both runtimes must validate
+  before they skip the parent: Alien by last values, Quant by versions. Is
+  λ = value proof / version proof ≈ 1?
+- **Setup.** d signals, each with a child `c_i = s_i & 1`, under one parent
+  with payload q. Cases: change at first/middle/last, cutoff (`s := 2t`), and
+  revert A→B→A. Variants: alien-next, alien-force-parent (only the parent
+  skips `checkDirty`), and Quant.
+- **Evidence.** Branch `research/h7-callback-evidence` 778fe3d,
+  `research/H7-COMPUTED-FRONTIER.md`; CI 46913721662 (3× EPYC 9V74,
+  1× EPYC 7763, 20 paired rounds per cell). Every cell's parent calls, child
+  calls and edges matched the mechanisms' predictions before timing.
+- **Run cost.** The first attempt (d = 256 and q = 16384 included) was
+  cancelled after hours. q = 16384 only shows payload dominance, and neither
+  value enters λ. The bounded grid ran in about 10 minutes per runner.
+- **Result.**
+  - λ is 1.2–3.3 and does not depend on q, as the counts require: the
+    median change across q is 2%.
+  - λ is lowest at d = 64 (about 1.4), about 3 at d ≤ 8, and 1.8–3.0 at
+    d ≥ 1024. At large d the excess is 2–7 ns per edge.
+  - On revert Alien skips the child that Quant runs and is still slower.
+  - Inside Alien, next/force ≈ 1 + ρ_c·x with ρ_c ≈ 0.4–0.5, about twice
+    phase 1's ρ, because each edge refreshes a child. On revert the evidence
+    pays for itself from q = 0 upward.
+  - κ_c = force-parent/Quant on change is 1.1–2.7.
+  - Alien-next is faster than Quant in none of the 276 cells.
+- **Reading.** Phase 1's break-even against Quant (58–65% reverts) existed
+  only because Quant's direct-signal path executes without validation. On a
+  computed frontier Quant's version proof is cheaper than Alien's value
+  proof, so no mix of reverts breaks even. The only lever left is the
+  child's own payload, which Quant pays on a revert: by estimate, above
+  about 75–160 ns per lane at d ≤ 64. That is not measured.
+- **Next.** Detached/unobserved computeds, then H6 → V4 → V5 → V6.
