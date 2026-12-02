@@ -163,9 +163,9 @@ side of the trade A1–A3 describe.
    Alien's revert excess is about 75–160 ns per lane at d ≤ 64. At q = 64
    the payload costs about 95–123 ns, so that is a q_child of roughly 40–110
    payload iterations. It grows to 3–6 µs at d = 1024. A child heavier than
-   that would turn reverts in Alien's favour. This is an estimate from the
-   measured excess and payload, not a measured break-even: the grid keeps
-   q_child = 0.
+   that would turn reverts in Alien's favour. That was an estimate. The
+   child-cost probe below measures it, and the estimate holds in form: the
+   threshold equals the excess at q_child = 0.
 4. **Mechanism, open.** The measurements show where the cost is, not why.
    Per edge, Alien's `checkDirty` does a refresh of `c_i` and a value
    comparison; Quant does a version comparison after settling the child.
@@ -178,8 +178,61 @@ side of the trade A1–A3 describe.
 - **Frontier shape.** One parent over d independent children, each one level
   above its signal. Deeper computed chains under the frontier are not
   measured.
-- **q_child = 0.** Point 3 is an extrapolation.
+- **q_child = 0 in the main grid.** The probe below covers revert only.
 - **d = 4096 has one lane per batch**, which makes the mutation timing
   coarse. The end-to-end and demand numbers are unaffected in ordering.
-- **CPU coverage.** Three runners were 9V74 and one was 7763; no 9V45 this
-  time.
+- **CPU coverage.** In the main grid three runners were 9V74 and one was
+  7763. In the probe it was the reverse, three 7763 and one 9V74. No 9V45.
+
+## Child-cost probe: where the revert turns
+
+**Question.** On a revert Alien skips one child, which Quant runs. How
+expensive must that child be before the skip pays for the dearer value proof?
+
+**Grid.** Revert only, with parent payload 0. Every child gets a payload of qc
+iterations: qc ∈ {0, 64, 128, 256, 1024, 4096}, d ∈ {8, 64, 1024}. qc = 0
+is the main grid's getter, with byte-identical bundles. All 18 cells were
+verified on every runner before timing; the counts do not depend on qc.
+
+**Evidence.** CI run 46919206809 on commit 3254f91, all four jobs green. The
+runners were three EPYC 7763 and one EPYC 9V74 (runner 2), five rounds each.
+Raw samples are in `research/h7/child-{1..4}.json`, and the last section of
+`node bench/h7/analyze-computed.mjs` reproduces the table.
+
+**Result.** The cells give next/Quant end to end, range over runners. G* is
+the child cost per lane at which both are equal, interpolated between the two
+grid points where the sign changes, per runner (7763 / 9V74 / 7763 / 7763):
+
+| d | qc = 0 | 64 | 128 | 256 | 1024 | 4096 | G*, ns |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 2.40–3.11 | 1.14–1.53 | 0.71–0.94 | 0.38–0.53 | 0.10–0.14 | 0.03–0.04 | 197 / 119 / 207 / 216 |
+| 64 | 1.37–1.95 | 1.15–1.61 | 0.98–1.41 | 0.74–1.04 | 0.29–0.44 | 0.08–0.13 | 489 / 191 / 505 / 495 |
+| 1024 | 1.91–2.46 | 2.29–2.70 | 1.72–2.55 | 2.05–2.46 | 1.25–1.68 | 0.66–0.93 | 6057 / 3000 / 5821 / 6435 |
+
+One payload iteration costs about 1.85 ns on the 7763 and 1.6 ns on the 9V74.
+
+**Reading.**
+
+1. **The threshold is the price of the proof.** G* on each runner almost
+   equals that runner's excess at qc = 0. On the 7763 that is 193–203,
+   484–495 and 5783–6109 ns; on the 9V74, 109, 155 and 2829 ns. A skipped
+   child returns its cost about one to one, so Alien wins a revert exactly
+   when the child costs more than Alien's extra proof work.
+2. **G* grows linearly in d.** At large d it is about 6 ns per frontier edge
+   on the 7763 and 3 ns on the 9V74, plus a fixed part per lane that
+   dominates at d = 8. The saving does not grow with d: it is always one
+   child. So the wider the frontier, the heavier the child must be.
+3. **The CPU moves G* by a factor of 2–2.5** (7763 against 9V74), as κ and λ
+   moved before. The form G* ≈ E(d) is the same on both.
+4. **Phase diagram for a revert on this frontier, Alien against Quant:**
+   Alien wins when G_child > G*(d), with G*(d) ≈ 120–220 ns at d = 8,
+   190–500 ns at d = 64 and 3–6.5 µs at d = 1024. Below it Quant wins. The
+   phase-2 estimate (75–160 ns at d ≤ 64 on the 9V74) was of the right
+   form; measured on the 9V74 it is 119–191 ns.
+5. **Change and cutoff are unaffected by the child payload in Alien's
+   favour.** On a change both runtimes run the changed child. On a cutoff
+   both run it too (Alien-next 0/1 against Quant 0/1). So above G* only the
+   revert share moves the mix, and the break-even revert share against Quant
+   is r* = E_change / (E_change + (G_child − G*)), with E_change the excess on
+   a change. This is not measured as a mix.
+
