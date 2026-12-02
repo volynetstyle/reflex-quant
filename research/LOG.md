@@ -2758,7 +2758,7 @@ calls, by measuring what the evidence costs.
   with payload q. Cases: change at first/middle/last, cutoff (`s := 2t`), and
   revert A→B→A. Variants: alien-next, alien-force-parent (only the parent
   skips `checkDirty`), and Quant.
-- **Evidence.** Branch `research/h7-callback-evidence` 778fe3d,
+- **Evidence.** Branch `research/h7-callback-evidence`,
   `research/H7-COMPUTED-FRONTIER.md`; CI 46913721662 (3× EPYC 9V74,
   1× EPYC 7763, 20 paired rounds per cell). Every cell's parent calls, child
   calls and edges matched the mechanisms' predictions before timing.
@@ -2782,4 +2782,17 @@ calls, by measuring what the evidence costs.
   proof, so no mix of reverts breaks even. The only lever left is the
   child's own payload, which Quant pays on a revert: by estimate, above
   about 75–160 ns per lane at d ≤ 64. That is not measured.
-- **Next.** Detached/unobserved computeds, then H6 → V4 → V5 → V6.
+- **Child-cost probe** (CI 46919206809, 3× EPYC 7763 and 1× EPYC 9V74).
+  - Setup: revert only, child payload qc ∈ {0, 64, 128, 256, 1024, 4096},
+    d ∈ {8, 64, 1024}.
+  - Alien wins a revert when the child costs more than G*(d): about
+    120–220 ns at d = 8, 190–500 ns at d = 64 and 3–6.5 µs at d = 1024.
+  - G* equals the same runner's excess at zero child cost. A skipped child
+    returns its cost one to one, so the threshold is exactly the price of
+    the value proof.
+  - G* grows linearly in d, at about 3–6 ns per frontier edge, while the
+    saving stays one child. The CPU moves G* by 2–2.5×.
+  - With that, the computed-frontier row of H7 is closed.
+- **Next.** Detached/unobserved computeds as two quantities first: retained
+  bytes M_Q(d) − M_A(d), and Alien's revalidation cost C_A(d) per unrelated
+  write. Then H6 → V4 → V5 → V6.
