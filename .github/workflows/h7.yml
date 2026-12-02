@@ -1,7 +1,8 @@
 name: H7 callback evidence
 # alien-signals next (d5e5541) against a force-run control and Quant
 # (research/OPEN.md, H7). Phase 1, direct: a direct-signal frontier
-# (run.mjs). Phase 2, computed: a computed-source frontier (run-computed.mjs).
+# (run.mjs). Phase 2, computed: a computed-source frontier (run-computed.mjs);
+# child: its child-cost probe (run-computed.mjs --grid child).
 # Each repeat is a separate runner, so CPUs differ between repeats; ratios are
 # paired within one runner.
 on:
@@ -12,9 +13,9 @@ on:
         required: false
         default: "5"
       frontier:
-        description: direct (phase 1) or computed (phase 2)
+        description: direct (phase 1), computed (phase 2) or child (phase 2 child-cost probe)
         required: false
-        default: computed
+        default: child
   push:
     branches: [research/h7-callback-evidence]
     # Only files a run executes; analysis scripts, reports and results do not
@@ -31,7 +32,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   h7:
-    name: h7 ${{ inputs.frontier || 'computed' }} repeat ${{ matrix.repeat }}
+    name: h7 ${{ inputs.frontier || 'child' }} repeat ${{ matrix.repeat }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -51,16 +52,21 @@ jobs:
       - run: lscpu | head -20
       - name: Verify and time
         env:
-          FRONTIER: ${{ inputs.frontier || 'computed' }}
+          FRONTIER: ${{ inputs.frontier || 'child' }}
           ROUNDS: ${{ inputs.rounds || '5' }}
           REPEAT: ${{ matrix.repeat }}
         run: |
-          if [[ "$FRONTIER" == "direct" ]]; then script=run.mjs; else script=run-computed.mjs; fi
-          node "bench/h7/$script" --rounds "$ROUNDS" --out ".cache/h7/results-$FRONTIER-$REPEAT.json"
+          case "$FRONTIER" in
+            direct) set -- run.mjs ;;
+            computed) set -- run-computed.mjs ;;
+            child) set -- run-computed.mjs --grid child ;;
+            *) echo "unknown frontier $FRONTIER"; exit 1 ;;
+          esac
+          node "bench/h7/$1" "${@:2}" --rounds "$ROUNDS" --out ".cache/h7/results-$FRONTIER-$REPEAT.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: h7-${{ inputs.frontier || 'computed' }}-${{ matrix.repeat }}
+          name: h7-${{ inputs.frontier || 'child' }}-${{ matrix.repeat }}
           path: |
             .cache/h7/results-*.json
             .cache/h7/manifest.json

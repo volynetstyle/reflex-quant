@@ -1,10 +1,11 @@
 // One H7 phase-2 cell (computed-source frontier) in one fresh process.
 // Prints one JSON line.
 //
-//   node bench/h7/worker-computed.mjs <bundle-dir> <d> <case> <q> [--verify] [--effect]
+//   node bench/h7/worker-computed.mjs <bundle-dir> <d> <case> <q> [--qc n] [--verify] [--effect]
 //
 // Topology per lane: d signals s_i, d children c_i = s_i & 1 (no payload),
 // one parent that reads every c_i in order and then runs payload q.
+// --qc n gives every child a payload of n iterations (default 0).
 // K = max(1, floor(4096 / d)) lanes, so every d has 4096 signals and 4096
 // children.
 //
@@ -27,6 +28,8 @@ const d = Number(dArg);
 const q = Number(qArg);
 const verify = process.argv.includes("--verify");
 const viaEffect = process.argv.includes("--effect");
+const qcAt = process.argv.indexOf("--qc");
+const qc = qcAt >= 0 ? Number(process.argv[qcAt + 1]) : 0;
 const api = await import(pathToFileURL(path.join(path.resolve(dir), "index.mjs")).href);
 const K = Math.max(1, Math.floor(4096 / d));
 const CASES = ["change-first", "change-middle", "change-last", "cutoff", "revert"];
@@ -40,17 +43,27 @@ function work(x, n) {
 
 let parentCalls = 0;
 let childCalls = 0;
+let childSink = 0;
 const { signal, computed, readSignal, compute, set, hold, effect, batch } = api;
 const force = api.force ?? (() => {});
 const lanes = [];
 let sinkEffects = 0;
 for (let l = 0; l < K; l++) {
   const sig = Array.from({ length: d }, () => signal(0));
+  // qc = 0 keeps the phase-2 getter unchanged; the payload result is kept
+  // alive through a global sink.
   const kids = sig.map((s) =>
-    computed(() => {
-      childCalls++;
-      return readSignal(s) & 1;
-    }),
+    qc
+      ? computed(() => {
+          childCalls++;
+          const v = readSignal(s);
+          childSink ^= work(v, qc);
+          return v & 1;
+        })
+      : computed(() => {
+          childCalls++;
+          return readSignal(s) & 1;
+        }),
   );
   const parent = computed(() => {
     parentCalls++;
@@ -98,7 +111,7 @@ if (verify) {
   }
   const n = steps * K;
   console.log(JSON.stringify({
-    runtime: api.name, d, kase, q, K, effect: viaEffect, checksum,
+    runtime: api.name, d, kase, q, qc, K, effect: viaEffect, checksum,
     parentPerLaneStep: (parentCalls - p0) / n,
     childPerLaneStep: (childCalls - c0) / n,
     edgesPerLaneStep: (api.counters().edges - e0) / n,
@@ -135,6 +148,12 @@ for (let i = 0; i < 100; i++) {
   for (let l = 0; l < reps; l++) sink ^= work(l + i, q);
   payload.push(Math.max(0, Number(now() - a) - timer) / reps);
 }
+const payloadChild = [];
+for (let i = 0; qc && i < 100; i++) {
+  const a = now();
+  for (let l = 0; l < reps; l++) sink ^= work(l + i, qc);
+  payloadChild.push(Math.max(0, Number(now() - a) - timer) / reps);
+}
 
 const mut = [];
 const dem = [];
@@ -150,9 +169,9 @@ while (performance.now() < sampleEnd || mut.length < 50) {
 }
 const e2e = mut.map((m, i) => m + dem[i]);
 console.log(JSON.stringify({
-  runtime: api.name, d, kase, q, K, batches: mut.length, timerNs: timer,
-  payloadNs: median(payload),
+  runtime: api.name, d, kase, q, qc, K, batches: mut.length, timerNs: timer,
+  payloadNs: median(payload), payloadChildNs: qc ? median(payloadChild) : 0,
   mutationNs: median(mut), demandNs: median(dem), e2eNs: median(e2e),
   e2eQ1: quart(e2e, 0.25), e2eQ3: quart(e2e, 0.75),
-  sink: (sink ^ sinkEffects) & 1,
+  sink: (sink ^ sinkEffects ^ childSink) & 1,
 }));
