@@ -1,0 +1,319 @@
+{
+  "subject": "stackblitz/alien-signals@d5e55416566b9fcd6b7a029d1fd2b2160ee8cdff",
+  "node": "v25.2.0",
+  "exhaustive": [
+    {
+      "alphabet": 2,
+      "maxLength": 10,
+      "sequences": 2046,
+      "maxLast1OverOpt1": 1.8,
+      "witness": {
+        "seq": [
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "last1": 9,
+        "opt1": 5
+      },
+      "maxLruOverOpt": {}
+    },
+    {
+      "alphabet": 3,
+      "maxLength": 10,
+      "sequences": 88572,
+      "maxLast1OverOpt1": 1.8,
+      "witness": {
+        "seq": [
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "last1": 9,
+        "opt1": 5
+      },
+      "maxLruOverOpt": {
+        "2": 2
+      }
+    },
+    {
+      "alphabet": 4,
+      "maxLength": 10,
+      "sequences": 1398100,
+      "maxLast1OverOpt1": 1.8,
+      "witness": {
+        "seq": [
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "last1": 9,
+        "opt1": 5
+      },
+      "maxLruOverOpt": {
+        "2": 2,
+        "3": 2
+      }
+    }
+  ],
+  "toggle": [
+    {
+      "n": 10,
+      "last1": 10,
+      "opt1": 6,
+      "ratio": 1.6666666666666667
+    },
+    {
+      "n": 100,
+      "last1": 100,
+      "opt1": 51,
+      "ratio": 1.9607843137254901
+    },
+    {
+      "n": 1000,
+      "last1": 1000,
+      "opt1": 501,
+      "ratio": 1.996007984031936
+    },
+    {
+      "n": 10000,
+      "last1": 10000,
+      "opt1": 5001,
+      "ratio": 1.9996000799840032
+    }
+  ],
+  "traceSemantics": {
+    "enumeratedTrees": 302,
+    "enumeratedSpace": "3 vars, domain 2, depth ≤ 2",
+    "sampledTrees": 20000,
+    "sampledSpace": "3–5 vars, domain 2–3, depth ≤ 4"
+  },
+  "surface": [
+    {
+      "workload": "toggle-2",
+      "n": 20000,
+      "distinct": 2,
+      "misses": {
+        "LAST1": 20000,
+        "OPT1": 10001,
+        "LRU2": 2,
+        "OPT2": 2,
+        "LRU4": 2,
+        "OPT4": 2,
+        "LRU8": 2,
+        "OPT8": 2,
+        "MEMO∞": 2
+      }
+    },
+    {
+      "workload": "cycle-3",
+      "n": 20000,
+      "distinct": 3,
+      "misses": {
+        "LAST1": 20000,
+        "OPT1": 13334,
+        "LRU2": 20000,
+        "OPT2": 6668,
+        "LRU4": 3,
+        "OPT4": 3,
+        "LRU8": 3,
+        "OPT8": 3,
+        "MEMO∞": 3
+      }
+    },
+    {
+      "workload": "cycle-4",
+      "n": 20000,
+      "distinct": 4,
+      "misses": {
+        "LAST1": 20000,
+        "OPT1": 15001,
+        "LRU2": 20000,
+        "OPT2": 10002,
+        "LRU4": 4,
+        "OPT4": 4,
+        "LRU8": 4,
+        "OPT8": 4,
+        "MEMO∞": 4
+      }
+    },
+    {
+      "workload": "cycle-5",
+      "n": 20000,
+      "distinct": 5,
+      "misses": {
+        "LAST1": 20000,
+        "OPT1": 16001,
+        "LRU2": 20000,
+        "OPT2": 12002,
+        "LRU4": 20000,
+        "OPT4": 4004,
+        "LRU8": 5,
+        "OPT8": 5,
+        "MEMO∞": 5
+      }
+    },
+    {
+      "workload": "cycle-9",
+      "n": 20000,
+      "distinct": 9,
+      "misses": {
+        "LAST1": 20000,
+        "OPT1": 17778,
+        "LRU2": 20000,
+        "OPT2": 15556,
+        "LRU4": 20000,
+        "OPT4": 11114,
+        "LRU8": 20000,
+        "OPT8": 2230,
+        "MEMO∞": 9
+      }
+    },
+    {
+      "workload": "uniform-8",
+      "n": 20000,
+      "distinct": 8,
+      "misses": {
+        "LAST1": 17528,
+        "OPT1": 13840,
+        "LRU2": 15059,
+        "OPT2": 10129,
+        "LRU4": 10018,
+        "OPT4": 5259,
+        "LRU8": 8,
+        "OPT8": 8,
+        "MEMO∞": 8
+      }
+    },
+    {
+      "workload": "uniform-32",
+      "n": 20000,
+      "distinct": 32,
+      "misses": {
+        "LAST1": 19428,
+        "OPT1": 17097,
+        "LRU2": 18801,
+        "OPT2": 15205,
+        "LRU4": 17597,
+        "OPT4": 12514,
+        "LRU8": 15029,
+        "OPT8": 8927,
+        "MEMO∞": 32
+      }
+    },
+    {
+      "workload": "zipf-32",
+      "n": 20000,
+      "distinct": 32,
+      "misses": {
+        "LAST1": 17183,
+        "OPT1": 12984,
+        "LRU2": 14792,
+        "OPT2": 9981,
+        "LRU4": 11353,
+        "OPT4": 6841,
+        "LRU8": 7343,
+        "OPT8": 3966,
+        "MEMO∞": 32
+      }
+    },
+    {
+      "workload": "hot-cold",
+      "n": 20000,
+      "distinct": 32,
+      "misses": {
+        "LAST1": 11782,
+        "OPT1": 7908,
+        "LRU2": 4505,
+        "OPT2": 2021,
+        "LRU4": 1960,
+        "OPT4": 1516,
+        "LRU8": 1617,
+        "OPT8": 1038,
+        "MEMO∞": 32
+      }
+    },
+    {
+      "workload": "bursty",
+      "n": 20000,
+      "distinct": 16,
+      "misses": {
+        "LAST1": 2385,
+        "OPT1": 2362,
+        "LRU2": 2232,
+        "OPT2": 1846,
+        "LRU4": 1925,
+        "OPT4": 1287,
+        "LRU8": 1278,
+        "OPT8": 650,
+        "MEMO∞": 16
+      }
+    },
+    {
+      "workload": "markov-16",
+      "n": 20000,
+      "distinct": 16,
+      "misses": {
+        "LAST1": 9840,
+        "OPT1": 8367,
+        "LRU2": 6401,
+        "OPT2": 5656,
+        "LRU4": 4992,
+        "OPT4": 3689,
+        "LRU8": 3379,
+        "OPT8": 1827,
+        "MEMO∞": 16
+      }
+    },
+    {
+      "workload": "branch-return",
+      "n": 20000,
+      "distinct": 9,
+      "misses": {
+        "LAST1": 20000,
+        "OPT1": 10001,
+        "LRU2": 8690,
+        "OPT2": 6926,
+        "LRU4": 6293,
+        "OPT4": 3740,
+        "LRU8": 1342,
+        "OPT8": 488,
+        "MEMO∞": 9
+      }
+    },
+    {
+      "workload": "dynamic-trace",
+      "n": 20000,
+      "distinct": 14,
+      "misses": {
+        "LAST1": 4696,
+        "OPT1": 4288,
+        "LRU2": 3694,
+        "OPT2": 2957,
+        "LRU4": 2750,
+        "OPT4": 1805,
+        "LRU8": 1518,
+        "OPT8": 745,
+        "MEMO∞": 14
+      }
+    }
+  ]
+}
