@@ -2714,3 +2714,37 @@ Branch `research/ws1-claim-journal` 2ad890d (WS1-CLAIM-JOURNAL.md there).
 - **Value history as an execution cutoff (out of contract).** Under P1/P5 a
   committed A→B→A is a causal change. Only a separate pure/memo semantics
   could use it.
+
+## H7, phase 1: the cost of last-value evidence (2026-12-02/03)
+
+`research/h7-callback-evidence` 83a82f5, H7-CALLBACK-EVIDENCE.md; CI
+46896791745 on 8f7ec1f (2× EPYC 9V74, 2× EPYC 9V45, Node 22.23.4, 20 paired
+rounds per cell). It follows the trace bound (A1–A3, 7492290), which counts
+calls, by measuring what the evidence costs.
+
+- **Design.** alien-signals `next` at d5e5541, held attached without an
+  effect, against a force-run control (`checkDirty` removed from `pull`)
+  and Quant. The getter reads all d signals and then runs payload q. Each
+  case is a change at the first, middle or last position, or an A→B→A
+  revert. Before timing, every cell checked equal results and the exact
+  call and edge counts the mechanisms predict. A public-effect control gave
+  the same calls.
+- **Result.** ρ = next/force on a revert is ≈ 0.22 for a cheap wide getter
+  on both CPUs. κ = force/Quant is 1.5–2.0, almost entirely in demand.
+  - next/force on a change ≈ 1 + ρx, where x is the first-mismatch position.
+  - Break-even of the evidence inside Alien is about 22% reverts in the worst
+    position.
+  - Break-even against Quant is about 58–65%.
+  - At d = 1 with a cheap getter there is none: κρ = 2.2, so Alien is slower
+    than Quant even if every event is a revert.
+  - With an expensive getter (q = 16384) a few percent suffice up to
+    d = 256, but about 49% at d = 4096, where reads with tracking compete
+    with the payload.
+  - The CPU moved κ (1.51 against 1.99 at d = 4096), not ρ.
+- **Reading.** Two statements separate. Alien's last-value optimization pays
+  for itself inside Alien at modest revert rates. Being faster than causal
+  execution additionally needs κ overcome. The model is fitted on the same
+  data (d ≥ 64: median error 1.3–1.4%, max 8–9%), so it is a compression of
+  the matrix, not an independent validation.
+- **Not measured yet.** Computed-source frontiers and detached/unobserved
+  computeds.
