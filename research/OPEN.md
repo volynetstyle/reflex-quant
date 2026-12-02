@@ -4,7 +4,7 @@ A map, so a new study starts where the last one stopped. Each row names
 where its evidence lives. Research branches are not merged, so their
 reports, raw rounds and builds stay on the branch at the named commit. All
 timings are paired medians against Quant on the same runner, with A/A
-reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-11-29.
+reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-02.
 
 ## Read path
 
@@ -34,17 +34,30 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-11-29.
 
 | Hypothesis | Status | Evidence | Open |
 | --- | --- | --- | --- |
-| H2: validation over a dense array of edges instead of the `nextDep` chain | Physical evidence (CI 46206822354; 6975P-C, 9V45, 9V74). `verify` matches the chain replica (0.90–1.13). vector/chain on the random layout: 0.33–0.36 at 4096 and 0.21–0.26 at 16384. On the ordered layout: 0.72–0.83 at 1024–4096, and near 1 or reversed elsewhere | `research/physical-validate` f334dae, PHYSICAL-VALIDATE.md | Not integrated. Next: the maintenance cost. Find the k/v boundary (order changes per k runs, v validations in between) for a dense validation array kept beside the chain |
+| H2: validation over a dense array of edges instead of the `nextDep` chain | Physical evidence (CI 46206822354; 6975P-C, 9V45, 9V74). `verify` matches the chain replica (0.90–1.13). vector/chain on the random layout: 0.33–0.36 at 4096 and 0.21–0.26 at 16384. On the ordered layout: 0.72–0.83 at 1024–4096, and near 1 or reversed elsewhere | `research/physical-validate` f334dae, PHYSICAL-VALIDATE.md | Not integrated. **Primary architectural experiment (V4), after H6.** Measure the whole life cycle, not vector against chain: T_dense = T_maintain + v·T_dense-validate against T_chain = v·T_chain-validate, over d (frontier width), v (validations between order changes) and k (rebuild rate). Crossover: v > T_maintain / (T_chain-validate − T_dense-validate) |
+| V1: early `nextDep` load / 2× unroll in the validation walk | **Closed, negative.** early 0.91–0.98 and unroll2 0.75–1.0 of chain (bimodal rounds, H6), A/A 0.97; vector 0.28–0.41 on random@1024–16384. Scheduling that keeps the linked representation does not close the gap: the `nextDep` chain is the critical path, so the gap is representation | LOG "Work stack and validation scheduling"; `research/v1-early-next` b0155b7, V1-EARLY-NEXT.md; i5-1235U, Node 25.2.0 | — |
+| V2/V3: mark witness / clean-prefix certificate to start `verify` past `firstDep` | **Closed as optimization.** The witness is provenance, not proof: it does not rule out an earlier D1 cause. The exact clean-prefix certificate is the observed-version check, which is the validation of that prefix, and carrying the witness needs persistent state | LOG "Work stack and validation scheduling" | Instrumentation only, as curiosity; not blocking design |
 | H3: skip "scalar segments" in validation | Reduced to H2. A changed direct signal marks its consumer DIRTY (`write`), so `verify` runs it without validating any computed source. Watchers have WOKEN for this. A settled signal's version is compared only after a write that reached its consumer mid-run, and the loads of `from` and its flags are needed anyway to tell a signal from a computed. What remains is the walk, i.e. H2. | `src/kernel.ts` `write`, `verify`, `check` | — |
-| H5: hot metadata apart from edges | Physical evidence for validation: source references plus an `Int32Array` of observed versions run at 0.37–0.57 of a dense edge array at random@16384, and 0.56–0.69 at 4096. A pure numeric floor is 0.5–1.7 ns per edge | same | Same maintenance question as H2. Keeping versions apart from the Edge doubles the observation state (tracking writes both) |
+| H5: hot metadata apart from edges | Physical evidence for validation: source references plus an `Int32Array` of observed versions run at 0.37–0.57 of a dense edge array at random@16384, and 0.56–0.69 at 4096. A pure numeric floor is 0.5–1.7 ns per edge | same | Second stage (V5), only if V4 pays. Keeping versions apart from the Edge doubles the observation state (tracking writes both), and adds version wrap/expiry maintenance |
+| V6: authoritative dense dependency order (no `prevDep`/`nextDep`, never relinked) | Not started. A new representation generation: T1/T2/T3/P5 and failed-attempt order must be proved again | — | Only if V4/V5 show that the pointer chain is the remaining physical cost |
 | H4: cost-based adaptation (ski rental) | Blocked until a representation worth switching to exists across runners. The observer's own cost is measured above. | — | — |
+
+## Work stack
+
+| Hypothesis | Status | Evidence | Open |
+| --- | --- | --- | --- |
+| WS1: claim journal (push the own edge when the slot is free; `unindex` replays the stack without the `nextDep` walk) | **Conditional, suspended.** Correct on the current kernel (all semantic, differential and torture tests, dev and production; only the space-bound tests change, B + P → B + d). shared-chaotic.64x32, the only public indexed workload: 1.096 [1.002, 1.128] | LOG "Work stack and validation scheduling"; `research/ws1-claim-journal` 2ad890d, WS1-CLAIM-JOURNAL.md; i5-1235U, Node 25.2.0 | Only with a real wide indexed workload, and only together with WS7: otherwise d > TRIM regrows the stack on every pass |
+| WS2: self-delimiting index frame in place of `exec`'s `base` | Compiler audit only | — | Disassembly: is `base` live across the callback at a physical cost? If not, close it without timing |
+| WS3: expanded verify frame (`nextDep`, parent) | Closed by mechanism analysis: the Edge's fields share a line and the ascent loads `ver`/`from`/`to` anyway; no dependent load is saved. A `ver` snapshot is unsound (`expire`) | LOG, same entry | — |
+| WS4: register window over the work stack | Closed: saves one push/pop per walk, not per level | LOG, same entry | — |
+| WS7: work-stack capacity policy | Open, only with WS1 | host ring hysteresis (TRADEOFFS.md) | Must keep the at-rest bound and the trim tests |
 
 ## Surface (2.0 candidates)
 
 | Hypothesis | Status | Evidence | Open |
 | --- | --- | --- | --- |
 | Callable handles (`a()` reads, `set(a, v)` writes) | **Closed, negative for 2.0 on current V8.** A direct callable reads at plain cost: Function-as-Node at 1.00–1.12, a self-property handle at 1.05–1.22. `bind` costs about 2× on reads. No variant meets reads ≤1.10, memory ≤1.25–1.30 and creation ≤1.5 together: fnnode memory 1.53 and creation 1.9; selfprop memory 1.99; split state memory 1.23–1.76. This covers only the explored ordinary V8 representations, not callable APIs in general | `research/callable-handles`, CALLABLE.md; CI 46274696101, 46276880133 | Only with a new representation mechanism |
-| H6: heap-layout sensitivity of `verify` | Open. `verify` varies 0.30–1.27× across equivalent graphs, and inserting unrelated objects (plain-pad) reproduces 0.30–1.20. The direction is unstable: no speedup from padding is established | CALLABLE.md (46276880133) | A dedicated probe from plain with controlled placement and many independent processes. Until then, do not use `verify` timings for representation decisions |
+| H6: heap-layout sensitivity of `verify` | Open. **Primary prerequisite for V4/V5.** `verify` varies 0.30–1.27× across equivalent graphs, and inserting unrelated objects (plain-pad) reproduces 0.30–1.20. The direction is unstable: no speedup from padding is established. V1's bimodal rounds (2.7 vs 5.6 ns/edge in the same cell) show it again. Question: with fixed semantics and validation order, how much of `verify` is the dependent representation and how much is placement from heap history? | CALLABLE.md (46276880133) | A dedicated probe from plain with controlled placement and many independent processes. Until then, do not use `verify` timings for representation decisions |
 
 ## Engines and proofs
 
@@ -65,3 +78,11 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-11-29.
   non-replicating results on neighbouring workloads (ACCESS-AUDIT.md,
   ENGINE-FEEDBACK.md).
 - Deferring subscriptions to the end of a run. This breaks P5/W2.
+- Scheduling rewrites of the linked validation walk (early `nextDep`,
+  unrolling). They leave the chain/vector gap in place (V1).
+- Richer verify frames or a register window over the work stack (WS3,
+  WS4). They save no dependent load, or only a constant per walk.
+- A mark witness as a validation shortcut (V2/V3). The certificate is the
+  validation itself.
+- Value history (A→B→A) as an execution cutoff. Out of contract under
+  P1/P5; only a separate pure/memo semantics could use it.

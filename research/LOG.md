@@ -2619,3 +2619,98 @@ universal `read`, the way 1.x code calls `get`. It is paired with main's
   timings or presented as measurements of the current release. Workload scope,
   adapter/build differences, statistical limits and reproduction are documented
   in `bench/README.md`. No runtime speedup is claimed by this harness change.
+
+## Work stack and validation scheduling: WS1–WS4, V1–V3 (2026-12-02)
+
+A review of the work stack as transient storage shared by `mark`, `verify`
+and `claim`/`unindex`, plus one scheduling probe of the validation walk. No
+change is merged. Every timing here is local: i5-1235U, Node 25.2.0
+(V8 14.1), Windows. They are diagnostics, not CI evidence.
+
+### V1: early `nextDep` load and 2× unroll (closed, negative)
+
+Branch `research/v1-early-next` b0155b7 (from `research/physical-validate` f334dae;
+V1-EARLY-NEXT.md there) adds two walks to `bench/cost/physical.mjs`. `early`
+loads `e.nextDep` before checking the source. `unroll2` checks two edges per
+iteration and loads both `nextDep` values up front. Checksums match the chain
+walk on every fixture. Five rounds; A/A 0.973 and 0.975. Ratios to `chain`:
+
+| layout@n | chain ns/edge | early | unroll2 | vector |
+| --- | ---: | ---: | ---: | ---: |
+| ordered@1024 | 1.90 | 0.935 | 0.919 | 0.849 |
+| ordered@4096 | 2.53 | 0.914 | 0.885 | 0.579 |
+| random@1024 | 4.16 | 0.952 | 0.979 | 0.406 |
+| random@4096 | 5.65 | 0.966 | 0.752 | 0.283 |
+| random@16384 | 14.70 | 0.977 | 0.972 | 0.332 |
+
+unroll2 at random@4096 is bimodal: its rounds take 2.7 or 5.6 ns/edge, and
+`chain` shows the same two modes. That is H6, not the transformation.
+
+- **Result.** Scheduling transformations that keep the linked representation
+  leave the measured gap in place. The chain of `nextDep` loads is the
+  critical path. Out-of-order execution already overlaps the source check
+  through branch prediction, so loading `nextDep` earlier does not shorten
+  the chain, and unrolling does not break it. Dense addressing is still the
+  only tested mechanism that removes the dependency chain. This strengthens
+  the H2 reading: the gap comes from representation, not from missing
+  memory-level parallelism.
+
+### WS1: a claim journal for index transactions (conditional, suspended)
+
+Branch `research/ws1-claim-journal` 2ad890d (WS1-CLAIM-JOURNAL.md there).
+
+- **Change.** If the source's slot is free, `claim` pushes the claiming edge;
+  otherwise it pushes the displaced cell, as before. `unindex` pops back to
+  `base` and sets `cell.from.slot = cell.to === n ? null : cell`, so the walk
+  over `n`'s `nextDep` list is gone.
+- **Equivalence.** The edge's owner tells which action it needs. A displaced
+  cell with `to === n` would be a second edge for the pair (excluded by T2)
+  or a nested pass of `n` (excluded by C1). After `index`, every miss goes
+  through `slot`, which does `attach` and then `claim`, so the edges in the
+  list at exit are exactly the claimed ones. No edge leaves the list before
+  `unindex`: pruning and failure cleanup run after it, and disposal of a
+  running node is deferred.
+- **Correctness.** All semantic, differential, torture, failure and disposal
+  tests pass in development and production. Two representation tests fail,
+  both on purpose: `work-stack.test.ts` "one stack slot per displaced edge"
+  (900 slots against 600) and `trim.test.ts` on the hysteresis boundary. The
+  bound grows from B + P to B + d entries, where d is the indexed pass's
+  claims.
+- **Timing.** The only public scenario that indexes is
+  `shared-chaotic.64x32`: about 31 indexed passes per step and about 67
+  claims per pass (`bench/structure.mjs`). On it the journal measures
+  **1.096 [1.002, 1.128]** against main. Controls: stable.wide-256 0.952
+  [0.918, 1.103], insert-one-256 1.016, track.stable-1 1.029,
+  track.duplicate-64 1.015, all with intervals that include 1.
+- **Status.** Correctness is established on the current kernel, but the one
+  public indexed workload regressed. Production candidacy is suspended until
+  there is a wide indexed workload, and it must then be studied together with
+  a capacity policy (WS7). Without one, d > TRIM makes every pass that ends
+  at `top === 0` regrow the stack after `trim` cut it.
+
+### Assessed without timing
+
+- **WS2: a self-delimiting index frame in place of `exec`'s `base`.** This
+  is a compiler question: does `base` stay live across the callback in a way
+  that costs a spill or register pressure? It goes to disassembly. If the
+  disassembly shows no physical cost, close it without a benchmark suite.
+- **WS3: an expanded verify frame, `(edge, nextDep)` and similar (closed).**
+  The lemma holds: a suspended computed does not run (C1), and its disposal
+  keeps the chain (`cutDeps`, W3). But nothing is saved. `from`, `ver`,
+  `nextDep` and `to` sit together in the Edge, and the ascent loads `up.ver`,
+  `up.from` and `up.to` anyway. The one unavoidable dependent load,
+  `up.from.ver`, stays. Snapshotting `ver` would be wrong, because `expire`
+  can change it during the callback.
+- **WS4: register window (closed).** Every descent still spills the previous
+  pending edge, and every ascent still pops one. The saving is one push and
+  one pop per walk, not per level, which does not pay for a more complex
+  unwind path.
+- **V2/V3: carrying a mark witness to verify (closed as optimization).**
+  `mark` knows what caused the propagation, but that does not rule out an
+  earlier D1 cause. Turning it into a certificate needs persistent state
+  between operations. The exact certificate for a clean prefix is the
+  observed-version check, which is the validation of that prefix. The
+  witness is provenance, not proof.
+- **Value history as an execution cutoff (out of contract).** Under P1/P5 a
+  committed A→B→A is a causal change. Only a separate pure/memo semantics
+  could use it.
