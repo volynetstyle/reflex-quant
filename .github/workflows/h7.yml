@@ -1,0 +1,50 @@
+name: H7 callback evidence
+# Direct-signal frontier: alien-signals next (d5e5541) against its force-run
+# control and Quant (research/OPEN.md, H7). Each repeat is a separate runner,
+# so CPUs differ between repeats; ratios are paired within one runner.
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Timing rounds per runner (fresh process per runtime, cell and round)
+        required: false
+        default: "5"
+  push:
+    branches: [research/h7-callback-evidence]
+    paths:
+      - "bench/h7/**"
+      - ".github/workflows/h7.yml"
+permissions:
+  contents: read
+concurrency:
+  group: h7-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  h7:
+    name: h7 repeat ${{ matrix.repeat }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: node bench/h7/build.mjs
+      - run: lscpu | head -20
+      - run: node bench/h7/run.mjs --rounds "${{ inputs.rounds || '5' }}" --out ".cache/h7/results-${{ matrix.repeat }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: h7-${{ matrix.repeat }}
+          path: |
+            .cache/h7/results-${{ matrix.repeat }}.json
+            .cache/h7/manifest.json
+          include-hidden-files: true
