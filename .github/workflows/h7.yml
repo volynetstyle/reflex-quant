@@ -1,7 +1,9 @@
 name: H7 callback evidence
-# Direct-signal frontier: alien-signals next (d5e5541) against its force-run
-# control and Quant (research/OPEN.md, H7). Each repeat is a separate runner,
-# so CPUs differ between repeats; ratios are paired within one runner.
+# alien-signals next (d5e5541) against a force-run control and Quant
+# (research/OPEN.md, H7). Phase 1, direct: a direct-signal frontier
+# (run.mjs). Phase 2, computed: a computed-source frontier (run-computed.mjs).
+# Each repeat is a separate runner, so CPUs differ between repeats; ratios are
+# paired within one runner.
 on:
   workflow_dispatch:
     inputs:
@@ -9,6 +11,10 @@ on:
         description: Timing rounds per runner (fresh process per runtime, cell and round)
         required: false
         default: "5"
+      frontier:
+        description: direct (phase 1) or computed (phase 2)
+        required: false
+        default: computed
   push:
     branches: [research/h7-callback-evidence]
     paths:
@@ -21,9 +27,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   h7:
-    name: h7 repeat ${{ matrix.repeat }}
+    name: h7 ${{ inputs.frontier || 'computed' }} repeat ${{ matrix.repeat }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -39,12 +45,19 @@ jobs:
       - run: npm ci
       - run: node bench/h7/build.mjs
       - run: lscpu | head -20
-      - run: node bench/h7/run.mjs --rounds "${{ inputs.rounds || '5' }}" --out ".cache/h7/results-${{ matrix.repeat }}.json"
+      - name: Verify and time
+        env:
+          FRONTIER: ${{ inputs.frontier || 'computed' }}
+          ROUNDS: ${{ inputs.rounds || '5' }}
+          REPEAT: ${{ matrix.repeat }}
+        run: |
+          if [[ "$FRONTIER" == "direct" ]]; then script=run.mjs; else script=run-computed.mjs; fi
+          node "bench/h7/$script" --rounds "$ROUNDS" --out ".cache/h7/results-$FRONTIER-$REPEAT.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: h7-${{ matrix.repeat }}
+          name: h7-${{ inputs.frontier || 'computed' }}-${{ matrix.repeat }}
           path: |
-            .cache/h7/results-${{ matrix.repeat }}.json
+            .cache/h7/results-*.json
             .cache/h7/manifest.json
           include-hidden-files: true

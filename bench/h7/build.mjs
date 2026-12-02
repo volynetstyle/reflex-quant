@@ -63,6 +63,17 @@ export function hold(fn: () => unknown): void {
 const force = (text) =>
   patch(text, "if ((deps !== undefined && checkDirty(deps, c)) || epoch !== startEpoch) {", "if (true) {");
 
+// Force-run only for computeds registered with forceRun (phase 2): the parent
+// runs without checkDirty, its children keep their real semantics.
+const forceSet = (text) =>
+  patch(text, "if ((deps !== undefined && checkDirty(deps, c)) || epoch !== startEpoch) {", "if (__forced.has(c) || (deps !== undefined && checkDirty(deps, c)) || epoch !== startEpoch) {") +
+  `
+const __forced = new WeakSet<object>();
+export function forceRun(fn: () => unknown): void {
+	__forced.add(__nodes.get(fn)!);
+}
+`;
+
 // Counting: every dependency comparison in checkDirty and in an effect's run.
 function counting(text) {
   text = patch(text, "\t\tconst dep = link.dep;\n\t\tconst flags = dep.flags;\n\n\t\tcompare: {", "\t\tconst dep = link.dep;\n\t\tconst flags = dep.flags;\n\t\t++stats.edges;\n\n\t\tcompare: {");
@@ -74,17 +85,19 @@ const variants = {
   "alien-force": force(held(original)),
   "alien-next-stats": counting(held(original)),
   "alien-force-stats": counting(force(held(original))),
+  "alien-force-parent": forceSet(held(original)),
+  "alien-force-parent-stats": counting(forceSet(held(original))),
 };
 
-const alienAdapter = (name, stats) => `
-import { computed as c, effect as e, signal as s, hold as h, startBatch, endBatch${stats ? ", stats as st" : ""} } from "./alien.ts";
+const alienAdapter = (name, stats, forced) => `
+import { computed as c, effect as e, signal as s, hold as h, startBatch, endBatch${stats ? ", stats as st" : ""}${forced ? ", forceRun" : ""} } from "./alien.ts";
 export const name = ${JSON.stringify(name)};
 export const signal = s;
 export const computed = c;
 export const readSignal = (x) => x();
 export const compute = (x) => x();
 export const set = (x, v) => x(v);
-export const hold = h;
+export const hold = h;${forced ? "\nexport const force = forceRun;" : ""}
 export const effect = e;
 export function batch(fn) {
   startBatch();
@@ -135,7 +148,7 @@ async function bundle(name, files, stats) {
 const manifest = { alien: { commit: ALIEN_COMMIT, url: ALIEN_URL, sha256 }, esbuild: esbuild.version, bundles: {} };
 for (const [name, text] of Object.entries(variants)) {
   const stats = name.endsWith("-stats");
-  manifest.bundles[name] = await bundle(name, { "alien.ts": text, "adapter.mjs": alienAdapter(name.replace(/-stats$/, ""), stats) }, false);
+  manifest.bundles[name] = await bundle(name, { "alien.ts": text, "adapter.mjs": alienAdapter(name.replace(/-stats$/, ""), stats, name.startsWith("alien-force-parent")) }, false);
 }
 manifest.bundles.quant = await bundle("quant", { "adapter.mjs": quantAdapter(false) }, false);
 manifest.bundles["quant-stats"] = await bundle("quant-stats", { "adapter.mjs": quantAdapter(true) }, true);
