@@ -18,11 +18,13 @@ retained execution history? No reactive runtime, engine, or memory
 representation takes part. Costs of validation, graph traversal and
 retention are a later phase (H_C) and are not treated here.
 
-**Evidence:** `research/alien-trace-bound.mjs` (A1, A2, layer 2) and `research/alien-trace-compose.mjs` (A3). Both are self-checking: every
-claim marked *checked* below is an assertion that stops the script.
-`ALIEN-TRACE-BOUND-RESULTS.json` holds the full run (Node 25.2.0).
+**Evidence:** `research/alien-trace-bound.mjs` (bridge, A2, layer 2) and
+`research/alien-trace-compose.mjs` (A3). Both are self-checking: every claim
+marked *checked* below is an assertion that stops the script.
+`ALIEN-TRACE-BOUND-RESULTS.json` holds the full run of both (Node 25.2.0).
 
     node research/alien-trace-bound.mjs [--quick] [--write]
+    node research/alien-trace-compose.mjs [--quick] [--write]   # after the first
 
 ## Model
 
