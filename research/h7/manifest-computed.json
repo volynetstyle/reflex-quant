@@ -1,0 +1,18 @@
+{
+  "alien": {
+    "commit": "d5e55416566b9fcd6b7a029d1fd2b2160ee8cdff",
+    "url": "https://raw.githubusercontent.com/stackblitz/alien-signals/d5e55416566b9fcd6b7a029d1fd2b2160ee8cdff/next/index.ts",
+    "sha256": "1487a833096fb64e478d2c00cf45434c249de4a536dfe9e25c4ef5f514cacaa9"
+  },
+  "esbuild": "0.25.12",
+  "bundles": {
+    "alien-next": "8134905adc1c388b4333f0aa5f1b62e0b38850738371a296711826426c1cd9f9",
+    "alien-force": "4e9b8927aac7da92f2dc4f7f9f84ceb43fa18fe95fc413131875d30247ed3652",
+    "alien-next-stats": "15b412903a82693f8e73a294d3adc7b6cc584228d1523fa4658844b027f58f29",
+    "alien-force-stats": "ee044459e8420b57d39a2a78b77266733a9e9507e4a62ce9cfa1733aacbdce7e",
+    "alien-force-parent": "01787360663f1ca26a7b4a468138657215faa1b121b11e70c33b7d537805acac",
+    "alien-force-parent-stats": "8fb4b7420ef329f3cf96fd07619a58e25cf54fb6a44f42802ac9f18fb3d3cda0",
+    "quant": "2b35a7861304a5fb59c0e6111f0fbca70ce3af4015070ef81deffc1bb078d394",
+    "quant-stats": "38287fa99b94e5da0d1de117843bbdff5dd45af64f1d9cacc657a958a8f0a11c"
+  }
+}
