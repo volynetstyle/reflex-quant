@@ -1,0 +1,4188 @@
+{
+  "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+  "node": "v25.2.0",
+  "v8": "14.1.146.11-node.13",
+  "sha": null,
+  "seed": 5051,
+  "bundle": "672f53b80b2e8bc4058e75df1c57c33a8a0ad9b79fb8f54c5d8738600bcedcc2",
+  "checks": {
+    "validate.walk.ordered@256": -597111801,
+    "validate.walk.random@256": -597111801,
+    "validate.walk.ordered@1024": -705377273,
+    "validate.walk.random@1024": -705377273,
+    "validate.walk.ordered@4096": -1138439161,
+    "validate.walk.random@4096": -1138439161,
+    "validate.walk.ordered@16384": 1424280583,
+    "validate.walk.random@16384": 1424280583,
+    "validate.kernel.random@4096": -602126329
+  },
+  "cells": [
+    {
+      "label": "chain",
+      "id": "validate.chain.ordered@256"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.ordered@256"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@256"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.ordered@256"
+    },
+    {
+      "label": "chain",
+      "id": "validate.chain.random@256"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.random@256"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.random@256"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.random@256"
+    },
+    {
+      "label": "chain",
+      "id": "validate.chain.ordered@1024"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.ordered@1024"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@1024"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.ordered@1024"
+    },
+    {
+      "label": "chain",
+      "id": "validate.chain.random@1024"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.random@1024"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.random@1024"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.random@1024"
+    },
+    {
+      "label": "chain",
+      "id": "validate.chain.ordered@4096"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.ordered@4096"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@4096"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.ordered@4096"
+    },
+    {
+      "label": "chain",
+      "id": "validate.chain.random@4096"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.random@4096"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.random@4096"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.random@4096"
+    },
+    {
+      "label": "chain",
+      "id": "validate.chain.ordered@16384"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.ordered@16384"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@16384"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.ordered@16384"
+    },
+    {
+      "label": "chain",
+      "id": "validate.chain.random@16384"
+    },
+    {
+      "label": "early",
+      "id": "validate.early.random@16384"
+    },
+    {
+      "label": "unroll2",
+      "id": "validate.unroll2.random@16384"
+    },
+    {
+      "label": "vector",
+      "id": "validate.vector.random@16384"
+    },
+    {
+      "label": "A/A",
+      "id": "validate.kernel.random@4096"
+    },
+    {
+      "label": "A/A",
+      "id": "validate.chain.random@4096"
+    },
+    {
+      "label": "A/A",
+      "id": "validate.chain.random@16384"
+    }
+  ],
+  "samples": [
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 241376.5625,
+      "q1": 237928.125,
+      "q3": 277823.4375,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7984984,
+        "newSpace": 4064,
+        "oldSpace": 6363128
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 445.8648681640625,
+      "q1": 444.317626953125,
+      "q3": 525.5157470703125,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4709312,
+        "newSpace": 4064,
+        "oldSpace": 3402000
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 385.6719970703125,
+      "q1": 384.3902587890625,
+      "q3": 387.7197265625,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4703200,
+        "newSpace": 4064,
+        "oldSpace": 3399808
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 2272.36328125,
+      "q1": 2104.6630859375,
+      "q3": 2639.90478515625,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4866848,
+        "newSpace": 4064,
+        "oldSpace": 3555432
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 6523.2421875,
+      "q1": 6358.251953125,
+      "q3": 6689.990234375,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5478576,
+        "newSpace": 4064,
+        "oldSpace": 4171080
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 405.6121826171875,
+      "q1": 403.7200927734375,
+      "q3": 423.9044189453125,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4705720,
+        "newSpace": 4064,
+        "oldSpace": 3402680
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4335.693359375,
+      "q1": 4227.490234375,
+      "q3": 4385.64453125,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4864688,
+        "newSpace": 4064,
+        "oldSpace": 3556184
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1902.30712890625,
+      "q1": 1823.1201171875,
+      "q3": 2043.505859375,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4859992,
+        "newSpace": 4064,
+        "oldSpace": 3554736
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 0,
+      "label": "A/A",
+      "id": "validate.kernel.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -602126329,
+      "nsPerStep": 24343.1640625,
+      "q1": 23579.4921875,
+      "q3": 26042.96875,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5518656,
+        "newSpace": 4064,
+        "oldSpace": 4174056
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1731.9091796875,
+      "q1": 1688.56201171875,
+      "q3": 1865.0146484375,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4867688,
+        "newSpace": 4064,
+        "oldSpace": 3563144
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 7031.298828125,
+      "q1": 4478.466796875,
+      "q3": 9368.408203125,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4864920,
+        "newSpace": 4064,
+        "oldSpace": 3556536
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 28462.890625,
+      "q1": 25464.84375,
+      "q3": 34240.234375,
+      "batch": 512,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5480784,
+        "newSpace": 4064,
+        "oldSpace": 4170784
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 23141.40625,
+      "q1": 22888.671875,
+      "q3": 23881.640625,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5480400,
+        "newSpace": 4064,
+        "oldSpace": 4170312
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 235265.625,
+      "q1": 232528.125,
+      "q3": 250921.875,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7987472,
+        "newSpace": 4064,
+        "oldSpace": 6364784
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 397.8546142578125,
+      "q1": 397.161865234375,
+      "q3": 417.205810546875,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4707744,
+        "newSpace": 4064,
+        "oldSpace": 3400760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 59148.828125,
+      "q1": 58706.640625,
+      "q3": 59484.375,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7982168,
+        "newSpace": 4064,
+        "oldSpace": 6363648
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 5780.029296875,
+      "q1": 5634.521484375,
+      "q3": 6266.650390625,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5509368,
+        "newSpace": 4064,
+        "oldSpace": 4202464
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 63542.1875,
+      "q1": 62467.1875,
+      "q3": 64215.234375,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981128,
+        "newSpace": 4064,
+        "oldSpace": 6362520
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 0,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1586.767578125,
+      "q1": 1540.22216796875,
+      "q3": 1664.29443359375,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4859160,
+        "newSpace": 4064,
+        "oldSpace": 3554024
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 55829.6875,
+      "q1": 54718.75,
+      "q3": 58032.8125,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 8112064,
+        "newSpace": 4064,
+        "oldSpace": 6363040
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 427.294921875,
+      "q1": 397.2320556640625,
+      "q3": 438.104248046875,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4704120,
+        "newSpace": 4064,
+        "oldSpace": 3400640
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 9477.587890625,
+      "q1": 9432.32421875,
+      "q3": 9854.248046875,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5476104,
+        "newSpace": 4064,
+        "oldSpace": 4169408
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 6552.099609375,
+      "q1": 5829.931640625,
+      "q3": 7270.068359375,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5512816,
+        "newSpace": 4064,
+        "oldSpace": 4203584
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 392.44384765625,
+      "q1": 378.2867431640625,
+      "q3": 417.1234130859375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4709472,
+        "newSpace": 4064,
+        "oldSpace": 3402840
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 245914.0625,
+      "q1": 234389.0625,
+      "q3": 255393.75,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7984904,
+        "newSpace": 4064,
+        "oldSpace": 6363016
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 21038.671875,
+      "q1": 20495.1171875,
+      "q3": 22471.6796875,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5481128,
+        "newSpace": 4064,
+        "oldSpace": 4171008
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 11407.421875,
+      "q1": 9871.484375,
+      "q3": 17461.328125,
+      "batch": 512,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5476176,
+        "newSpace": 4064,
+        "oldSpace": 4169352
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 2065.05126953125,
+      "q1": 1679.7119140625,
+      "q3": 2535.72998046875,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4873520,
+        "newSpace": 4064,
+        "oldSpace": 3563288
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 0,
+      "label": "chain",
+      "id": "validate.chain.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1759.716796875,
+      "q1": 1646.64306640625,
+      "q3": 1897.25341796875,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4864744,
+        "newSpace": 4064,
+        "oldSpace": 3556272
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 368.3502197265625,
+      "q1": 350.1861572265625,
+      "q3": 395.159912109375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4703848,
+        "newSpace": 4064,
+        "oldSpace": 3400576
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 57746.09375,
+      "q1": 57026.171875,
+      "q3": 59501.953125,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981256,
+        "newSpace": 4064,
+        "oldSpace": 6362616
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 0,
+      "label": "A/A",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 229737.5,
+      "q1": 221829.6875,
+      "q3": 239282.8125,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7985144,
+        "newSpace": 4064,
+        "oldSpace": 6363288
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 0,
+      "label": "A/A",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 12267.48046875,
+      "q1": 11792.28515625,
+      "q3": 12721.2890625,
+      "batch": 1024,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5481096,
+        "newSpace": 4064,
+        "oldSpace": 4171184
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 0,
+      "label": "early",
+      "id": "validate.early.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 372.235107421875,
+      "q1": 365.4449462890625,
+      "q3": 396.8719482421875,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4708808,
+        "newSpace": 4064,
+        "oldSpace": 3401704
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 0,
+      "label": "vector",
+      "id": "validate.vector.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 100866.40625,
+      "q1": 82471.875,
+      "q3": 114861.71875,
+      "batch": 128,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 8115792,
+        "newSpace": 4064,
+        "oldSpace": 6363520
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 2688
+    },
+    {
+      "round": 1,
+      "label": "A/A",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 23590.0390625,
+      "q1": 22360.15625,
+      "q3": 24485.7421875,
+      "batch": 512,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5481248,
+        "newSpace": 4064,
+        "oldSpace": 4170240
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 441.8121337890625,
+      "q1": 423.1689453125,
+      "q3": 458.099365234375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4703880,
+        "newSpace": 4064,
+        "oldSpace": 3400400
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 390.8416748046875,
+      "q1": 384.564208984375,
+      "q3": 407.3272705078125,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4705296,
+        "newSpace": 4064,
+        "oldSpace": 3402496
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 63702.34375,
+      "q1": 57954.296875,
+      "q3": 68267.96875,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7981696,
+        "newSpace": 4064,
+        "oldSpace": 6363176
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4210.498046875,
+      "q1": 3998.0224609375,
+      "q3": 4297.4365234375,
+      "batch": 4096,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4867632,
+        "newSpace": 4064,
+        "oldSpace": 3556720
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 21977.9296875,
+      "q1": 21013.4765625,
+      "q3": 23412.5,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5480320,
+        "newSpace": 4064,
+        "oldSpace": 4170200
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1746.8994140625,
+      "q1": 1591.162109375,
+      "q3": 1751.25732421875,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4870376,
+        "newSpace": 4064,
+        "oldSpace": 3563392
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 82425,
+      "q1": 79855.46875,
+      "q3": 84727.34375,
+      "batch": 128,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 8117408,
+        "newSpace": 4064,
+        "oldSpace": 6364216
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 2688
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1815.80810546875,
+      "q1": 1741.8701171875,
+      "q3": 1859.08203125,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4860048,
+        "newSpace": 4064,
+        "oldSpace": 3554792
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1740.71044921875,
+      "q1": 1694.873046875,
+      "q3": 1747.37548828125,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4866200,
+        "newSpace": 4064,
+        "oldSpace": 3556776
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 60119.921875,
+      "q1": 58248.4375,
+      "q3": 60470.3125,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981256,
+        "newSpace": 4064,
+        "oldSpace": 6362616
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 366.12548828125,
+      "q1": 358.3892822265625,
+      "q3": 368.8079833984375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4703200,
+        "newSpace": 4064,
+        "oldSpace": 3399808
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 428.2135009765625,
+      "q1": 417.6361083984375,
+      "q3": 433.544921875,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4709232,
+        "newSpace": 4064,
+        "oldSpace": 3401888
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 441.278076171875,
+      "q1": 408.7554931640625,
+      "q3": 456.7535400390625,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4708656,
+        "newSpace": 4064,
+        "oldSpace": 3401344
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 402.1453857421875,
+      "q1": 376.6998291015625,
+      "q3": 413.7176513671875,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4709616,
+        "newSpace": 4064,
+        "oldSpace": 3403224
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 230560.9375,
+      "q1": 220340.625,
+      "q3": 236176.5625,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7985320,
+        "newSpace": 4064,
+        "oldSpace": 6363464
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1862.58544921875,
+      "q1": 1787.26806640625,
+      "q3": 1934.1796875,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4860128,
+        "newSpace": 4064,
+        "oldSpace": 3554904
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 6223.291015625,
+      "q1": 6180.859375,
+      "q3": 6443.603515625,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5508432,
+        "newSpace": 4064,
+        "oldSpace": 4202448
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 25888.0859375,
+      "q1": 23798.2421875,
+      "q3": 27153.90625,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5481272,
+        "newSpace": 4064,
+        "oldSpace": 4171184
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 1,
+      "label": "A/A",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 234460.9375,
+      "q1": 232282.8125,
+      "q3": 237881.25,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7984848,
+        "newSpace": 4064,
+        "oldSpace": 6362992
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 415.9149169921875,
+      "q1": 413.73291015625,
+      "q3": 445.44677734375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4704464,
+        "newSpace": 4064,
+        "oldSpace": 3400712
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 9138.28125,
+      "q1": 9006.494140625,
+      "q3": 9368.310546875,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5476184,
+        "newSpace": 4064,
+        "oldSpace": 4169520
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 10344.62890625,
+      "q1": 9782.470703125,
+      "q3": 10751.07421875,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5476176,
+        "newSpace": 4064,
+        "oldSpace": 4169480
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 51842.1875,
+      "q1": 51590.625,
+      "q3": 54476.953125,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 8111912,
+        "newSpace": 4064,
+        "oldSpace": 6362888
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 11139.84375,
+      "q1": 11048.92578125,
+      "q3": 12005.6640625,
+      "batch": 1024,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5482024,
+        "newSpace": 4064,
+        "oldSpace": 4172200
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 381.1614990234375,
+      "q1": 379.156494140625,
+      "q3": 382.354736328125,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4707744,
+        "newSpace": 4064,
+        "oldSpace": 3400760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1726.81884765625,
+      "q1": 1519.10400390625,
+      "q3": 1865.91796875,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4872656,
+        "newSpace": 4064,
+        "oldSpace": 3564864
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 1,
+      "label": "A/A",
+      "id": "validate.kernel.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -602126329,
+      "nsPerStep": 22714.453125,
+      "q1": 21228.90625,
+      "q3": 23216.2109375,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5520072,
+        "newSpace": 4064,
+        "oldSpace": 4174544
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 1,
+      "label": "early",
+      "id": "validate.early.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 235429.6875,
+      "q1": 234657.8125,
+      "q3": 238964.0625,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7986192,
+        "newSpace": 4064,
+        "oldSpace": 6364304
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 1,
+      "label": "chain",
+      "id": "validate.chain.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 59559.375,
+      "q1": 58757.421875,
+      "q3": 60482.03125,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981488,
+        "newSpace": 4064,
+        "oldSpace": 6362880
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1898.86474609375,
+      "q1": 1787.87841796875,
+      "q3": 1955.2490234375,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4863448,
+        "newSpace": 4064,
+        "oldSpace": 3554952
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 230357.8125,
+      "q1": 220085.9375,
+      "q3": 233206.25,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7987040,
+        "newSpace": 4064,
+        "oldSpace": 6365272
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4311.7431640625,
+      "q1": 4014.9169921875,
+      "q3": 4360.7421875,
+      "batch": 4096,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4864848,
+        "newSpace": 4064,
+        "oldSpace": 3556464
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 1,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 8341.650390625,
+      "q1": 8177.34375,
+      "q3": 8393.798828125,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5476880,
+        "newSpace": 4064,
+        "oldSpace": 4170304
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 1,
+      "label": "vector",
+      "id": "validate.vector.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 5816.30859375,
+      "q1": 5413.623046875,
+      "q3": 5968.65234375,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5513368,
+        "newSpace": 4064,
+        "oldSpace": 4204136
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 344.1802978515625,
+      "q1": 325.030517578125,
+      "q3": 361.5753173828125,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4704120,
+        "newSpace": 4064,
+        "oldSpace": 3400640
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 17411.71875,
+      "q1": 16045.703125,
+      "q3": 18995.1171875,
+      "batch": 512,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5480920,
+        "newSpace": 4064,
+        "oldSpace": 4170920
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1785.31494140625,
+      "q1": 1784.814453125,
+      "q3": 1804.3701171875,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4860112,
+        "newSpace": 4064,
+        "oldSpace": 3554976
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 2,
+      "label": "A/A",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 232035.9375,
+      "q1": 222662.5,
+      "q3": 235065.625,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7986016,
+        "newSpace": 4064,
+        "oldSpace": 6363240
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 11862.59765625,
+      "q1": 7157.12890625,
+      "q3": 14223.14453125,
+      "batch": 1024,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5477832,
+        "newSpace": 4064,
+        "oldSpace": 4170248
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 2,
+      "label": "A/A",
+      "id": "validate.kernel.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -602126329,
+      "nsPerStep": 20950.9765625,
+      "q1": 20132.8125,
+      "q3": 25145.3125,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5520088,
+        "newSpace": 4064,
+        "oldSpace": 4174560
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1819.17724609375,
+      "q1": 1818.3349609375,
+      "q3": 1849.69482421875,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4865296,
+        "newSpace": 4064,
+        "oldSpace": 3554800
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 357.196044921875,
+      "q1": 341.6259765625,
+      "q3": 379.4586181640625,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4708808,
+        "newSpace": 4064,
+        "oldSpace": 3401704
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 388.690185546875,
+      "q1": 371.8475341796875,
+      "q3": 402.813720703125,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4705296,
+        "newSpace": 4064,
+        "oldSpace": 3402496
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 417.93212890625,
+      "q1": 416.387939453125,
+      "q3": 419.90966796875,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4704040,
+        "newSpace": 4064,
+        "oldSpace": 3400528
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4321.240234375,
+      "q1": 4054.3212890625,
+      "q3": 4420.947265625,
+      "batch": 4096,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4865160,
+        "newSpace": 4064,
+        "oldSpace": 3556688
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 70528.125,
+      "q1": 57809.375,
+      "q3": 92913.28125,
+      "batch": 128,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981224,
+        "newSpace": 4064,
+        "oldSpace": 6362616
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 2688
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 395.5902099609375,
+      "q1": 382.9376220703125,
+      "q3": 437.20703125,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4707744,
+        "newSpace": 4064,
+        "oldSpace": 3400760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1704.65087890625,
+      "q1": 1534.033203125,
+      "q3": 1761.328125,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4867784,
+        "newSpace": 4064,
+        "oldSpace": 3556960
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 407.086181640625,
+      "q1": 373.7518310546875,
+      "q3": 415.777587890625,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4708200,
+        "newSpace": 4064,
+        "oldSpace": 3401808
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 234100,
+      "q1": 219821.875,
+      "q3": 237976.5625,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7986528,
+        "newSpace": 4064,
+        "oldSpace": 6364760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 251757.8125,
+      "q1": 221354.6875,
+      "q3": 261784.375,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7985496,
+        "newSpace": 4064,
+        "oldSpace": 6363640
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1744.482421875,
+      "q1": 1736.1083984375,
+      "q3": 2419.6533203125,
+      "batch": 4096,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4860120,
+        "newSpace": 4064,
+        "oldSpace": 3554864
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 51679.6875,
+      "q1": 49449.609375,
+      "q3": 53894.140625,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981128,
+        "newSpace": 4064,
+        "oldSpace": 6362488
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 57072.265625,
+      "q1": 56835.9375,
+      "q3": 58554.6875,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 8112112,
+        "newSpace": 4064,
+        "oldSpace": 6363088
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 563.8336181640625,
+      "q1": 529.60205078125,
+      "q3": 589.678955078125,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4703064,
+        "newSpace": 4064,
+        "oldSpace": 3399672
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1617.236328125,
+      "q1": 1544.10400390625,
+      "q3": 1742.4072265625,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4867864,
+        "newSpace": 4064,
+        "oldSpace": 3563320
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 387.46337890625,
+      "q1": 379.94384765625,
+      "q3": 389.581298828125,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4723632,
+        "newSpace": 5360,
+        "oldSpace": 3401224
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 22355.078125,
+      "q1": 22320.8984375,
+      "q3": 22395.8984375,
+      "batch": 512,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5481368,
+        "newSpace": 4064,
+        "oldSpace": 4171248
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 9589.208984375,
+      "q1": 8305.37109375,
+      "q3": 15121.875,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5476720,
+        "newSpace": 4064,
+        "oldSpace": 4170144
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 2,
+      "label": "A/A",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 22572.65625,
+      "q1": 21509.375,
+      "q3": 24129.296875,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5480424,
+        "newSpace": 4064,
+        "oldSpace": 4170336
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 6004.39453125,
+      "q1": 5988.28125,
+      "q3": 6177.392578125,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5510480,
+        "newSpace": 4064,
+        "oldSpace": 4203576
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4051.85546875,
+      "q1": 2191.3330078125,
+      "q3": 4415.52734375,
+      "batch": 4096,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4867768,
+        "newSpace": 4064,
+        "oldSpace": 3556824
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 2,
+      "label": "chain",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 11082.71484375,
+      "q1": 10696.875,
+      "q3": 11873.14453125,
+      "batch": 1024,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5481528,
+        "newSpace": 4064,
+        "oldSpace": 4171616
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 7648.681640625,
+      "q1": 7594.287109375,
+      "q3": 8519.43359375,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5476816,
+        "newSpace": 4064,
+        "oldSpace": 4170120
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 2,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 49879.296875,
+      "q1": 47579.6875,
+      "q3": 55525,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7981896,
+        "newSpace": 4064,
+        "oldSpace": 6363376
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 2,
+      "label": "early",
+      "id": "validate.early.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 242468.75,
+      "q1": 237370.3125,
+      "q3": 246145.3125,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7984904,
+        "newSpace": 4064,
+        "oldSpace": 6363016
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 6826.416015625,
+      "q1": 6425.732421875,
+      "q3": 7206.103515625,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5513128,
+        "newSpace": 4064,
+        "oldSpace": 4202976
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 73950.78125,
+      "q1": 71398.4375,
+      "q3": 77456.25,
+      "batch": 128,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 8116464,
+        "newSpace": 4064,
+        "oldSpace": 6364192
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 2688
+    },
+    {
+      "round": 2,
+      "label": "vector",
+      "id": "validate.vector.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1583.88671875,
+      "q1": 1532.04345703125,
+      "q3": 1631.34765625,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4873632,
+        "newSpace": 4064,
+        "oldSpace": 3563880
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 415.216064453125,
+      "q1": 414.0411376953125,
+      "q3": 416.668701171875,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4708808,
+        "newSpace": 4064,
+        "oldSpace": 3401704
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 23772.65625,
+      "q1": 23611.9140625,
+      "q3": 24440.8203125,
+      "batch": 512,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5481168,
+        "newSpace": 4064,
+        "oldSpace": 4170160
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 449.2034912109375,
+      "q1": 447.9888916015625,
+      "q3": 466.1407470703125,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4704040,
+        "newSpace": 4064,
+        "oldSpace": 3400528
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 8975,
+      "q1": 8641.6015625,
+      "q3": 9977.44140625,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5476136,
+        "newSpace": 4064,
+        "oldSpace": 4169440
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 10367.67578125,
+      "q1": 10082.568359375,
+      "q3": 10424.658203125,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5475480,
+        "newSpace": 4064,
+        "oldSpace": 4168816
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 3,
+      "label": "A/A",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 23004.1015625,
+      "q1": 22782.421875,
+      "q3": 23111.328125,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5480360,
+        "newSpace": 4064,
+        "oldSpace": 4170272
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 22806.640625,
+      "q1": 22594.921875,
+      "q3": 23069.3359375,
+      "batch": 512,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5480704,
+        "newSpace": 4064,
+        "oldSpace": 4170704
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1796.39892578125,
+      "q1": 1692.5048828125,
+      "q3": 1900.35400390625,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4866000,
+        "newSpace": 4064,
+        "oldSpace": 3555472
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 59180.859375,
+      "q1": 54931.25,
+      "q3": 72368.75,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7981000,
+        "newSpace": 4064,
+        "oldSpace": 6362360
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 234225,
+      "q1": 225262.5,
+      "q3": 239228.125,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7987344,
+        "newSpace": 4064,
+        "oldSpace": 6365576
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 605.50537109375,
+      "q1": 554.5013427734375,
+      "q3": 1042.93212890625,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4707744,
+        "newSpace": 4064,
+        "oldSpace": 3400760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 7066.6015625,
+      "q1": 6898.73046875,
+      "q3": 9567.48046875,
+      "batch": 1024,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5513376,
+        "newSpace": 4064,
+        "oldSpace": 4204144
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1649.35302734375,
+      "q1": 1574.12109375,
+      "q3": 1756.2744140625,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4870448,
+        "newSpace": 4064,
+        "oldSpace": 3563464
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 23316.796875,
+      "q1": 21833.203125,
+      "q3": 26058.7890625,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5481136,
+        "newSpace": 4064,
+        "oldSpace": 4171016
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 3,
+      "label": "A/A",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 271318.75,
+      "q1": 247129.6875,
+      "q3": 320012.5,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7985104,
+        "newSpace": 4064,
+        "oldSpace": 6363248
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 6268.45703125,
+      "q1": 5815.0390625,
+      "q3": 7761.03515625,
+      "batch": 1024,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5508768,
+        "newSpace": 4064,
+        "oldSpace": 4202784
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4319.970703125,
+      "q1": 4226.5625,
+      "q3": 4443.212890625,
+      "batch": 4096,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4865336,
+        "newSpace": 4064,
+        "oldSpace": 3556832
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 460.4827880859375,
+      "q1": 445.99609375,
+      "q3": 492.236328125,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4703880,
+        "newSpace": 4064,
+        "oldSpace": 3400400
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 2063.12255859375,
+      "q1": 2006.7138671875,
+      "q3": 2424.06005859375,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4859832,
+        "newSpace": 4064,
+        "oldSpace": 3554608
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 54183.203125,
+      "q1": 51516.40625,
+      "q3": 57814.0625,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 8111696,
+        "newSpace": 4064,
+        "oldSpace": 6362672
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 79902.34375,
+      "q1": 76880.859375,
+      "q3": 84086.328125,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 8115848,
+        "newSpace": 4064,
+        "oldSpace": 6363576
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 3,
+      "label": "early",
+      "id": "validate.early.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 226860.9375,
+      "q1": 223615.625,
+      "q3": 234710.9375,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7986192,
+        "newSpace": 4064,
+        "oldSpace": 6364304
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 58195.703125,
+      "q1": 56905.078125,
+      "q3": 60360.546875,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981232,
+        "newSpace": 4064,
+        "oldSpace": 6362624
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 428.7628173828125,
+      "q1": 411.407470703125,
+      "q3": 436.2152099609375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4708720,
+        "newSpace": 4064,
+        "oldSpace": 3401648
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4167.626953125,
+      "q1": 3969.970703125,
+      "q3": 4186.279296875,
+      "batch": 4096,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4867288,
+        "newSpace": 4064,
+        "oldSpace": 3556464
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 359.4268798828125,
+      "q1": 348.8983154296875,
+      "q3": 364.6942138671875,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4703200,
+        "newSpace": 4064,
+        "oldSpace": 3399808
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 9754.00390625,
+      "q1": 8987.6953125,
+      "q3": 10315.0390625,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5476848,
+        "newSpace": 4064,
+        "oldSpace": 4170272
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4255.6640625,
+      "q1": 4117.2607421875,
+      "q3": 4402.6123046875,
+      "batch": 4096,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4864824,
+        "newSpace": 4064,
+        "oldSpace": 3556352
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 404.3212890625,
+      "q1": 402.178955078125,
+      "q3": 410.296630859375,
+      "batch": 16384,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4704752,
+        "newSpace": 4064,
+        "oldSpace": 3401952
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 344064
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1800.732421875,
+      "q1": 1772.7783203125,
+      "q3": 1838.037109375,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4859816,
+        "newSpace": 4064,
+        "oldSpace": 3554680
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1683.43505859375,
+      "q1": 1580.0537109375,
+      "q3": 1809.65576171875,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4874256,
+        "newSpace": 4064,
+        "oldSpace": 3564024
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 3,
+      "label": "chain",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 236064.0625,
+      "q1": 223325,
+      "q3": 237576.5625,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7986120,
+        "newSpace": 4064,
+        "oldSpace": 6363344
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 3,
+      "label": "A/A",
+      "id": "validate.kernel.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -602126329,
+      "nsPerStep": 13820.5078125,
+      "q1": 12977.83203125,
+      "q3": 15259.9609375,
+      "batch": 1024,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5526560,
+        "newSpace": 4064,
+        "oldSpace": 4175240
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 3,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 62171.484375,
+      "q1": 57936.71875,
+      "q3": 66289.453125,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7981472,
+        "newSpace": 4064,
+        "oldSpace": 6362952
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 3,
+      "label": "vector",
+      "id": "validate.vector.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 412.3504638671875,
+      "q1": 412.1337890625,
+      "q3": 412.58544921875,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4709616,
+        "newSpace": 4064,
+        "oldSpace": 3403224
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 240960.9375,
+      "q1": 224323.4375,
+      "q3": 244339.0625,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7986360,
+        "newSpace": 4064,
+        "oldSpace": 6364592
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 21938.28125,
+      "q1": 21154.296875,
+      "q3": 23324.4140625,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5480240,
+        "newSpace": 4064,
+        "oldSpace": 4170152
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1942.61474609375,
+      "q1": 1928.5400390625,
+      "q3": 2091.66259765625,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4860000,
+        "newSpace": 4064,
+        "oldSpace": 3554776
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 3624.755859375,
+      "q1": 3538.37890625,
+      "q3": 3955.078125,
+      "batch": 4096,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4864752,
+        "newSpace": 4064,
+        "oldSpace": 3556368
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 373.602294921875,
+      "q1": 368.75,
+      "q3": 375.6439208984375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4703200,
+        "newSpace": 4064,
+        "oldSpace": 3399808
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 8848.4375,
+      "q1": 8730.517578125,
+      "q3": 9636.42578125,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5476184,
+        "newSpace": 4064,
+        "oldSpace": 4169520
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 22549.8046875,
+      "q1": 20457.8125,
+      "q3": 22824.4140625,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5480280,
+        "newSpace": 4064,
+        "oldSpace": 4170160
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1886.53564453125,
+      "q1": 1732.6171875,
+      "q3": 1900.08544921875,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4875112,
+        "newSpace": 4064,
+        "oldSpace": 3564880
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1895.27587890625,
+      "q1": 1891.14990234375,
+      "q3": 1903.89404296875,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4863472,
+        "newSpace": 4064,
+        "oldSpace": 3555384
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 403.875732421875,
+      "q1": 402.728271484375,
+      "q3": 405.0537109375,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4704040,
+        "newSpace": 4064,
+        "oldSpace": 3400528
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 59796.09375,
+      "q1": 51965.234375,
+      "q3": 66726.171875,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7982368,
+        "newSpace": 4064,
+        "oldSpace": 6363760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 4440.4052734375,
+      "q1": 4429.39453125,
+      "q3": 4453.1982421875,
+      "batch": 4096,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4864824,
+        "newSpace": 4064,
+        "oldSpace": 3556352
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 86016
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 232965.625,
+      "q1": 228140.625,
+      "q3": 241568.75,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7985952,
+        "newSpace": 4064,
+        "oldSpace": 6364064
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 9872.0703125,
+      "q1": 9665.185546875,
+      "q3": 10740.380859375,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5475824,
+        "newSpace": 4064,
+        "oldSpace": 4169128
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 378.2073974609375,
+      "q1": 365.301513671875,
+      "q3": 400.286865234375,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4709616,
+        "newSpace": 4064,
+        "oldSpace": 3403224
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 5650.732421875,
+      "q1": 5376.66015625,
+      "q3": 6238.525390625,
+      "batch": 2048,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5509384,
+        "newSpace": 4064,
+        "oldSpace": 4203400
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 492.2698974609375,
+      "q1": 463.58642578125,
+      "q3": 499.35302734375,
+      "batch": 32768,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4707744,
+        "newSpace": 4064,
+        "oldSpace": 3400760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 59629.6875,
+      "q1": 55807.03125,
+      "q3": 61216.015625,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981528,
+        "newSpace": 4064,
+        "oldSpace": 6363008
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 9179.58984375,
+      "q1": 8961.71875,
+      "q3": 9516.69921875,
+      "batch": 1024,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5477664,
+        "newSpace": 4064,
+        "oldSpace": 4170168
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 6527.1484375,
+      "q1": 6275.244140625,
+      "q3": 7423.681640625,
+      "batch": 2048,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5512832,
+        "newSpace": 4064,
+        "oldSpace": 4203600
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 43008
+    },
+    {
+      "round": 4,
+      "label": "A/A",
+      "id": "validate.kernel.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -602126329,
+      "nsPerStep": 23000.390625,
+      "q1": 21975.78125,
+      "q3": 23157.421875,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5520120,
+        "newSpace": 4064,
+        "oldSpace": 4174592
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 4,
+      "label": "A/A",
+      "id": "validate.chain.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 21329.4921875,
+      "q1": 20711.1328125,
+      "q3": 21880.859375,
+      "batch": 512,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 5480280,
+        "newSpace": 4064,
+        "oldSpace": 4170192
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 10752
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 54469.921875,
+      "q1": 53178.90625,
+      "q3": 57439.84375,
+      "batch": 256,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 7981152,
+        "newSpace": 4064,
+        "oldSpace": 6362512
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 73871.09375,
+      "q1": 70796.09375,
+      "q3": 75971.875,
+      "batch": 128,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 8116480,
+        "newSpace": 4064,
+        "oldSpace": 6364208
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 2688
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1759.130859375,
+      "q1": 1709.8388671875,
+      "q3": 1937.01171875,
+      "batch": 8192,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4862536,
+        "newSpace": 4064,
+        "oldSpace": 3554960
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.random@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1743.95751953125,
+      "q1": 1734.09423828125,
+      "q3": 1852.52685546875,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4865264,
+        "newSpace": 4064,
+        "oldSpace": 3556760
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 4,
+      "label": "unroll2",
+      "id": "validate.unroll2.random@4096",
+      "runtime": "quant-internals",
+      "checksum": -1138439161,
+      "nsPerStep": 11460.9375,
+      "q1": 11012.20703125,
+      "q3": 11784.27734375,
+      "batch": 1024,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 5482168,
+        "newSpace": 4064,
+        "oldSpace": 4172344
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 21504
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.ordered@1024",
+      "runtime": "quant-internals",
+      "checksum": -705377273,
+      "nsPerStep": 1567.28515625,
+      "q1": 1542.3828125,
+      "q3": 1736.24267578125,
+      "batch": 8192,
+      "sink": 0,
+      "heap": {
+        "heapUsed": 4871240,
+        "newSpace": 4064,
+        "oldSpace": 3563336
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 172032
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 240925,
+      "q1": 234576.5625,
+      "q3": 258364.0625,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7985800,
+        "newSpace": 4064,
+        "oldSpace": 6363944
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 396.2646484375,
+      "q1": 381.2957763671875,
+      "q3": 417.877197265625,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4705792,
+        "newSpace": 4064,
+        "oldSpace": 3402752
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.ordered@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 524.578857421875,
+      "q1": 521.2890625,
+      "q3": 527.099609375,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4704120,
+        "newSpace": 4064,
+        "oldSpace": 3400640
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "vector",
+      "id": "validate.vector.ordered@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 59111.328125,
+      "q1": 57693.75,
+      "q3": 62117.1875,
+      "batch": 256,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 8112432,
+        "newSpace": 4064,
+        "oldSpace": 6363408
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 5376
+    },
+    {
+      "round": 4,
+      "label": "chain",
+      "id": "validate.chain.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 391.461181640625,
+      "q1": 375.079345703125,
+      "q3": 537.7105712890625,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4708888,
+        "newSpace": 4064,
+        "oldSpace": 3401816
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "early",
+      "id": "validate.early.random@256",
+      "runtime": "quant-internals",
+      "checksum": -597111801,
+      "nsPerStep": 502.2186279296875,
+      "q1": 474.462890625,
+      "q3": 519.4976806640625,
+      "batch": 32768,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 4709232,
+        "newSpace": 4064,
+        "oldSpace": 3401888
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 688128
+    },
+    {
+      "round": 4,
+      "label": "A/A",
+      "id": "validate.chain.random@16384",
+      "runtime": "quant-internals",
+      "checksum": 1424280583,
+      "nsPerStep": 295793.75,
+      "q1": 240932.8125,
+      "q3": 365379.6875,
+      "batch": 64,
+      "sink": 1,
+      "heap": {
+        "heapUsed": 7985192,
+        "newSpace": 4064,
+        "oldSpace": 6363336
+      },
+      "gc": {
+        "events": 0,
+        "costUs": 0,
+        "types": {}
+      },
+      "steps": 1344
+    }
+  ]
+}

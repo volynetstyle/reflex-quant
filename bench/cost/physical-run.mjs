@@ -17,7 +17,8 @@ const rounds = Number(process.argv[2] ?? 7);
 assert.ok(Number.isInteger(rounds) && (rounds === 0 || rounds >= 5));
 const root = path.resolve(import.meta.dirname, "../..");
 const bundle = path.join(root, ".cache/cost/quant-internals");
-const cells = scenarios.map(({ id }) => ({ label: id.split(".")[1], id }));
+const only = new RegExp(process.env.ONLY ?? ".");
+const cells = scenarios.filter(({ id }) => only.test(id)).map(({ id }) => ({ label: id.split(".")[1], id }));
 for (const id of ["validate.kernel.random@4096", "validate.chain.random@4096", "validate.chain.random@16384"])
   cells.push({ label: "A/A", id });
 
@@ -28,7 +29,7 @@ function worker(args) {
   return JSON.parse(out.trim());
 }
 // The four walks over one fixture give one answer; the kernel cell its own.
-const group = (id) => (id.includes(".kernel.") ? id : id.replace(/\.(chain|vector|split|floor)\./, ".walk."));
+const group = (id) => (id.includes(".kernel.") ? id : id.replace(/\.(chain|early|unroll2|vector|split|floor)\./, ".walk."));
 const checks = new Map();
 for (const { id } of cells) {
   const { checksum } = worker([id, "--verify"]);

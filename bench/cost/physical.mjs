@@ -76,6 +76,42 @@ function scenario(q, n, layout, variant) {
       return count;
     };
   }
+  if (variant === "early") {
+    return () => {
+      let count = 0;
+      let e = c.firstDep;
+      while (e !== null) {
+        const next = e.nextDep;
+        const s = e.from;
+        if ((s.flags & P) === 0 && s.ver === e.ver) {
+          count++;
+          e = next;
+          continue;
+        }
+        break;
+      }
+      return count;
+    };
+  }
+  if (variant === "unroll2") {
+    return () => {
+      let count = 0;
+      let e = c.firstDep;
+      while (e !== null) {
+        const f = e.nextDep;
+        const s = e.from;
+        if ((s.flags & P) !== 0 || s.ver !== e.ver) break;
+        count++;
+        if (f === null) break;
+        const g = f.nextDep;
+        const t = f.from;
+        if ((t.flags & P) !== 0 || t.ver !== f.ver) break;
+        count++;
+        e = g;
+      }
+      return count;
+    };
+  }
   if (variant === "vector") {
     const edges = visit.slice();
     return () => {
@@ -120,7 +156,7 @@ function scenario(q, n, layout, variant) {
 
 export const sizes = [256, 1024, 4096, 16384];
 export const layouts = ["ordered", "random"];
-export const variants = ["kernel", "chain", "vector", "split", "floor"];
+export const variants = ["kernel", "chain", "early", "unroll2", "vector", "split", "floor"];
 
 export const scenarios = [
   { id: "validate.kernel.ordered@16", n: 16, setup: (q) => scenario(q, 16, "ordered", "kernel") },
