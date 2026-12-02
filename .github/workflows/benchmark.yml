@@ -23,6 +23,7 @@ on:
     paths:
       - "src/**"
       - "bench/**"
+      - "!bench/alien-rs/**"
       - "scripts/**"
       - "bin/**"
       - "package.json"

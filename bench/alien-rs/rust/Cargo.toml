@@ -1,0 +1,17 @@
+[package]
+name    = "alien-rs-propagate"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "alien-rs-propagate"
+path = "src/main.rs"
+
+[dependencies]
+alien-signals = { git = "https://github.com/ohkami-rs/alien-signals-rs", rev = "d69ab631a5b97b74b20e7751abf32820f8a1d5a5" }
+
+# The strongest ordinary release build for the Rust side.
+[profile.release]
+lto           = "fat"
+codegen-units = 1
