@@ -67,7 +67,7 @@ await bundle("quant-readable", quantAdapter, { readable: true });
 await bundle("quant-stats", path.join(root, "bench/adapters/quant-stats.mjs"), { stats: true });
 manifest.quant = { source: "src", version: require("./package.json").version, commit: revision(root), dirty: dirty(root, ["src"]), minifier: `esbuild ${esbuild.version}` };
 manifest.harness = { commit: revision(root), dirty: dirty(root, ["bench"]), files: Object.fromEntries(
-  ["run.mjs", "worker.mjs", "protocol.mjs", "suites.mjs", "scenarios.mjs", "mechanisms.mjs", "scaling.mjs", "cost/scenarios.mjs", "cost/run.mjs", "cost/build.mjs", "tradeoffs.mjs"]
+  ["run.mjs", "worker.mjs", "protocol.mjs", "suites.mjs", "scenarios.mjs", "mechanisms.mjs", "scaling.mjs", "cost/scenarios.mjs", "cost/run.mjs", "cost/build.mjs", "tradeoffs.mjs", "alien-rs/scenarios.mjs", "alien-rs/run.mjs"]
     .map((file) => [file, sha256(readFileSync(path.join(root, "bench", file)))]),
 ) };
 

@@ -1,26 +1,34 @@
 name: Alien-rs comparison
 
-# Quant (JS on Node, production dist build) vs alien-signals-rs (native Rust,
-# pinned rev, release + fat LTO) on the propagate workload of
-# alien-signals-rs benches/propagate.rs, with the same timing protocol on
-# both sides (bench/alien-rs/quant.mjs and bench/alien-rs/rust/src/main.rs).
+# Quant (JS on Node) vs alien-signals-rs (native Rust) on the alien-rs suite:
+# the main graph scenarios (bench/scenarios.mjs, static, dynamic, effects)
+# plus the alien-signals-rs propagate grid (bench/alien-rs/scenarios.mjs).
 #
-#   build      Quant dist and the Rust worker, once
-#   timing     sharded by case; within a shard both runtimes of a case run
-#              interleaved in fresh processes on one runner, so every ratio
-#              comes from one machine. The two heaviest cases have their own
-#              shards because their warm-up floor dominates wall time.
-#   report     merges the shards into one table
-#   upstream   the unchanged upstream `cargo bench`, reference only (libtest
-#              statistic, not the one in the table), on its own runner
+#   build       Quant bench bundle (bench/build.mjs, hashed) and the Rust
+#               worker (pinned rev, release + fat LTO), once
+#   replicate   independent full runs, one runner each, so every ratio and
+#               geomean of a replicate comes from one CPU:
+#                 1. cross-runtime SHA-256 trace of results and callback
+#                    work for every scenario; any mismatch fails the job
+#                 2. quant, rust and an A/A copy of each, fresh process per
+#                    runtime/scenario/round, rotated positions, shuffled
+#                    scenario blocks (bench/alien-rs/run.mjs)
+#                 3. after timing, the upstream `cargo +nightly bench` on the
+#                    same runner, to check the harness does not penalize Rust
+#   report      per-replicate tables, cross-replicate medians, A/A noise,
+#               harness check
 
 on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: Rounds (fresh process per runtime and case per round)
+        description: Rounds per replicate (fresh process per runtime and scenario per round; 8 balances 4 positions)
         required: false
-        default: "9"
+        default: "16"
+      seed:
+        description: Base seed (replicate k uses seed + k)
+        required: false
+        default: "625341585"
 
 permissions:
   contents: read
@@ -34,14 +42,15 @@ defaults:
     shell: bash
 
 env:
-  ROUNDS: ${{ inputs.rounds || '9' }}
+  ROUNDS: ${{ inputs.rounds || '16' }}
+  BASE_SEED: ${{ inputs.seed || '625341585' }}
   NODE_VERSION: "22.23.4"
   ALIEN_RS_REV: d69ab631a5b97b74b20e7751abf32820f8a1d5a5
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,39 +60,41 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - name: Build the alien-signals-rs worker
+      - name: Quant semantics before timing
+        run: |
+          npm run build
+          npm test
+          npm run test:bench
+      - name: Quant bench bundle
+        run: node bench/build.mjs
+      - name: Rust worker
         working-directory: bench/alien-rs/rust
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustc -V | tee ../rustc.txt
+          rustc -V > ../rustc.txt
           cargo build --release --locked
           cp target/release/alien-rs-propagate ..
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: alien-rs-build
           path: |
-            dist/
+            .cache/bench/manifest.json
+            .cache/bench/quant/
             bench/alien-rs/alien-rs-propagate
             bench/alien-rs/rustc.txt
-          retention-days: 1
+          include-hidden-files: true
+          retention-days: 3
 
-  timing:
-    name: timing / ${{ matrix.shard }}
+  replicate:
+    name: replicate ${{ matrix.replicate }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - shard: "100x1000"
-            cases: "100x1000"
-          - shard: "1000x100"
-            cases: "1000x100"
-          - shard: rest
-            cases: "1x1,1x10,1x100,1x1000,10x1,10x10,10x100,10x1000,100x1,100x10,100x100,1000x1,1000x10"
+        replicate: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,27 +105,41 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: alien-rs-build
-      - name: Quant vs alien-signals-rs
+      - name: Environment
+        run: |
+          lscpu
+          node -v
+          cat bench/alien-rs/rustc.txt
+      - name: Verify and time
         env:
-          CASES: ${{ matrix.cases }}
-          SHARD: ${{ matrix.shard }}
+          REPLICATE: ${{ matrix.replicate }}
         run: |
           chmod +x bench/alien-rs/alien-rs-propagate
-          mkdir -p .cache/alien-rs
+          export RUSTC_VERSION="$(cat bench/alien-rs/rustc.txt)"
           node bench/alien-rs/run.mjs \
             --rust bench/alien-rs/alien-rs-propagate \
             --rounds "$ROUNDS" \
-            --cases "$CASES" \
-            --out ".cache/alien-rs/$SHARD.json"
+            --seed "$((BASE_SEED + REPLICATE))" \
+            --out ".cache/alien-rs/replicate-$REPLICATE.json"
+      - name: Upstream cargo bench on this runner (harness check)
+        env:
+          REPLICATE: ${{ matrix.replicate }}
+        run: |
+          rustup toolchain install nightly --profile minimal
+          git clone -q https://github.com/ohkami-rs/alien-signals-rs .cache/upstream
+          git -C .cache/upstream checkout -q "$ALIEN_RS_REV"
+          (cd .cache/upstream && cargo +nightly bench --bench propagate) 2>&1 \
+            | tee ".cache/alien-rs/cargo-bench-$REPLICATE.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: alien-rs-timing-${{ matrix.shard }}
+          name: alien-rs-replicate-${{ matrix.replicate }}
           path: .cache/alien-rs/
 
   report:
-    needs: timing
+    needs: replicate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,47 +149,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
-          name: alien-rs-build
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: alien-rs-timing-*
+          pattern: alien-rs-replicate-*
           path: .cache/alien-rs
           merge-multiple: true
-      - name: Environment
-        run: |
-          {
-            echo "## Environment"
-            echo
-            echo '```'
-            echo "node $NODE_VERSION"
-            cat bench/alien-rs/rustc.txt
-            echo "alien-signals-rs $ALIEN_RS_REV"
-            echo '```'
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
       - run: node bench/alien-rs/run.mjs --report .cache/alien-rs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: alien-rs-propagate
+          name: alien-rs-report
           path: .cache/alien-rs/
-
-  upstream:
-    name: upstream cargo bench (reference only)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: cargo +nightly bench
-        run: |
-          rustup toolchain install nightly --profile minimal
-          git clone -q https://github.com/ohkami-rs/alien-signals-rs upstream
-          git -C upstream checkout -q "$ALIEN_RS_REV"
-          cd upstream
-          cargo +nightly bench --bench propagate 2>&1 | tee ../cargo-bench.txt
-          {
-            echo "## Upstream \`cargo +nightly bench\` (libtest statistic, reference only)"
-            echo
-            echo '```'
-            lscpu | grep 'Model name' || true
-            grep '^test ' ../cargo-bench.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
