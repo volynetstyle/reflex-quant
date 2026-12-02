@@ -127,9 +127,10 @@ const timer = median(empty);
 const warmEnd = performance.now() + 150;
 while (performance.now() < warmEnd) mutate(), demand();
 
-const reps = Math.max(K, 64);
+// 64 calls per sample: enough above the timer, and bounded in q.
+const reps = 64;
 const payload = [];
-for (let i = 0; i < 400; i++) {
+for (let i = 0; i < 100; i++) {
   const a = now();
   for (let l = 0; l < reps; l++) sink ^= work(l + i, q);
   payload.push(Math.max(0, Number(now() - a) - timer) / reps);

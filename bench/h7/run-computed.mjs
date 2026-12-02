@@ -28,8 +28,13 @@ const dir = path.join(root, ".cache/h7");
 const outFile = path.resolve(option("--out", path.join(dir, "results-computed.json")));
 const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
 
-const ds = quick ? [8, 256, 4096] : [1, 8, 64, 256, 1024, 4096];
-const qs = quick ? [0, 1024] : [0, 64, 1024, 16384];
+// d: both regimes (d <= 8, d >= 64) and the wide end. q: the parent payload;
+// q = 16384 is dropped, as at q = 1024 the payload already dominates every
+// ratio (phase 1) and it made a run cost hours. In cutoff and revert neither
+// alien-next nor Quant runs the parent (checked by the counts below), so q
+// enters there only through the force-parent control.
+const ds = quick ? [8, 256, 4096] : [1, 8, 64, 1024, 4096];
+const qs = quick ? [0, 1024] : [0, 64, 1024];
 const cases = ["change-first", "change-middle", "change-last", "cutoff", "revert"];
 const runtimes = ["alien-next", "alien-force-parent", "quant"];
 const cells = [];
