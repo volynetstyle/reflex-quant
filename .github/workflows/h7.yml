@@ -17,8 +17,12 @@ on:
         default: computed
   push:
     branches: [research/h7-callback-evidence]
+    # Only files a run executes; analysis scripts, reports and results do not
+    # trigger it.
     paths:
-      - "bench/h7/**"
+      - "bench/h7/build.mjs"
+      - "bench/h7/run*.mjs"
+      - "bench/h7/worker*.mjs"
       - ".github/workflows/h7.yml"
 permissions:
   contents: read
