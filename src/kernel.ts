@@ -50,7 +50,7 @@ let wake: (w: Node) => void = () => {};
  * the only subscriber), 3 as 2 with at most BUDGET visits. LAZY: a
  * validation starts at the cause, not at the first dependency.
  */
-const RETRACT: number = 2;
+const RETRACT: number = 0;
 const BUDGET = 64;
 const LAZY: boolean = false;
 
