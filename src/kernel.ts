@@ -400,17 +400,7 @@ function verify(root: Node, f: Flags): void {
             exec(s);
 
             if (s.ver === e.ver) {
-              // The certificate answers for every other dependency only
-              // while nothing marked n during the resolution. At the last
-              // dependency the walk ends anyway.
-              const next = e.nextDep;
-
-              e =
-                next !== null &&
-                e === n.cause &&
-                (n.flags & Flag.Pending) === 0
-                  ? null
-                  : next;
+              e = e.nextDep;
               continue;
             }
           }
@@ -434,14 +424,7 @@ function verify(root: Node, f: Flags): void {
         n = up.to;
 
         if (up.from.ver === up.ver) {
-          const next = up.nextDep;
-
-          e =
-            next !== null &&
-            up === n.cause &&
-            (n.flags & Flag.Pending) === 0
-              ? null
-              : next;
+          e = up.nextDep;
           break;
         }
 
@@ -624,9 +607,6 @@ function start(n: Node, f: Flags): Edge | null {
     if (__STATS__) stats.lazyStarts++;
     return cause;
   }
-  // No certificate: a walk from the first dependency must not exit at a
-  // cause edge left from an earlier mark.
-  if (cause !== null) n.cause = null;
   return n.firstDep;
 }
 
