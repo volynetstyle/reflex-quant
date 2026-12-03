@@ -406,8 +406,9 @@ function verify(root: Node, f: Flags): void {
           const first = n.firstSub;
           const ascent = top > base ? (stack[top - 1] as Edge) : null;
 
-          if (first !== null && (first !== ascent || first.nextSub !== null))
-            retract(first, ascent);
+          // Ablation (research/cs-evidence-only): evidence kept, never used.
+          void first;
+          void ascent;
         }
       }
 
@@ -591,81 +592,9 @@ export function exec(n: Node): void {
   if (compare(value, n.value) === false) {
     n.value = value;
     bump(n);
-  } else if (
-    (n.flags & (Flag.Pending | Flag.Watch)) === 0 &&
-    n.firstSub !== null
-  )
-    retract(n.firstSub, null);
-}
-
-/**
- * Below a node proved unchanged, clear every STALE that it alone caused,
- * depth first (research/causal-stale). `ascent` is the edge a validation
- * climbs next from the proved node: the walk delivers the proof there. A STALE is retractable only with a
- * certificate whose identity and lifetime cover it: not AMBIGUOUS (a second
- * cause or a P5 write), not on the walk or running (CHECKING, BUSY: its
- * STALE may be a new cause), no execution debt or interrupted validation.
- * Stopping anywhere is sound: STALE over-approximates.
- */
-function retract(first: Edge, ascent: Edge | null): void {
-  const base = top;
-  let e: Edge | null = first;
-
-  for (;;) {
-    while (e !== null) {
-      const m: Node = e.to;
-      const f = m.flags;
-
-      if (e === ascent) {
-        e = e.nextSub;
-        continue;
-      }
-      if (__STATS__) stats.retractVisits++;
-
-      if (
-        (f & Flag.Stale) !== 0 &&
-        (f &
-          (Flag.Watch |
-            Flag.Ambiguous |
-            Flag.Active |
-            Flag.Dirty |
-            Flag.Unverified)) ===
-          0
-      ) {
-        if (__STATS__) {
-          stats.retracts++;
-          if (top - base + 1 > stats.retractDepth)
-            stats.retractDepth = top - base + 1;
-        }
-        m.flags = f & ~Flag.Stale;
-
-        const subs = m.firstSub;
-
-        if (subs !== null) {
-          const next = e.nextSub;
-
-          if (next !== null) stack[top++] = next;
-
-          e = subs;
-          continue;
-        }
-      } else if (__STATS__ && (f & Flag.Stale) !== 0 && (f & Flag.Watch) === 0) {
-        if ((f & Flag.Ambiguous) !== 0) stats.blockedAmbiguous++;
-        else if ((f & Flag.Active) !== 0) stats.blockedActive++;
-        else stats.blockedDebt++;
-      }
-      e = e.nextSub;
-    }
-
-    if (top === base) {
-      trim();
-      return;
-    }
-
-    e = stack[--top] as Edge;
-    stack[top] = null;
   }
 }
+
 
 /**
  * The end of a successful run that disposed its node (W3). The relations are
