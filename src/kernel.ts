@@ -48,11 +48,14 @@ let wake: (w: Node) => void = () => {};
  * research/cs-pointer variants. RETRACT: 0 none, 1 every proof, 2 not
  * through the edge the climb takes next (and not at all when that edge is
  * the only subscriber), 3 as 2 with at most BUDGET visits. LAZY: a
- * validation starts at the cause, not at the first dependency.
+ * validation starts at the cause, not at the first dependency. EXIT (with
+ * LAZY): a cause proved unchanged ends the validation of its node, unless
+ * the resolution marked the node again.
  */
 const RETRACT: number = 0;
 const BUDGET = 64;
 const LAZY: boolean = true;
+const EXIT: boolean = true;
 
 /**
  * The host deduplicates notifications for watchers a write or mark reaches.
@@ -409,7 +412,12 @@ function verify(root: Node, f: Flags): void {
             exec(s);
 
             if (s.ver === e.ver) {
-              e = e.nextDep;
+              // The certificate answers for every other dependency only
+              // while nothing marked n during the resolution.
+              e =
+                EXIT && e === n.cause && (n.flags & Flag.Pending) === 0
+                  ? null
+                  : e.nextDep;
               continue;
             }
           }
@@ -446,7 +454,10 @@ function verify(root: Node, f: Flags): void {
         n = up.to;
 
         if (up.from.ver === up.ver) {
-          e = up.nextDep;
+          e =
+            EXIT && up === n.cause && (n.flags & Flag.Pending) === 0
+              ? null
+              : up.nextDep;
           break;
         }
 
@@ -632,8 +643,19 @@ function start(n: Node, f: Flags): Edge | null {
 
   if (cause !== null && (f & (Flag.Stale | Flag.Unverified)) === Flag.Stale) {
     if (__STATS__) stats.lazyStarts++;
+
+    if (EXIT) {
+      // A settled cause decides at once: unchanged ends the validation.
+      const from = cause.from;
+
+      if ((from.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0)
+        return from.ver === cause.ver ? null : cause;
+    }
     return cause;
   }
+  // No certificate: a walk from the first dependency must not exit at a
+  // cause edge left from an earlier mark.
+  if (EXIT && cause !== null) n.cause = null;
   return n.firstDep;
 }
 

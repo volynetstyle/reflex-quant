@@ -43,6 +43,12 @@ export const mutants = [
     [K, "      n.cause = null;\n      if ((f & Flag.Stale) === 0) {", "      if ((f & Flag.Stale) === 0) {"]],
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
     confirmAsDirty],
+  ["exit-ignores-mark-run", "evidence lifetime: a cause that runs unchanged ends a validation only if its run marked nothing on the node (P5)",
+    [K, "                EXIT && e === n.cause && (n.flags & Flag.Pending) === 0", "                EXIT && e === n.cause"]],
+  ["exit-ignores-mark-climb", "evidence lifetime: a cause validated unchanged ends a validation only if its resolution marked nothing on the node (P5)",
+    [K, "            EXIT && up === n.cause && (n.flags & Flag.Pending) === 0", "            EXIT && up === n.cause"]],
+  ["exit-keeps-old-cause", "evidence lifetime: a walk without a certificate does not exit at a cause edge left from an earlier mark (D8)",
+    [K, "  if (EXIT && cause !== null) n.cause = null;\n", ""]],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
     [K, "        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);", "        n.flags = f | Flag.Stale | Flag.Dirty;\n        if ((f & Flag.Watch) !== 0) wake(n);"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
@@ -284,6 +290,9 @@ if (process.argv.includes("--validation")) {
     ["retract-same-cause-moved", evidence, "a cause proved unchanged since its last change does not clear an observation from before that change (P1)"],
     ["retract-drops-inpass-debt", evidence, "an in-pass obligation survives a source that resolves unchanged (P5)"],
     ["confirm-as-dirty", evidence, "an earlier source that now throws interrupts validation after a later one changed (D1)"],
+    ["exit-ignores-mark-run", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, run path)"],
+    ["exit-ignores-mark-climb", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, climb path)"],
+    ["exit-keeps-old-cause", evidence, "a cause left from an interrupted validation does not certify a later one (D8)"],
   ];
   const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover, evidence] });
   if (baseline.status !== 0 || baseline.total === 0 || baseline.failed.length || baseline.error) {

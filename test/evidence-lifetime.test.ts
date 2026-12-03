@@ -92,3 +92,63 @@ it("a cause proved unchanged since its last change does not clear an observation
   expect(compute(sibling)).toBe(1);
   expect(compute(n)).toBe(1);
 });
+
+it("a write during the resolution of a cause outlives the cause's proof (P5, run path)", () => {
+  const s = signal(0);
+  const x = signal(0);
+  // b's run writes x, a later source of n, and keeps its value: a cutoff.
+  const b = computed(() => {
+    if (read(s) > 0) set(x, read(s));
+    return 0;
+  });
+  const n = computed(() => compute(b) + read(x));
+  expect(compute(n)).toBe(0);
+  set(s, 1);
+  // n's cause is b. b runs during n's validation, proves unchanged, and has
+  // marked n through x: the proof no longer covers n's other sources.
+  expect(compute(n)).toBe(1);
+});
+
+it("a write during the resolution of a cause outlives the cause's proof (P5, climb path)", () => {
+  const s = signal(0);
+  const x = signal(0);
+  const a = computed(() => {
+    if (read(s) > 0) set(x, read(s));
+    return 0;
+  });
+  // b is validated, not run: its proof reaches n by the climb.
+  const b = computed(() => compute(a));
+  const n = computed(() => compute(b) + read(x));
+  expect(compute(n)).toBe(0);
+  set(s, 1);
+  expect(compute(n)).toBe(1);
+});
+
+it("a cause left from an interrupted validation does not certify a later one (D8)", () => {
+  const s = signal(0);
+  const t = signal(0);
+  const x = computed(() => read(t) & 0);
+  const y = computed(() => {
+    if (read(s) === 1) throw new Error("y");
+    return read(s);
+  });
+  const n = computed(() => {
+    const head = compute(x);
+    let tail: unknown;
+    try {
+      tail = compute(y);
+    } catch {
+      tail = "caught";
+    }
+    return `${head}:${tail}`;
+  });
+  expect(compute(n)).toBe("0:0");
+  // n's cause is y, whose run throws: the validation is interrupted.
+  set(s, 1);
+  expect(() => compute(n)).toThrow("y");
+  // n is marked again through x, which keeps its value. y is still owed.
+  set(t, 1);
+  expect(() => compute(n)).toThrow("y");
+  set(s, 2);
+  expect(compute(n)).toBe("0:2");
+});
