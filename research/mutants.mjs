@@ -19,8 +19,77 @@ const T = "kernel.ts";
 const H = "host.ts";
 const I = "index.ts";
 
+// Push-side evidence (research: causal STALE). Unlike the ablations below,
+// these mutants ADD a candidate mechanism, each without one condition its
+// proof needs, so the pins in test/evidence-lifetime.test.ts stay the gate
+// for any future retract or confirm. AMBIG (bit 8): a STALE computed that a
+// second cause reached. Set and cleared only on computed marks: left over on
+// a clean node it is merely conservative.
+const AMBIG = 256;
+const ambiguity = [K,
+  "        n.flags = f | Flag.Stale;\n        const subs = n.firstSub;\n        if (subs !== null) {\n          const next = e.nextSub;\n          if (next !== null) stack[top++] = next;\n          e = subs;\n          continue;\n        }\n      }\n      e = e.nextSub;",
+  `        n.flags = (f & ~${AMBIG}) | Flag.Stale;\n        const subs = n.firstSub;\n        if (subs !== null) {\n          const next = e.nextSub;\n          if (next !== null) stack[top++] = next;\n          e = subs;\n          continue;\n        }\n      } else n.flags = f | ${AMBIG};\n      e = e.nextSub;`];
+/** A direct write to a running computed is a cause of its own (P5 debt). */
+const busyCause = [K,
+  "      if ((f & Flag.Stale) === 0) {\n        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);",
+  `      if ((f & Flag.Watch) === 0) n.flags = f | ${AMBIG};\n      if ((f & Flag.Stale) === 0) {\n        n.flags |= Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);`];
+/** CHECKING marks the walk in production too, so evidence cannot cross it. */
+const walkInProduction = [
+  [K, "    : f & ~Flag.Validate;", "    : (f & ~Flag.Validate) | Flag.Checking;"],
+  [K, "                : sf & ~Flag.Validate;", "                : (sf & ~Flag.Validate) | Flag.Checking;"],
+  [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n      }", "        n.flags &= ~Flag.Checking;\n      }"],
+];
+const commit = "  if ((n.gen & SETTLE) === 0) settleDeps(n);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}";
+/** A node proved unchanged (clean walk or cutoff) clears its subscribers' single-cause STALE. */
+const retract = (guard) => [
+  [K, "      }\n      // Climb; a parent whose child changed runs as well.",
+    "        if ((n.flags & Flag.Pending) === 0 && n.firstSub !== null) retract(n.firstSub);\n      }\n      // Climb; a parent whose child changed runs as well."],
+  [K, commit, `${commit.slice(0, -2)} else if ((n.flags & (Flag.Pending | Flag.Watch)) === 0 && n.firstSub !== null) retract(n.firstSub);
+}
+function retract(first: Edge): void {
+  const base = top;
+  let e: Edge | null = first;
+  for (;;) {
+    while (e !== null) {
+      const m: Node = e.to;
+      const f = m.flags;
+      if ((f & Flag.Stale) !== 0 && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | ${AMBIG} | ${guard})) === 0) {
+        m.flags = f & ~Flag.Stale;
+        const subs = m.firstSub;
+        if (subs !== null) {
+          const next = e.nextSub;
+          if (next !== null) stack[top++] = next;
+          e = subs;
+          continue;
+        }
+      }
+      e = e.nextSub;
+    }
+    if (top === base) return;
+    e = stack[--top] as Edge;
+    stack[top] = null;
+  }
+}`],
+];
+/** A changed node turns its single-cause STALE subscribers DIRTY: a durable obligation. */
+const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Flag.Pending | Flag.Watch)) === 0) {
+      for (let e = n.firstSub; e !== null; e = e.nextSub) {
+        const m = e.to;
+        const f = m.flags;
+        if ((f & Flag.Stale) !== 0 && (f & (${AMBIG} | Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Checking)) === 0) m.flags = f | Flag.Dirty;
+      }
+    }
+  }
+}`];
+
 /** id, mechanism removed, then [file, find, replace] edits (each find unique). */
 export const mutants = [
+  ["retract-foreign-cause", "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
+    ambiguity, busyCause, ...retract("0")],
+  ["retract-drops-inpass-debt", "evidence lifetime: a direct write to a running computed is a second cause, so a retract keeps its P5 debt",
+    ambiguity, ...walkInProduction, ...retract("Flag.Checking")],
+  ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
+    ambiguity, busyCause, ...walkInProduction, confirmAsDirty],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
     [K, "        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);", "        n.flags = f | Flag.Stale | Flag.Dirty;\n        if ((f & Flag.Watch) !== 0) wake(n);"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
@@ -247,6 +316,7 @@ if (process.argv.includes("--validation")) {
   const interrupted = "test/interrupted-validation.test.ts";
   const delivery = "test/validation-delivery.test.ts";
   const rollover = "test/version-rollover.test.ts";
+  const evidence = "test/evidence-lifetime.test.ts";
   const retry = "retries an interrupted validation on demand and preserves cutoff (D8)";
   const witnesses = [
     ["watcher-detach-keeps-chain", delivery, "ends a disposed watcher's validation after the current pull (Q1, changed)"],
@@ -257,8 +327,11 @@ if (process.argv.includes("--validation")) {
     ["validation-clean", interrupted, retry],
     ["no-check-restart", delivery, "rechecks a committed source made stale by a later source before cleanup (RQ3, P4)"],
     ["no-attachment-handoff", delivery, "checks a pending source on demand after the first computed subscription (RQ1b)"],
+    ["retract-foreign-cause", evidence, "a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)"],
+    ["retract-drops-inpass-debt", evidence, "an in-pass obligation survives a source that resolves unchanged (P5)"],
+    ["confirm-as-dirty", evidence, "an earlier source that now throws interrupts validation after a later one changed (D1)"],
   ];
-  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover] });
+  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover, evidence] });
   if (baseline.status !== 0 || baseline.total === 0 || baseline.failed.length || baseline.error) {
     throw new Error(`validation baseline failed in ${mode}: ${JSON.stringify(baseline)}`);
   }
