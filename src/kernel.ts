@@ -44,18 +44,6 @@ let top = 0;
 let peak = 0;
 let wake: (w: Node) => void = () => {};
 
-/**
- * research/cs-pointer variants. RETRACT: 0 none, 1 every proof, 2 not
- * through the edge the climb takes next (and not at all when that edge is
- * the only subscriber), 3 as 2 with at most BUDGET visits. LAZY: a
- * validation starts at the cause, not at the first dependency. EXIT (with
- * LAZY): a cause proved unchanged ends the validation of its node, unless
- * the resolution marked the node again.
- */
-const RETRACT: number = 0;
-const BUDGET = 64;
-const LAZY: boolean = true;
-const EXIT: boolean = true;
 
 /**
  * The host deduplicates notifications for watchers a write or mark reaches.
@@ -377,7 +365,7 @@ function verify(root: Node, f: Flags): void {
     : f & ~Flag.Validate;
   const base = top;
   let n = root;
-  let e = LAZY ? start(root, f) : root.firstDep;
+  let e = start(root, f);
 
   try {
     for (;;) {
@@ -406,7 +394,7 @@ function verify(root: Node, f: Flags): void {
                 : sf & ~Flag.Validate;
               stack[top++] = e;
               n = s;
-              e = LAZY ? start(s, sf) : s.firstDep;
+              e = start(s, sf);
               continue;
             }
             exec(s);
@@ -418,7 +406,6 @@ function verify(root: Node, f: Flags): void {
               const next = e.nextDep;
 
               e =
-                EXIT &&
                 next !== null &&
                 e === n.cause &&
                 (n.flags & Flag.Pending) === 0
@@ -430,21 +417,8 @@ function verify(root: Node, f: Flags): void {
           if (n.fn !== null) exec(n);
           break settled;
         }
-        // Every source unchanged: clean, and no longer on the walk. A node
-        // proved unchanged retracts the STALE it alone caused below.
+        // Every source unchanged: clean, and no longer on the walk.
         if (__DEV__) n.flags &= ~Flag.Checking;
-
-        if (RETRACT !== 0 && (n.flags & Flag.Pending) === 0) {
-          const first = n.firstSub;
-
-          if (first !== null) {
-            if (RETRACT === 1) retract(first, null);
-            else if (first.nextSub !== null)
-              retract(first, top > base ? (stack[top - 1] as Edge) : null);
-            else if (top === base) retract(first, null);
-            else if (__STATS__) stats.retractsSkipped++;
-          }
-        }
       }
 
       // Climb; a parent whose child changed runs as well.
@@ -463,7 +437,6 @@ function verify(root: Node, f: Flags): void {
           const next = up.nextDep;
 
           e =
-            EXIT &&
             next !== null &&
             up === n.cause &&
             (n.flags & Flag.Pending) === 0
@@ -635,16 +608,11 @@ export function exec(n: Node): void {
   if (compare(value, n.value) === false) {
     n.value = value;
     bump(n);
-  } else if (
-    RETRACT !== 0 &&
-    (n.flags & (Flag.Pending | Flag.Watch)) === 0 &&
-    n.firstSub !== null
-  )
-    retract(n.firstSub, null);
+  }
 }
 
 /**
- * Where a validation of `n` starts (LAZY): at its cause when the
+ * Where a validation of `n` starts: at its cause when the
  * certificate holds, so the settled prefix before it is not compared.
  * Certificate: STALE through exactly that edge, no interrupted validation;
  * every other dependency is then settled at its observed version.
@@ -658,88 +626,10 @@ function start(n: Node, f: Flags): Edge | null {
   }
   // No certificate: a walk from the first dependency must not exit at a
   // cause edge left from an earlier mark.
-  if (EXIT && cause !== null) n.cause = null;
+  if (cause !== null) n.cause = null;
   return n.firstDep;
 }
 
-/**
- * Below a node proved unchanged, clear every STALE whose certificate names
- * the visited edge and an observation of its source's current version,
- * depth first (research/cs-pointer). Identity rules out a newer cause (a
- * mark during a walk); the version rules out an earlier change of the same
- * cause. Running, DIRTY or interrupted nodes keep theirs. `ascent`: the
- * edge a validation climbs next, which carries the proof itself. Stopping
- * anywhere is sound: STALE over-approximates.
- */
-function retract(first: Edge, ascent: Edge | null): void {
-  const base = top;
-  let budget = BUDGET;
-  let e: Edge | null = first;
-
-  for (;;) {
-    while (e !== null) {
-      if (e === ascent) {
-        e = e.nextSub;
-        continue;
-      }
-      if (RETRACT === 3 && --budget < 0) {
-        if (__STATS__) stats.retractsSkipped++;
-        while (top > base) stack[--top] = null;
-        trim();
-        return;
-      }
-      const m: Node = e.to;
-      const f = m.flags;
-
-      if (__STATS__) stats.retractVisits++;
-
-      if (
-        (f & Flag.Stale) !== 0 &&
-        m.cause === e &&
-        e.ver === e.from.ver &&
-        (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy)) === 0
-      ) {
-        if (__STATS__) stats.retracts++;
-        m.flags = f & ~Flag.Stale;
-
-        const subs = m.firstSub;
-
-        if (subs !== null) {
-          const next = e.nextSub;
-
-          if (next !== null) stack[top++] = next;
-
-          e = subs;
-          continue;
-        }
-      } else if (
-        __STATS__ &&
-        (f & Flag.Stale) !== 0 &&
-        (f & Flag.Watch) === 0
-      ) {
-        if ((f & (Flag.Dirty | Flag.Unverified | Flag.Busy)) !== 0)
-          stats.blockedDebt++;
-        else stats.blockedCause++;
-      }
-      e = e.nextSub;
-    }
-
-    if (top === base) {
-      trim();
-      return;
-    }
-
-    e = stack[--top] as Edge;
-    stack[top] = null;
-  }
-}
-
-/**
- * The end of a successful run that disposed its node (W3). The relations are
- * detached, not committed. A computed's value still commits; a watcher's
- * returned cleanup is dropped, as disposal already consumed the last one.
- * Kept out of `exec` so that the live path keeps its shape.
- */
 function disposed(n: Node, value: unknown): void {
   detach(n);
 

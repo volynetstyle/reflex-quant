@@ -152,3 +152,23 @@ it("a cause left from an interrupted validation does not certify a later one (D8
   set(s, 2);
   expect(compute(n)).toBe("0:2");
 });
+
+it("an in-pass obligation on a source read before the cause survives (P5)", () => {
+  const s = signal(0);
+  // b subscribes to s first, so a write to s marks n through b first.
+  const b = computed(() => {
+    read(s);
+    return 1;
+  });
+  // n reads s, then b, then writes s: its own observation of s is out of
+  // date, and s comes before b, the cause the mark through b names.
+  const n = computed(() => {
+    const value = read(s) + compute(b);
+    set(s, value % 2);
+    return value;
+  });
+  expect(compute(b)).toBe(1);
+  expect(compute(n)).toBe(1);
+  expect(compute(b)).toBe(1);
+  expect(compute(n)).toBe(2);
+});

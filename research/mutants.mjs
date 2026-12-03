@@ -23,23 +23,22 @@ const I = "index.ts";
 // of the retract certificate (identity, version, P5 debt), or turns evidence
 // into a durable obligation. Witnesses: test/evidence-lifetime.test.ts.
 /** A changed node turns its single-cause STALE subscribers DIRTY. */
-const confirmAsDirty = [K, "    n.value = value;\n    bump(n);\n  } else if (",
-  `    n.value = value;
+const confirmAsDirty = [K, "  if ((n.gen & SETTLE) === 0) settleDeps(n);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}",
+  `  if ((n.gen & SETTLE) === 0) settleDeps(n);
+  if (compare(value, n.value) === false) {
+    n.value = value;
     bump(n);
     if ((n.flags & (Flag.Pending | Flag.Watch)) === 0)
       for (let e = n.firstSub; e !== null; e = e.nextSub) {
         const m = e.to;
         if ((m.flags & Flag.Stale) !== 0 && m.cause === e && (m.flags & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy)) === 0) m.flags |= Flag.Dirty;
       }
-  } else if (`];
+  }
+}`];
 
 /** id, mechanism removed, then [file, find, replace] edits (each find unique). */
 export const mutants = [
-  ["retract-foreign-cause", "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
-    [K, "        m.cause === e &&\n", ""]],
-  ["retract-same-cause-moved", "evidence lifetime: a retract needs an observation of the cause's current version, not only the cause's identity (P1)",
-    [K, "        e.ver === e.from.ver &&\n", ""]],
-  ["retract-drops-inpass-debt", "evidence lifetime: a direct write to a running computed is a second cause, so a retract keeps its P5 debt",
+  ["retract-drops-inpass-debt", "evidence lifetime: a direct write to a running computed is a second cause: no certificate survives its P5 debt",
     [K, "      n.cause = null;\n      if ((f & Flag.Stale) === 0) {", "      if ((f & Flag.Stale) === 0) {"]],
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
     confirmAsDirty],
@@ -48,7 +47,7 @@ export const mutants = [
   ["exit-ignores-mark-climb", "evidence lifetime: a cause validated unchanged ends a validation only if its resolution marked nothing on the node (P5)",
     [K, "            up === n.cause &&\n            (n.flags & Flag.Pending) === 0\n", "            up === n.cause\n"]],
   ["exit-keeps-old-cause", "evidence lifetime: a walk without a certificate does not exit at a cause edge left from an earlier mark (D8)",
-    [K, "  if (EXIT && cause !== null) n.cause = null;\n", ""]],
+    [K, "  if (cause !== null) n.cause = null;\n", ""]],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
     [K, "        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);", "        n.flags = f | Flag.Stale | Flag.Dirty;\n        if ((f & Flag.Watch) !== 0) wake(n);"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
@@ -286,9 +285,7 @@ if (process.argv.includes("--validation")) {
     ["validation-clean", interrupted, retry],
     ["no-check-restart", delivery, "rechecks a committed source made stale by a later source before cleanup (RQ3, P4)"],
     ["no-attachment-handoff", delivery, "checks a pending source on demand after the first computed subscription (RQ1b)"],
-    ["retract-foreign-cause", evidence, "a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)"],
-    ["retract-same-cause-moved", evidence, "a cause proved unchanged since its last change does not clear an observation from before that change (P1)"],
-    ["retract-drops-inpass-debt", evidence, "an in-pass obligation survives a source that resolves unchanged (P5)"],
+    ["retract-drops-inpass-debt", evidence, "an in-pass obligation on a source read before the cause survives (P5)"],
     ["confirm-as-dirty", evidence, "an earlier source that now throws interrupts validation after a later one changed (D1)"],
     ["exit-ignores-mark-run", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, run path)"],
     ["exit-ignores-mark-climb", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, climb path)"],
