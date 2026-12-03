@@ -208,7 +208,9 @@ function mark(first: Edge): void {
       } else if ((f & Flag.Stale) === 0) {
         if (__STATS__) stats.firstCauses++;
         n.flags = f | Flag.Stale;
-        n.cause = e;
+
+        // A repeated cause stores nothing: no write barrier in steady state.
+        if (n.cause !== e) n.cause = e;
 
         const subs = n.firstSub;
 
