@@ -2796,3 +2796,103 @@ calls, by measuring what the evidence costs.
 - **Next.** Detached/unobserved computeds as two quantities first: retained
   bytes M_Q(d) − M_A(d), and Alien's revalidation cost C_A(d) per unrelated
   write. Then H6 → V4 → V5 → V6.
+
+## Interpreter levers: bytecode-level edits in 15 engine tiers (2026-12-03)
+
+- **Question.** Which bytecode-level edits of Quant are cheaper in every
+  engine tier, interpreters included? It matters because some environments
+  run without a JIT:
+  - Hermes in React Native;
+  - Lockdown Mode;
+  - Edge's enhanced security;
+  - Chromium's per-site V8 optimizer setting.
+- **Setup.** Branch `research/interp-levers` (`bench/interp/`, README
+  there).
+  - Each variant is an equivalence edit of `src/`; `aa` is a byte-identical
+    copy of base.
+  - One CI job per tier, 5 rounds, a fresh process per measurement, the
+    order rotated per round. A cell's value is the median of variant/base
+    within a round.
+  - Engines:
+    - V8 12.4 (Node 22.23.4): Ignition, Sparkplug, Maglev, TurboFan;
+    - SpiderMonkey 162.0b3: C++ interpreter, baseline interpreter,
+      Baseline, Ion;
+    - JSC 327978: LLInt, Baseline, DFG, FTL;
+    - QuickJS-ng 0.18.0, Hermes 0.13.0, XS 10.1.0.
+  - Runs: CI 47111970592 (all cells, 5,900 processes, 0 errors) and
+    47122966098 (the split commit site and the release CommonJS form).
+- **Lever 1: `update` without a closure.** `untrackedCall(fn, value)`
+  replaces `untracked(() => fn(source.value))`.
+  - upd.plain: 0.21–0.88 in 14 tiers; Ion 0.995.
+  - Savings per update:
+    - 15–179 ns in interpreters and baseline tiers;
+    - 7–9 ns in JSC DFG/FTL;
+    - 0.4 ns in TurboFan.
+  - upd.effect: 0.68–0.96. Placebo cleanup.rerun: 0.98–1.03.
+  - Mechanism, per engine:
+    - V8: CreateFunctionContext + CreateClosure;
+    - JSC LLInt: `create_lexical_environment` and `new_func_exp` are C++
+      slow paths;
+    - QuickJS: `js_closure2` mallocs var refs;
+    - Hermes: CreateEnvironment + CreateClosure.
+  - Catch+rethrow inside `untrackedCall` is not adopted:
+    - paired fin/call on upd.plain wins only in TurboFan (0.91), SM
+      Baseline (0.90) and JSC FTL (0.56);
+    - it loses in QuickJS (1.035) and Ion (1.018);
+    - upd.effect gives 0.99–1.03;
+    - V8 marks a hand-written try/catch CAUGHT, so "pause on uncaught
+      exceptions" would stop at Quant's rethrow instead of the user's throw.
+- **Lever 2: CommonJS exports as data properties.** These replace
+  esbuild's getter over a getter.
+  - readSignal-64: 0.20–0.90 in every tier that ran it; TurboFan on
+    Node 22 gives 0.200 (11.6 ns per access); local Node 25.2 gives 1.00.
+  - `entry`, the exact release form of `perf/update-cjs`, equals `data` in
+    every tier. `frozen` costs the same and is not used.
+  - Hermes 0.13.0 cannot run esbuild's CommonJS at all:
+    - `block-scoping` defaults to false in its CLI (CompilerDriver.cpp,
+      v0.13.0 and main), so every `__copyProps` getter closes over one key;
+    - data exports pass.
+    - The scenario cells that build closures in `for (let …)` loops fail
+      there for the same reason and are excluded.
+- **Not levers.**
+  - `lit` (constants as literals): 0.96–1.01, no consistent direction.
+  - `catch` in `untracked`: TurboFan 0.85 on upd.plain, but QuickJS
+    1.01–1.03.
+  - `flat` (`bump`/`trim`/`pull` inlined by hand): 0.97–0.99 in
+    interpreters, ≈1.00 in JITs, single cells up to 1.05.
+  - `max` mixes the real effects and is never a candidate as a whole.
+- **SameValue at the commit, by site.**
+  - `isDisposed` is noise (0.995–1.009; JSC FTL 0.956 with a wide
+    interval).
+  - `isExec` holds the whole effect: TurboFan 0.953, Ion 0.930, but
+    Sparkplug and Maglev 1.011–1.013.
+  - Full suite, `research/commit-same-value` against main:
+    - Node 22 (47123192762): geomean 0.988, with:
+      - track.stable-1 0.879, stable.wide-8 0.891, fan-out.effects-1000
+        0.928;
+      - but chain-cutoff@64 1.058 [1.045, 1.065] and track.stable-64
+        1.045.
+    - Node 25.2.0 (47156075037, benchmark `node` input on that branch):
+      geomean 0.999. The stable.wide-8 gain is gone (1.003), and:
+      - effect.frontier-256-cutoff 1.175 [1.060, 1.249];
+      - effect.through-computed 1.110 [1.070, 1.158];
+      - diamond@16 1.056 [1.044, 1.071];
+      - the wins remain only on effect-heavy rows (push.effects-1000
+        0.930, track.stable-1 0.934).
+  - The written-out commit is a V8-version specialization: it trades the
+    cutoff path for the change path. As in W3, `exec` keeps `Object.is`.
+- **Reading.** The kernel already follows the rules the five engines'
+  sources share:
+  - boolean branch conditions;
+  - int32 flags;
+  - exact internal arity;
+  - no TDZ checks and no per-call closures;
+  - one Node shape and one Edge shape.
+
+  The levers that hold in every tier sit at the edges: the surface
+  `update` and the CommonJS packaging. Both are optimizations.
+- **Result.** `perf/update-cjs` (d6bf95e):
+  - CI 47122679028 green;
+  - full suite against main 47122617723: geomean 0.999, no row worse
+    beyond its interval;
+  - not merged yet.
