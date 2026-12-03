@@ -52,7 +52,7 @@ let wake: (w: Node) => void = () => {};
  */
 const RETRACT: number = 2;
 const BUDGET = 64;
-const LAZY: boolean = false;
+const LAZY: boolean = true;
 
 /**
  * The host deduplicates notifications for watchers a write or mark reaches.
