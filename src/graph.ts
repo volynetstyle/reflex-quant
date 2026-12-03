@@ -33,6 +33,8 @@ export interface Node {
   slot: Edge | null;
   /** Successful runs; edges born since the last one are tentative. */
   gen: Generation;
+  /** research/cs-field-only: the cause pointer's slot, never written. */
+  cause: Edge | null;
 }
 
 export interface Edge {
@@ -147,6 +149,7 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
     firstSub: null,
     slot: null,
     gen: 0,
+    cause: null,
   };
 }
 
