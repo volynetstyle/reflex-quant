@@ -343,9 +343,8 @@ function pull(root: Node): void {
  * CHECKING as it sets BUSY. Production builds omit this active marker.
  */
 function verify(root: Node, f: Flags): void {
-  root.flags = __DEV__
-    ? (f & ~Flag.Validate) | Flag.Checking
-    : f & ~Flag.Validate;
+  // Ablation (research/cs-checking-only): CHECKING on the walk in both builds.
+  root.flags = (f & ~Flag.Validate) | Flag.Checking;
   const base = top;
   let n = root;
   let e = root.firstDep;
@@ -372,9 +371,7 @@ function verify(root: Node, f: Flags): void {
               throw new Error("Cycle detected");
 
             if ((sf & Flag.Dirty) === 0) {
-              s.flags = __DEV__
-                ? (sf & ~Flag.Validate) | Flag.Checking
-                : sf & ~Flag.Validate;
+              s.flags = (sf & ~Flag.Validate) | Flag.Checking;
               stack[top++] = e;
               n = s;
               e = s.firstDep;
@@ -391,7 +388,7 @@ function verify(root: Node, f: Flags): void {
           break settled;
         }
         // Every source unchanged: clean, and no longer on the walk.
-        if (__DEV__) n.flags &= ~Flag.Checking;
+        n.flags &= ~Flag.Checking;
       }
 
       // Climb; a parent whose child changed runs as well.
