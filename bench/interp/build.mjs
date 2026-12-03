@@ -9,7 +9,8 @@
 //   cells/<base|aa|data|frozen>/cjs/readSignal-64[.verify].js
 //                           the library as CommonJS: base is esbuild's output
 //                           (exports are getters over getters), data assigns
-//                           plain properties, frozen also freezes them
+//                           plain properties, frozen also freezes them,
+//                           entry is the release form of perf/update-cjs
 //   manifest.json           commit, esbuild version, variants, plan
 //
 //   node bench/interp/build.mjs
@@ -116,6 +117,28 @@ const assigns = exportList[1].split(",").map((pair) => {
 }).join("");
 const data = `"use strict";${esm.slice(0, exportList.index)}Object.defineProperty(exports,"__esModule",{value:!0});${assigns}`;
 const frozen = `${data}Object.freeze(exports);`;
+// The release form of perf/update-cjs (scripts/build.mjs there): esbuild
+// compiles an entry generated from the ESM export list.
+const exported = exportList[1].split(",").map((pair) => {
+  const [local, , name = local] = pair.trim().split(/\s+/);
+  return name;
+});
+const entry = (await esbuild.build({
+  ...library,
+  entryPoints: undefined,
+  stdin: {
+    contents: [
+      `"use strict";`,
+      `import { ${exported.join(", ")} } from ${JSON.stringify(posix(path.join(root, "src/index.ts")))};`,
+      `Object.defineProperty(exports, "__esModule", { "value": true });`,
+      ...exported.map((name) => `exports[${JSON.stringify(name)}] = ${name};`),
+    ].join("\n"),
+    resolveDir: root,
+    loader: "ts",
+    sourcefile: "cjs-exports.ts",
+  },
+  format: "cjs",
+})).outputFiles[0].text;
 const shell = readFileSync(path.join(here, "shell.mjs"), "utf8").replace("export function measure", "function measure");
 const scenario = (verify) => `
 var scenario = { id: "readSignal-64", setup: function () {
@@ -124,7 +147,7 @@ var scenario = { id: "readSignal-64", setup: function () {
   return function (i) { (0, q.set)(s, i); return (0, q.compute)(c); };
 } };
 measure({ name: "quant" }, "cjs", scenario, ${verify});`;
-for (const [variant, code] of [["base", getter], ["aa", getter], ["data", data], ["frozen", frozen]]) {
+for (const [variant, code] of [["base", getter], ["aa", getter], ["data", data], ["frozen", frozen], ["entry", entry]]) {
   const dir = path.join(out, "cells", variant, "cjs");
   mkdirSync(dir, { recursive: true });
   for (const verify of [false, true]) {
@@ -142,6 +165,6 @@ try {
   /* not a checkout */
 }
 writeFileSync(path.join(out, "manifest.json"), JSON.stringify({
-  commit, esbuild: esbuild.version, variants: ["aa", ...Object.keys(variants), "data", "frozen"], cells: plan.cells,
+  commit, esbuild: esbuild.version, variants: ["aa", ...Object.keys(variants), "data", "frozen", "entry"], cells: plan.cells,
 }, null, 2) + "\n");
 console.log(`interp: ${Object.keys(variants).length + 1} variants, ${cells} cell files in ${posix(path.relative(root, out))}`);

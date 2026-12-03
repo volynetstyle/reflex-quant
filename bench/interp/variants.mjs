@@ -117,14 +117,27 @@ function catchAndCall(files) {
   useUntrackedCall(files);
 }
 
-function spelledIs(files) {
-  const spelled = `(value === n.value
+const spelled = `(value === n.value
       ? value === 0 && 1 / (value as number) !== 1 / (n.value as number)
       : value === value || n.value === n.value)`;
+
+function spelledIs(files) {
   let k = must(files["kernel.ts"], "if (compare(value, n.value) === false) {", `if ${spelled} {`, "kernel.ts", true);
   k = must(k, "const compare = Object.is;\n", "", "kernel.ts");
   files["kernel.ts"] = k;
 }
+
+// One commit site at a time: the run's commit in exec, or the commit of a run
+// that disposed its own node (disposed, cold in every cell timed here).
+const commitSites = {
+  exec: "if ((n.gen & SETTLE) === 0) settleDeps(n);\n\n  if (compare(value, n.value) === false) {",
+  disposed: "if ((n.flags & Flag.Watch) !== 0) return;\n\n  if (compare(value, n.value) === false) {",
+};
+const spelledIsAt = (site) => function spelledIsSite(files) {
+  const anchor = commitSites[site];
+  files["kernel.ts"] = must(files["kernel.ts"], anchor,
+    anchor.replace("if (compare(value, n.value) === false) {", `if ${spelled} {`), "kernel.ts");
+};
 
 function flatten(files) {
   let k = files["kernel.ts"];
@@ -149,6 +162,8 @@ export const variants = {
   call: [callOnly],
   fin: [catchAndCall],
   is: [spelledIs],
+  isExec: [spelledIsAt("exec")],
+  isDisposed: [spelledIsAt("disposed")],
   flat: [flatten],
   max: [flatten, literals, catchAndCall, spelledIs],
 };

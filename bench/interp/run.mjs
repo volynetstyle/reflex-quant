@@ -2,7 +2,7 @@
 // plan.json as a fresh process per measurement.
 //
 //   node bench/interp/build.mjs
-//   node bench/interp/run.mjs --mode sm-interp [--rounds 5] [--verify-only]
+//   node bench/interp/run.mjs --mode sm-interp [--rounds 5] [--verify-only] [--only <cell regex>]
 //
 // Engines: Node (V8) by default; the shells come from ENGINE_BIN or ~/.jsvu/bin.
 // Before timing, every variant must give base's checksum in this engine; a
@@ -26,6 +26,7 @@ const arg = (name, fallback) => {
 const mode = arg("--mode", "v8-full");
 const rounds = Number(arg("--rounds", "5"));
 const verifyOnly = process.argv.includes("--verify-only");
+const only = arg("--only", "") ? new RegExp(arg("--only", "")) : null;
 const bin = process.env.JSVU_BIN ?? path.join(homedir(), ".jsvu/bin");
 
 // engine: [default binary, supports ES modules, module flag]
@@ -98,6 +99,7 @@ writeFileSync(path.join(out, "results", `${mode}.env.json`), JSON.stringify(env,
 const timed = {};
 const verification = [];
 for (const [key, list] of Object.entries(plan.cells)) {
+  if (only && !only.test(key)) continue;
   const sums = {};
   for (const variant of ["base", "aa", ...list]) {
     const r = measure(variant, key, true);

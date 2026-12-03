@@ -20,6 +20,10 @@ on:
         description: Timing rounds (fresh process per variant and cell per round)
         required: false
         default: "5"
+      only:
+        description: Regular expression of the plan cells to run (empty = all)
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -34,6 +38,7 @@ defaults:
 
 env:
   ROUNDS: ${{ inputs.rounds || '5' }}
+  ONLY: ${{ inputs.only || '' }}
 
 jobs:
   levers:
@@ -83,7 +88,7 @@ jobs:
       - run: lscpu | head -20
       - run: node bench/interp/build.mjs
       - name: Verify and time
-        run: node bench/interp/run.mjs --mode "$MODE" --rounds "$ROUNDS"
+        run: node bench/interp/run.mjs --mode "$MODE" --rounds "$ROUNDS" ${ONLY:+--only "$ONLY"}
       - name: Summary
         if: always()
         run: |
