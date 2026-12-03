@@ -19,4 +19,14 @@ export const stats = {
   runs: 0,
   marks: 0,
   checks: 0,
+  /** First marks of a computed: the cause is recorded. */
+  firstCauses: 0,
+  /** A second mark through the same edge: the certificate stays. */
+  sameCause: 0,
+  /** A second cause, or a direct write while running: the certificate drops. */
+  ambiguous: 0,
+  /** Validations started at the cause instead of the first dependency. */
+  causalStarts: 0,
+  /** Validations a cause proved unchanged ended before later dependencies. */
+  causalExits: 0,
 };

@@ -130,7 +130,10 @@ export function write(s: Node, value: unknown): boolean {
     if (__STATS__) stats.marks++;
 
     if ((f & Flag.Busy) !== 0) {
-      // Running: it may not have read s yet, so versions decide.
+      // Running: it may not have read s yet, so versions decide. The write
+      // is an obligation of its own (P5), independent of any marked cause.
+      if (__STATS__ && (f & Flag.Watch) === 0) stats.ambiguous++;
+      n.cause = null;
       if ((f & Flag.Stale) === 0) {
         n.flags = f | Flag.Stale;
 
@@ -193,7 +196,9 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
+        if (__STATS__) stats.firstCauses++;
         n.flags = f | Flag.Stale;
+        n.cause = e;
 
         const subs = n.firstSub;
 
@@ -205,6 +210,17 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
+      } else {
+        // A second cause drops the certificate once; later visits of a node
+        // already without one store nothing.
+        const cause = n.cause;
+
+        if (cause !== e) {
+          if (cause !== null) {
+            if (__STATS__) stats.ambiguous++;
+            n.cause = null;
+          }
+        } else if (__STATS__) stats.sameCause++;
       }
       e = e.nextSub;
     }
@@ -341,6 +357,10 @@ function pull(root: Node): void {
  * even when no push marked it again, since its version is not yet a fact.
  * The store that consumes the validation flags sets CHECKING. `exec` clears
  * CHECKING as it sets BUSY. Production builds omit this active marker.
+ *
+ * A node with a causal certificate is validated from its cause and is clean
+ * once the cause resolves unchanged (`start`, `past`): the certificate
+ * narrows the ordered interval D1 has to check to that one edge.
  */
 function verify(root: Node, f: Flags): void {
   root.flags = __DEV__
@@ -348,7 +368,7 @@ function verify(root: Node, f: Flags): void {
     : f & ~Flag.Validate;
   const base = top;
   let n = root;
-  let e = root.firstDep;
+  let e = start(root, f);
 
   try {
     for (;;) {
@@ -377,13 +397,13 @@ function verify(root: Node, f: Flags): void {
                 : sf & ~Flag.Validate;
               stack[top++] = e;
               n = s;
-              e = s.firstDep;
+              e = start(s, sf);
               continue;
             }
             exec(s);
 
             if (s.ver === e.ver) {
-              e = e.nextDep;
+              e = past(n, e);
               continue;
             }
           }
@@ -407,7 +427,7 @@ function verify(root: Node, f: Flags): void {
         n = up.to;
 
         if (up.from.ver === up.ver) {
-          e = up.nextDep;
+          e = past(n, up);
           break;
         }
 
@@ -575,6 +595,43 @@ export function exec(n: Node): void {
     n.value = value;
     bump(n);
   }
+}
+
+/**
+ * Where a validation of `n` (flags `f`, before the walk consumed them)
+ * starts: at its cause when the certificate holds, so the settled prefix
+ * before it is not compared. Certificate: STALE through exactly that edge
+ * and no interrupted validation. Without one the walk starts at the first
+ * dependency and drops a cause left from an earlier mark, so `past` cannot
+ * end it there.
+ */
+function start(n: Node, f: Flags): Edge | null {
+  const cause = n.cause;
+
+  if (cause !== null && (f & (Flag.Stale | Flag.Unverified)) === Flag.Stale) {
+    if (__STATS__) stats.causalStarts++;
+    return cause;
+  }
+  if (cause !== null) n.cause = null;
+  return n.firstDep;
+}
+
+/**
+ * The edge after `e`, a source of `n` that resolved unchanged during the
+ * walk. When `e` is `n`'s certified cause the rest is settled and the walk
+ * of `n` ends, unless the resolution marked `n` again: a mark or a write
+ * there is an obligation the certificate does not cover (P5). At the last
+ * dependency the walk ends anyway. Kept out of `verify` for its inlining
+ * budget.
+ */
+function past(n: Node, e: Edge): Edge | null {
+  const next = e.nextDep;
+
+  if (next !== null && e === n.cause && (n.flags & Flag.Pending) === 0) {
+    if (__STATS__) stats.causalExits++;
+    return null;
+  }
+  return next;
 }
 
 /**
