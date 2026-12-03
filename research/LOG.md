@@ -2892,3 +2892,53 @@ its persistent state is one Node field. Measured alone, that field is free.
   exit lives in `past` and the start in `start`, both inlined into
   `verify`.
 - **Candidate.** Branch `perf/causal-validation`.
+- **Candidate runs.** CI 47224010530 is green on Node 22.23.4 and 24 on
+  three operating systems, including the bytecode guard. The paired
+  benchmarks against main are 47224005079 and 47227472976 for
+  `perf/causal-validation`, and 47217547003 and 47227477750 for
+  `research/cs-exit-clean`:
+
+  | | candidate | exit-clean |
+  | --- | --- | --- |
+  | geomean | 0.829, 0.823 | 0.808, 0.826 |
+  | old suite only | 0.839, 0.842 | 0.825, 0.831 |
+  | validate-wide@4096 | 0.003, 0.003 | 0.002, 0.002 |
+  | pull.validate-wide-256 | 0.027, 0.035 | 0.027, 0.041 |
+  | frontier-changed@4096 | 0.78, 0.76 | 0.76, 0.88 |
+  | frontier@4096 | 0.151, 0.074 | 0.068, 0.153 |
+  | frontier-narrow | 1.14–1.17, 1.05–1.09 | 1.04–1.07, 1.16–1.18 |
+
+  - **The two shapes are one.** The candidate (`start`/`past` helpers,
+    verify 399) and exit-clean (verify 457) swap places between runs. The
+    lower frontier-narrow of the first exit-clean run was a lucky run.
+    frontier@4096 is bimodal at 0.07 or 0.15.
+- **Price on the controls.** It appears in all four runs.
+  - **Negative control.** frontier-narrow, one edge and nothing to skip:
+    1.05–1.18, about +12%.
+  - **Ambiguity control.** diamonds@16–256, a second cause per join:
+    1.08–1.16.
+  - **Single-dependency chains.** push.chain-cutoff-100 1.10–1.14,
+    chain-cutoff@64 1.09–1.12.
+  - **Allocation.** mount-dispose@4096 1.05–1.12, diamond.8x8 1.05.
+    diamonds@4096 (1.27–1.45) is excluded: it is just as high with the
+    unwritten field.
+  - **Source.** The work on these paths is the store `n.cause = e` per
+    first mark, the compare and drop per second mark, and the check in
+    `start`, against nodes whose whole validation is one edge. The field
+    itself costs no time (field-only geomean 1.009). It does cost 8 bytes
+    per Node, 96 → 104 on x64 without pointer compression, and every Node
+    pays it, though only a computed is ever given a cause.
+- **Representation.** `firstDep.prevDep` was checked as a field-free place
+  for the cause and rejected.
+  - **During a run.** `mark` reaches a computed during its own run (P5).
+    There `near`'s backward prefix scan would follow the borrowed pointer
+    and treat an unread edge as a repeat. `cutDeps` would then cut that
+    edge, a lost dependency. `fail` finds the head by `prevDep === null`,
+    so it would splice the cause's list.
+  - **Between runs.** A clean validation and every `exec` would also have
+    to clear the pointer, which the field never needs.
+  - **No other free pointer.** `slot` is in use while an indexing reader
+    demands a STALE source. `lastDep.nextDep` ends every walk, and
+    `firstSub.prevSub` is the subscriber tail.
+  - **The real question.** Not where to hide the pointer, but the 8 bytes
+    every signal and watcher carries for nothing.
