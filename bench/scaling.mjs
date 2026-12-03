@@ -28,6 +28,34 @@ const sumOf = (nodes, order, read) => {
   return t;
 };
 
+function frontier(name, width, cutoff, demanded, note) {
+  return {
+    [name]: {
+      note: `B with N subscribers of frontier width ${width}: ${note}`,
+      build(api, n) {
+        const s = api.signal(0);
+        const b = api.computed(() => (cutoff ? api.readSignal(s) & 0 : api.readSignal(s)));
+        const pads = range(width - 1).map((k) => api.signal(k));
+        const children = range(n).map(() =>
+          api.computed(() => {
+            let t = 0;
+            for (let k = 0; k < pads.length; k++) t += api.readSignal(pads[k]);
+            return (t + api.compute(b)) & SMI;
+          }),
+        );
+        for (const child of children) api.compute(child);
+        const count = demanded(n);
+        return (i) => {
+          api.set(s, (i + 1) & 0xffff);
+          let t = 0;
+          for (let k = 0; k < count; k++) t = (t + api.compute(children[k])) & SMI;
+          return t;
+        };
+      },
+    },
+  };
+}
+
 /** family -> { note, mechanism, build(api, n) -> step } */
 export const families = {
   chain: {
@@ -56,6 +84,36 @@ export const families = {
       for (let k = 0; k < n; k++) {
         const prev = node;
         node = api.computed(() => api.compute(prev) + 1);
+        // Built bottom-up: the first read must not nest N user callbacks.
+        api.compute(node);
+      }
+      let runs = 0;
+      const leaf = node;
+      api.effect(() => void (api.compute(leaf), runs++));
+      return (i) => (api.set(s, i + 1), runs);
+    },
+  },
+  // Downstream frontier: one write reaches B, whose N subscribers each read
+  // `width - 1` settled signals, then B (last: the worst position for D1
+  // validation). `cutoff`: B keeps its value. Each step demands
+  // `demanded(n)` of the N subscribers. Controls for validation that knows
+  // its cause: frontier (positive: d settled edges per subscriber),
+  // frontier-narrow (negative: one edge, nothing to skip), diamonds
+  // (ambiguity: two causes per join).
+  ...frontier("frontier", 16, true, (n) => n, "all N demanded; B cuts off"),
+  ...frontier("frontier-one", 16, true, () => 1, "one of N demanded; B cuts off"),
+  ...frontier("frontier-changed", 16, false, (n) => n, "all N demanded; B changes (the cause is real)"),
+  ...frontier("frontier-narrow", 1, true, (n) => n, "all N demanded, B their only source; B cuts off"),
+  diamonds: {
+    note: "N chained diamonds below a cut-off head; the effect validates the tail (two causes per join)",
+    build(api, n) {
+      const s = api.signal(1);
+      let node = api.computed(() => (api.readSignal(s) > 0 ? 1 : 0));
+      for (let k = 0; k < n; k++) {
+        const prev = node;
+        const left = api.computed(() => api.compute(prev) + 1);
+        const right = api.computed(() => api.compute(prev) + 2);
+        node = api.computed(() => (api.compute(left) + api.compute(right)) & SMI);
         // Built bottom-up: the first read must not nest N user callbacks.
         api.compute(node);
       }

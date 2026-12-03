@@ -232,6 +232,11 @@ jobs:
         family:
           - chain
           - chain-cutoff
+          - frontier
+          - frontier-one
+          - frontier-changed
+          - frontier-narrow
+          - diamonds
           - fan-out-effects
           - fan-in
           - diamond
