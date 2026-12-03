@@ -555,7 +555,12 @@ export function exec(n: Node): void {
   // Every edge is committed now; see SETTLE.
   if ((n.gen & SETTLE) === 0) settleDeps(n);
 
-  if (compare(value, n.value) === false) {
+  // Research: the commit spelled out like write (W3 at this site only).
+  if (
+    value === n.value
+      ? value === 0 && 1 / (value as number) !== 1 / (n.value as number)
+      : value === value || n.value === n.value
+  ) {
     n.value = value;
     bump(n);
   }
