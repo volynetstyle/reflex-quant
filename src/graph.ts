@@ -33,6 +33,15 @@ export interface Node {
   slot: Edge | null;
   /** Successful runs; edges born since the last one are tentative. */
   gen: Generation;
+  /**
+   * Causal certificate, meaningful only while STALE: the one edge whose
+   * mark made this node STALE, or null when a second cause, a direct write
+   * while it ran (P5) or an interrupted validation made it unknown. With a
+   * certificate every other source is settled at its observed version, so
+   * a validation may start at this edge and end once it resolves unchanged.
+   * Dropped when the edge is unlinked: it retains nothing.
+   */
+  cause: Edge | null;
 }
 
 export interface Edge {
@@ -147,6 +156,7 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
     firstSub: null,
     slot: null,
     gen: 0,
+    cause: null,
   };
 }
 
@@ -216,6 +226,8 @@ export function settleDeps(c: Node): void {
 /** Take an edge out of its source's subscriber list. */
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
+
+  if (e.to.cause === e) e.to.cause = null;
 
   const s = e.from;
   const before = e.prevSub!;
