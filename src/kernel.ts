@@ -396,12 +396,19 @@ function verify(root: Node, f: Flags): void {
           break settled;
         }
         // Every source unchanged: clean, and no longer on the walk. A node
-        // proved unchanged retracts the STALE it alone caused below.
+        // proved unchanged retracts the STALE it alone caused below, except
+        // through the edge the climb takes next: the walk carries the proof
+        // there itself (its parent is on the walk, so it would be blocked).
         const clean = n.flags & ~Flag.Checking;
         n.flags = clean;
 
-        if ((clean & Flag.Pending) === 0 && n.firstSub !== null)
-          retract(n.firstSub);
+        if ((clean & Flag.Pending) === 0) {
+          const first = n.firstSub;
+          const ascent = top > base ? (stack[top - 1] as Edge) : null;
+
+          if (first !== null && (first !== ascent || first.nextSub !== null))
+            retract(first, ascent);
+        }
       }
 
       // Climb; a parent whose child changed runs as well.
@@ -588,18 +595,19 @@ export function exec(n: Node): void {
     (n.flags & (Flag.Pending | Flag.Watch)) === 0 &&
     n.firstSub !== null
   )
-    retract(n.firstSub);
+    retract(n.firstSub, null);
 }
 
 /**
  * Below a node proved unchanged, clear every STALE that it alone caused,
- * depth first (research/causal-stale). A STALE is retractable only with a
+ * depth first (research/causal-stale). `ascent` is the edge a validation
+ * climbs next from the proved node: the walk delivers the proof there. A STALE is retractable only with a
  * certificate whose identity and lifetime cover it: not AMBIGUOUS (a second
  * cause or a P5 write), not on the walk or running (CHECKING, BUSY: its
  * STALE may be a new cause), no execution debt or interrupted validation.
  * Stopping anywhere is sound: STALE over-approximates.
  */
-function retract(first: Edge): void {
+function retract(first: Edge, ascent: Edge | null): void {
   const base = top;
   let e: Edge | null = first;
 
@@ -608,6 +616,10 @@ function retract(first: Edge): void {
       const m: Node = e.to;
       const f = m.flags;
 
+      if (e === ascent) {
+        e = e.nextSub;
+        continue;
+      }
       if (__STATS__) stats.retractVisits++;
 
       if (
