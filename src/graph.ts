@@ -72,8 +72,9 @@ export const enum Flag {
   /** Woken by signals only; computed sources need no validation. */
   Woken = 1 << 5,
   /**
-   * Development builds only (C1 is a precondition): a computed whose
-   * validation is on the stack, no longer STALE and not yet clean. WOKEN's
+   * A computed whose validation is on the stack, no longer STALE and not yet
+   * clean. Development builds diagnose C1 with it; both builds keep a
+   * retract off the walk with it (research/causal-stale). WOKEN's
    * bit, so every mask stays a byte: WOKEN is a watcher's, CHECKING a
    * computed's, and no node is both. A production build never sets it, so
    * a mask that tests it is inert there.
@@ -81,6 +82,13 @@ export const enum Flag {
   Checking = 1 << 5,
   /** Host policy: scheduled by the reference host. */
   Auto = 1 << 6,
+  /**
+   * A STALE computed that a second cause reached, or a direct write while it
+   * ran (P5): its STALE can no longer be retracted. AUTO's bit: AUTO is a
+   * watcher's, AMBIGUOUS a computed's. Set and cleared only by marks, so a
+   * leftover bit on a clean computed is merely conservative.
+   */
+  Ambiguous = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
   // Pull masks. Computed push suppression tests STALE alone.

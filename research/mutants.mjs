@@ -19,79 +19,31 @@ const T = "kernel.ts";
 const H = "host.ts";
 const I = "index.ts";
 
-// Push-side evidence (research: causal STALE). Unlike the ablations below,
-// these mutants ADD a candidate mechanism, each without one condition its
-// proof needs, so the pins in test/evidence-lifetime.test.ts stay the gate
-// for any future retract or confirm. AMBIG (bit 8): a STALE computed that a
-// second cause reached. Set and cleared only on computed marks: left over on
-// a clean node it is merely conservative.
-const AMBIG = 256;
-const ambiguity = [K,
-  "        n.flags = f | Flag.Stale;\n        const subs = n.firstSub;\n        if (subs !== null) {\n          const next = e.nextSub;\n          if (next !== null) stack[top++] = next;\n          e = subs;\n          continue;\n        }\n      }\n      e = e.nextSub;",
-  `        n.flags = (f & ~${AMBIG}) | Flag.Stale;\n        const subs = n.firstSub;\n        if (subs !== null) {\n          const next = e.nextSub;\n          if (next !== null) stack[top++] = next;\n          e = subs;\n          continue;\n        }\n      } else n.flags = f | ${AMBIG};\n      e = e.nextSub;`];
-/** A direct write to a running computed is a cause of its own (P5 debt). */
-const busyCause = [K,
-  "      if ((f & Flag.Stale) === 0) {\n        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);",
-  `      if ((f & Flag.Watch) === 0) n.flags = f | ${AMBIG};\n      if ((f & Flag.Stale) === 0) {\n        n.flags |= Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);`];
-/** CHECKING marks the walk in production too, so evidence cannot cross it. */
-const walkInProduction = [
-  [K, "    : f & ~Flag.Validate;", "    : (f & ~Flag.Validate) | Flag.Checking;"],
-  [K, "                : sf & ~Flag.Validate;", "                : (sf & ~Flag.Validate) | Flag.Checking;"],
-  [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n      }", "        n.flags &= ~Flag.Checking;\n      }"],
-];
-const commit = "  if ((n.gen & SETTLE) === 0) settleDeps(n);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}";
-/** A node proved unchanged (clean walk or cutoff) clears its subscribers' single-cause STALE. */
-const retract = (guard) => [
-  [K, "      }\n      // Climb; a parent whose child changed runs as well.",
-    "        if ((n.flags & Flag.Pending) === 0 && n.firstSub !== null) retract(n.firstSub);\n      }\n      // Climb; a parent whose child changed runs as well."],
-  [K, commit, `${commit.slice(0, -2)} else if ((n.flags & (Flag.Pending | Flag.Watch)) === 0 && n.firstSub !== null) retract(n.firstSub);
-}
-function retract(first: Edge): void {
-  const base = top;
-  let e: Edge | null = first;
-  for (;;) {
-    while (e !== null) {
-      const m: Node = e.to;
-      const f = m.flags;
-      if ((f & Flag.Stale) !== 0 && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | ${AMBIG} | ${guard})) === 0) {
-        m.flags = f & ~Flag.Stale;
-        const subs = m.firstSub;
-        if (subs !== null) {
-          const next = e.nextSub;
-          if (next !== null) stack[top++] = next;
-          e = subs;
-          continue;
-        }
-      }
-      e = e.nextSub;
-    }
-    if (top === base) return;
-    e = stack[--top] as Edge;
-    stack[top] = null;
-  }
-}`],
-];
-/** A changed node turns its single-cause STALE subscribers DIRTY: a durable obligation. */
-const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Flag.Pending | Flag.Watch)) === 0) {
+// Push-side evidence (research/causal-stale): two mutants each drop one
+// condition of the retract certificate; the third turns evidence into a
+// durable obligation. Witnesses: test/evidence-lifetime.test.ts.
+/** A changed node turns its single-cause STALE subscribers DIRTY. */
+const confirmAsDirty = [K, "    n.value = value;\n    bump(n);\n  } else if (",
+  `    n.value = value;
+    bump(n);
+    if ((n.flags & (Flag.Pending | Flag.Watch)) === 0)
       for (let e = n.firstSub; e !== null; e = e.nextSub) {
         const m = e.to;
         const f = m.flags;
-        if ((f & Flag.Stale) !== 0 && (f & (${AMBIG} | Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Checking)) === 0) m.flags = f | Flag.Dirty;
+        if ((f & Flag.Stale) !== 0 && (f & (Flag.Ambiguous | Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Active)) === 0) m.flags = f | Flag.Dirty;
       }
-    }
-  }
-}`];
+  } else if (`];
 
 /** id, mechanism removed, then [file, find, replace] edits (each find unique). */
 export const mutants = [
   ["retract-foreign-cause", "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
-    ambiguity, busyCause, ...retract("0")],
+    [K, "            Flag.Active |\n", ""]],
   ["retract-drops-inpass-debt", "evidence lifetime: a direct write to a running computed is a second cause, so a retract keeps its P5 debt",
-    ambiguity, ...walkInProduction, ...retract("Flag.Checking")],
+    [K, "      if ((f & Flag.Watch) === 0) {\n        if (__STATS__) stats.ambiguous++;\n        n.flags = f | Flag.Ambiguous;\n      }\n", ""]],
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
-    ambiguity, busyCause, ...walkInProduction, confirmAsDirty],
+    confirmAsDirty],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
-    [K, "        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);", "        n.flags = f | Flag.Stale | Flag.Dirty;\n        if ((f & Flag.Watch) !== 0) wake(n);"]],
+    [K, "        n.flags |= Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);", "        n.flags |= Flag.Stale | Flag.Dirty;\n        if ((f & Flag.Watch) !== 0) wake(n);"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
     [K, "      n.flags = f | Flag.Dirty;\n    } else {\n      n.flags = f | Flag.Dirty | Flag.Stale;", "      n.flags = f;\n    } else {\n      n.flags = f | Flag.Stale;"]],
   ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
@@ -178,9 +130,9 @@ export const mutants = [
     [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  const c = active;", "  if ((n.flags & (Flag.Pull & ~Flag.Checking)) !== 0) pull(n);\n  const c = active;"],
     [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Checking)) !== 0) pull(n);\n  return n.value;"]],
   ["no-checking-descent", "C1 (development diagnostic): CHECKING on every node a validation descends into, not only on its root",
-    [K, "                ? (sf & ~Flag.Validate) | Flag.Checking\n", "                ? sf & ~Flag.Validate\n"]],
-  ["checking-kept-when-clean", "C1 (development diagnostic): a node its validation finds clean leaves the walk (its one extra store)",
-    [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n", ""]],
+    [K, "              s.flags = (sf & ~Flag.Validate) | Flag.Checking;", "              s.flags = __DEV__ ? sf & ~Flag.Validate : (sf & ~Flag.Validate) | Flag.Checking;"]],
+  ["checking-kept-when-clean", "CHECKING: a node its validation finds clean leaves the walk (its one extra store)",
+    [K, "        const clean = n.flags & ~Flag.Checking;\n", "        const clean = n.flags;\n"]],
   ["checking-kept-on-run", "C1 (development diagnostic): a node on the walk that runs leaves it as the run starts (folded into exec's store)",
     [K, "n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;", "const pending = __DEV__ && (n.flags & Flag.Watch) === 0 ? Flag.Pending : Flag.PendingMarked;\n  n.flags = (n.flags & ~pending) | Flag.Busy;"]],
   ["checking-kept-on-failure", "C1 (development diagnostic): a failed validation clears CHECKING along its walk",
@@ -203,7 +155,7 @@ export const mutants = [
   ["no-trim", "empty work stacks release oversized capacity after push, validation and indexed runs (retained memory)",
     [K, "  if (stack.length > TRIM && top === 0) {", "  if (false) {"]],
   ["no-trim-mark", "a completed push releases capacity without waiting for a later demand",
-    [K, "    if (top === base) {\n      trim();\n      return;\n    }", "    if (top === base) return;"]],
+    [K, "        n.flags = f | Flag.Ambiguous;\n      }\n      e = e.nextSub;\n    }\n    if (top === base) {\n      trim();\n      return;\n    }", "        n.flags = f | Flag.Ambiguous;\n      }\n      e = e.nextSub;\n    }\n    if (top === base) return;"]],
   ["no-trim-validation", "a successful validation releases its temporary capacity",
     [K, "        if (top === base) {\n          trim();\n          return;\n        }", "        if (top === base) return;"]],
   ["no-trim-failed-validation", "a throwing validation releases capacity after unwinding its entries",
@@ -352,7 +304,9 @@ if (process.argv.includes("--validation")) {
 }
 
 if (process.argv.includes("--validate-anchors")) {
-  for (const [id, , ...edits] of mutants) build(id, edits);
+  const broken = [];
+  for (const [id, , ...edits] of mutants) try { build(id, edits); } catch (e) { broken.push(e.message.split(":")[0]); }
+  if (broken.length) { console.log("broken:", broken.join(" ")); process.exit(1); }
   build("reflex-idle-anchors", reflexIdle);
   console.log(`validated anchors for ${mutants.length} mutants and Reflex idle`);
   process.exit();

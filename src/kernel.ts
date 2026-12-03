@@ -130,9 +130,14 @@ export function write(s: Node, value: unknown): boolean {
     if (__STATS__) stats.marks++;
 
     if ((f & Flag.Busy) !== 0) {
-      // Running: it may not have read s yet, so versions decide.
+      // Running: it may not have read s yet, so versions decide. The write
+      // is a cause of its own (P5): no retract may discharge it.
+      if ((f & Flag.Watch) === 0) {
+        if (__STATS__) stats.ambiguous++;
+        n.flags = f | Flag.Ambiguous;
+      }
       if ((f & Flag.Stale) === 0) {
-        n.flags = f | Flag.Stale;
+        n.flags |= Flag.Stale;
 
         if ((f & Flag.Watch) !== 0) wake(n);
         else {
@@ -193,7 +198,8 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = f | Flag.Stale;
+        if (__STATS__) stats.firstCauses++;
+        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
 
         const subs = n.firstSub;
 
@@ -205,6 +211,9 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
+      } else if ((f & Flag.Ambiguous) === 0) {
+        if (__STATS__) stats.ambiguous++;
+        n.flags = f | Flag.Ambiguous;
       }
       e = e.nextSub;
     }
@@ -343,9 +352,7 @@ function pull(root: Node): void {
  * CHECKING as it sets BUSY. Production builds omit this active marker.
  */
 function verify(root: Node, f: Flags): void {
-  root.flags = __DEV__
-    ? (f & ~Flag.Validate) | Flag.Checking
-    : f & ~Flag.Validate;
+  root.flags = (f & ~Flag.Validate) | Flag.Checking;
   const base = top;
   let n = root;
   let e = root.firstDep;
@@ -372,9 +379,7 @@ function verify(root: Node, f: Flags): void {
               throw new Error("Cycle detected");
 
             if ((sf & Flag.Dirty) === 0) {
-              s.flags = __DEV__
-                ? (sf & ~Flag.Validate) | Flag.Checking
-                : sf & ~Flag.Validate;
+              s.flags = (sf & ~Flag.Validate) | Flag.Checking;
               stack[top++] = e;
               n = s;
               e = s.firstDep;
@@ -390,8 +395,13 @@ function verify(root: Node, f: Flags): void {
           if (n.fn !== null) exec(n);
           break settled;
         }
-        // Every source unchanged: clean, and no longer on the walk.
-        if (__DEV__) n.flags &= ~Flag.Checking;
+        // Every source unchanged: clean, and no longer on the walk. A node
+        // proved unchanged retracts the STALE it alone caused below.
+        const clean = n.flags & ~Flag.Checking;
+        n.flags = clean;
+
+        if ((clean & Flag.Pending) === 0 && n.firstSub !== null)
+          retract(n.firstSub);
       }
 
       // Climb; a parent whose child changed runs as well.
@@ -574,6 +584,74 @@ export function exec(n: Node): void {
   if (compare(value, n.value) === false) {
     n.value = value;
     bump(n);
+  } else if (
+    (n.flags & (Flag.Pending | Flag.Watch)) === 0 &&
+    n.firstSub !== null
+  )
+    retract(n.firstSub);
+}
+
+/**
+ * Below a node proved unchanged, clear every STALE that it alone caused,
+ * depth first (research/causal-stale). A STALE is retractable only with a
+ * certificate whose identity and lifetime cover it: not AMBIGUOUS (a second
+ * cause or a P5 write), not on the walk or running (CHECKING, BUSY: its
+ * STALE may be a new cause), no execution debt or interrupted validation.
+ * Stopping anywhere is sound: STALE over-approximates.
+ */
+function retract(first: Edge): void {
+  const base = top;
+  let e: Edge | null = first;
+
+  for (;;) {
+    while (e !== null) {
+      const m: Node = e.to;
+      const f = m.flags;
+
+      if (__STATS__) stats.retractVisits++;
+
+      if (
+        (f & Flag.Stale) !== 0 &&
+        (f &
+          (Flag.Watch |
+            Flag.Ambiguous |
+            Flag.Active |
+            Flag.Dirty |
+            Flag.Unverified)) ===
+          0
+      ) {
+        if (__STATS__) {
+          stats.retracts++;
+          if (top - base + 1 > stats.retractDepth)
+            stats.retractDepth = top - base + 1;
+        }
+        m.flags = f & ~Flag.Stale;
+
+        const subs = m.firstSub;
+
+        if (subs !== null) {
+          const next = e.nextSub;
+
+          if (next !== null) stack[top++] = next;
+
+          e = subs;
+          continue;
+        }
+      } else if (__STATS__ && (f & Flag.Stale) !== 0 && (f & Flag.Watch) === 0) {
+        if ((f & Flag.Ambiguous) !== 0) stats.blockedAmbiguous++;
+        else if ((f & Flag.Active) !== 0) stats.blockedActive++;
+        else stats.blockedDebt++;
+      }
+      e = e.nextSub;
+    }
+
+    if (top === base) {
+      trim();
+      return;
+    }
+
+    e = stack[--top] as Edge;
+    stack[top] = null;
   }
 }
 
