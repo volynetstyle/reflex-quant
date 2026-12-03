@@ -156,7 +156,7 @@ export const mutants = [
   ["no-trim", "empty work stacks release oversized capacity after push, validation and indexed runs (retained memory)",
     [K, "  if (stack.length > TRIM && top === 0) {", "  if (false) {"]],
   ["no-trim-mark", "a completed push releases capacity without waiting for a later demand",
-    [K, "      } else if (__STATS__) stats.sameCause++;\n      e = e.nextSub;\n    }\n    if (top === base) {\n      trim();\n      return;\n    }", "      } else if (__STATS__) stats.sameCause++;\n      e = e.nextSub;\n    }\n    if (top === base) return;"]],
+    [K, "        } else if (__STATS__) stats.sameCause++;\n      }\n      e = e.nextSub;\n    }\n    if (top === base) {\n      trim();\n      return;\n    }", "        } else if (__STATS__) stats.sameCause++;\n      }\n      e = e.nextSub;\n    }\n    if (top === base) return;"]],
   ["no-trim-validation", "a successful validation releases its temporary capacity",
     [K, "        if (top === base) {\n          trim();\n          return;\n        }", "        if (top === base) return;"]],
   ["no-trim-failed-validation", "a throwing validation releases capacity after unwinding its entries",

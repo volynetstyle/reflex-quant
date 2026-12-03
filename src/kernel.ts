@@ -220,10 +220,18 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if (n.cause !== e) {
-        if (__STATS__ && n.cause !== null) stats.ambiguous++;
-        n.cause = null;
-      } else if (__STATS__) stats.sameCause++;
+      } else {
+        // A second cause drops the certificate once; later visits of a node
+        // already without one store nothing.
+        const cause = n.cause;
+
+        if (cause !== e) {
+          if (cause !== null) {
+            if (__STATS__) stats.ambiguous++;
+            n.cause = null;
+          }
+        } else if (__STATS__) stats.sameCause++;
+      }
       e = e.nextSub;
     }
 
