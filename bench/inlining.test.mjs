@@ -1,0 +1,98 @@
+// Code-shape guard for the validation walk. `verify` runs once per demand of
+// a pending computed; V8 inlines it into its callers only while its
+// bytecode stays under --max-inlined-bytecode-size (460 in V8 12-13). Past
+// that limit every demand pays a call and the walk loses its caller's
+// context: research variants that left dead code in `verify` measured a
+// 6-40% tax on chain-cutoff and frontier-narrow that was this, not their
+// mechanism. The budget keeps a margin, so a correct change to `verify` is
+// not silently a performance change; raising it is a decision with a CI
+// run behind it.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+
+const root = path.resolve(import.meta.dirname, "..");
+const require = createRequire(path.join(root, "package.json"));
+const esbuild = require("esbuild");
+// QUANT_SRC=<dir> measures another source tree (as in vitest.config.ts).
+const src = process.env.QUANT_SRC
+  ? path.resolve(process.env.QUANT_SRC)
+  : path.join(root, "src");
+
+/** Bytecode bytes `verify` may use: 40 under V8's inlining limit. */
+const BUDGET = 420;
+
+// Pending validations on a cut-off chain: every step runs `verify`.
+const driver = (bundle) => `
+import * as q from ${JSON.stringify(pathToFileURL(bundle).href)};
+const s = q.signal(1);
+let node = q.computed(() => (q.readSignal(s) > 0 ? 1 : 0));
+for (let k = 0; k < 32; k++) {
+  const prev = node;
+  node = q.computed(() => q.compute(prev) + 1);
+  q.compute(node);
+}
+for (let i = 0; i < 100000; i++) {
+  q.set(s, i + 1);
+  q.compute(node);
+}
+`;
+
+test("verify stays inside its bytecode budget and inlinable", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "quant-inlining-"));
+  try {
+    const bundle = path.join(dir, "quant.mjs");
+    // The benchmark build, with names kept so V8 can be asked about verify.
+    await esbuild.build({
+      entryPoints: [path.join(src, "index.ts")],
+      bundle: true,
+      format: "esm",
+      platform: "neutral",
+      minifySyntax: true,
+      minifyWhitespace: true,
+      target: "es2022",
+      define: { __STATS__: "false", __DEV__: "false" },
+      outfile: bundle,
+      logLevel: "warning",
+    });
+    const main = path.join(dir, "driver.mjs");
+    writeFileSync(main, driver(bundle));
+    const run = (flags) => {
+      const r = spawnSync(process.execPath, [...flags, main], {
+        encoding: "utf8",
+        maxBuffer: 1 << 28,
+      });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout;
+    };
+
+    const bytecode = run([
+      "--print-bytecode",
+      "--print-bytecode-filter=verify",
+    ]);
+    const length = Number(/Bytecode length: (\d+)/.exec(bytecode)?.[1]);
+    assert.ok(length > 0, "no bytecode printed for verify");
+    assert.ok(
+      length <= BUDGET,
+      `verify is ${length} bytes of bytecode; budget ${BUDGET}`,
+    );
+
+    const trace = run(["--trace-turbo-inlining"]);
+    assert.doesNotMatch(
+      trace,
+      /Cannot consider .*SharedFunctionInfo verify>.*exceeds bytecode limit/,
+    );
+    assert.match(
+      trace,
+      /Considering .*SharedFunctionInfo verify>/,
+      "verify was never considered for inlining",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
