@@ -33,6 +33,13 @@ export interface Node {
   slot: Edge | null;
   /** Successful runs; edges born since the last one are tentative. */
   gen: Generation;
+  /**
+   * While STALE (research/cs-pointer): the edge whose mark is this node's
+   * only outstanding cause, or null when there are several, a direct write
+   * while it ran (P5), or none known. Meaningless without STALE; dropped
+   * when that edge is unlinked, so it retains nothing.
+   */
+  cause: Edge | null;
 }
 
 export interface Edge {
@@ -147,6 +154,7 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
     firstSub: null,
     slot: null,
     gen: 0,
+    cause: null,
   };
 }
 
@@ -216,6 +224,8 @@ export function settleDeps(c: Node): void {
 /** Take an edge out of its source's subscriber list. */
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
+
+  if (e.to.cause === e) e.to.cause = null;
 
   const s = e.from;
   const before = e.prevSub!;

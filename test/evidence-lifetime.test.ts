@@ -75,3 +75,20 @@ it("an earlier source that now throws interrupts validation after a later one ch
   set(s0, 0);
   expect(compute(n)).toBe("0:1");
 });
+
+it("a cause proved unchanged since its last change does not clear an observation from before that change (P1)", () => {
+  const s = signal(0);
+  const b = computed(() => Math.min(read(s), 1));
+  const n = computed(() => compute(b));
+  const sibling = computed(() => compute(b));
+  expect(compute(n)).toBe(0);
+  expect(compute(sibling)).toBe(0);
+  // b changes, resolved through the sibling; n has not observed it.
+  set(s, 1);
+  expect(compute(sibling)).toBe(1);
+  // b is marked again through the same edge and keeps its new value: it is
+  // unchanged since then, not since n's observation.
+  set(s, 2);
+  expect(compute(sibling)).toBe(1);
+  expect(compute(n)).toBe(1);
+});
