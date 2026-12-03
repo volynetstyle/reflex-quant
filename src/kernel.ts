@@ -504,6 +504,22 @@ export function untracked<T>(fn: () => T): T {
   }
 }
 
+/**
+ * `untracked(() => fn(arg))` without the closure: `update` would otherwise
+ * allocate a function and its context on every call (optimization; see
+ * research/LOG.md, "Interpreter levers").
+ */
+export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
+  const prev = active;
+  active = null;
+
+  try {
+    return fn(arg);
+  } finally {
+    active = prev;
+  }
+}
+
 // --------------------------------------------------------------------- run
 
 /** Run `n.fn` as a tracking pass; commit value and edges on success. */

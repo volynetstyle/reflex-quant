@@ -195,6 +195,26 @@ describe("update: a write computed from the current value", () => {
     expect(idle()).toBe(true);
   });
 
+  it("when fn throws inside a consumer, the consumer keeps tracking after the catch", () => {
+    const s = signal(1);
+    const after = signal(0);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      try {
+        update(s, () => {
+          throw new Error("no");
+        });
+      } catch {
+        // the update failed; the effect goes on
+      }
+      read(after);
+    });
+    set(after, 1);
+    expect(runs).toBe(2);
+    expect(peek(s)).toBe(1);
+  });
+
   it("an update to the current value is no change (P1, Object.is)", () => {
     const s = signal({ n: 1 });
     let runs = 0;

@@ -93,6 +93,15 @@ smoke(cjsDev, "cjs development");
 for (const [api, format] of [[esmDev, "esm development"], [cjsDev, "cjs development"]]) {
   if (Object.keys(api).sort().join() !== Object.keys(esm).sort().join()) fail(`${format} exports different names`);
 }
+// CommonJS exports are data properties under the interop marker, in strict
+// mode like the ESM build (scripts/build.mjs).
+for (const [api, format, file] of [[cjs, "cjs", pkg.exports["."].require.default], [cjsDev, "cjs development", pkg.exports["."].require.development]]) {
+  for (const name of Object.keys(api)) {
+    if (!("value" in Object.getOwnPropertyDescriptor(api, name))) fail(`${format}: export ${name} is an accessor`);
+  }
+  if (api.__esModule !== true || Object.keys(api).includes("__esModule")) fail(`${format}: expected a non-enumerable __esModule marker`);
+  if (!/^\/\*[^]*?\*\/\s*"use strict";/.test(readFileSync(path.join(root, file), "utf8"))) fail(`${format}: not in strict mode`);
+}
 
 // C1 is diagnosed in development only. Exercise both direct reads and
 // validation through the shipped development artifacts. Do not execute

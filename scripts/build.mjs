@@ -40,8 +40,32 @@ const common = {
 // Only the Node/Edge schema is private. esbuild applies this by name across
 // the bundle, so graphFields also checks the source for collisions.
 const mangleProps = new RegExp(`^(?:${fields.map((field) => field.replace(/[$]/g, "\\$&")).join("|")})$`);
-const esm = await esbuild.build({ ...common, mangleProps, mangleCache: {}, format: "esm", outfile: path.join(dist, "index.js") });
-const cjs = await esbuild.build({ ...common, mangleProps, mangleCache: esm.mangleCache, format: "cjs", outfile: path.join(dist, "index.cjs") });
+const esm = await esbuild.build({ ...common, mangleProps, mangleCache: {}, metafile: true, format: "esm", outfile: path.join(dist, "index.js") });
+// CommonJS: each export is a data property of `exports`, assigned once.
+// esbuild's CJS form of an ESM entry makes each export a getter that calls a
+// second getter, so every `q.x` of a CommonJS consumer pays two calls
+// (research/LOG.md, "Interpreter levers"). No export of Quant is ever
+// reassigned, so a live binding has nothing to follow. The entry is
+// generated from the ESM build's export list: the two formats cannot drift.
+// Its keys are quoted because mangleProps leaves quoted names alone, and
+// `value` (like any export name) could be a graph field.
+const exported = Object.values(esm.metafile.outputs).find((output) => output.entryPoint)?.exports;
+if (!exported?.length) throw new Error("no export list in the ESM build");
+const cjsEntry = {
+  entryPoints: undefined,
+  stdin: {
+    contents: [
+      `"use strict";`,
+      `import { ${exported.join(", ")} } from "./src/index";`,
+      `Object.defineProperty(exports, "__esModule", { "value": true });`,
+      ...exported.map((name) => `exports[${JSON.stringify(name)}] = ${name};`),
+    ].join("\n"),
+    resolveDir: root,
+    loader: "ts",
+    sourcefile: "cjs-exports.ts",
+  },
+};
+const cjs = await esbuild.build({ ...common, ...cjsEntry, mangleProps, mangleCache: esm.mangleCache, format: "cjs", outfile: path.join(dist, "index.cjs") });
 const mangled = fields.map((field) => esm.mangleCache[field]);
 if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new Set(mangled).size !== fields.length ||
     fields.some((field) => cjs.mangleCache[field] !== esm.mangleCache[field])) {
@@ -51,7 +75,7 @@ if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new
 // kept for debugging; constants still folded, so each build sees one mask.
 const development = { ...common, define: { __STATS__: "false", __DEV__: "true" }, minify: false, minifySyntax: true };
 await esbuild.build({ ...development, format: "esm", outfile: path.join(dist, "index.development.js") });
-await esbuild.build({ ...development, format: "cjs", outfile: path.join(dist, "index.development.cjs") });
+await esbuild.build({ ...development, ...cjsEntry, format: "cjs", outfile: path.join(dist, "index.development.cjs") });
 // Unminified twin, never published: the release check proves the minified
 // build behaves exactly like it.
 await esbuild.build({ ...common, minify: false, sourcemap: false, banner: {}, format: "esm", outfile: path.join(root, ".cache/release/plain.js") });
