@@ -413,11 +413,17 @@ function verify(root: Node, f: Flags): void {
 
             if (s.ver === e.ver) {
               // The certificate answers for every other dependency only
-              // while nothing marked n during the resolution.
+              // while nothing marked n during the resolution. At the last
+              // dependency the walk ends anyway.
+              const next = e.nextDep;
+
               e =
-                EXIT && e === n.cause && (n.flags & Flag.Pending) === 0
+                EXIT &&
+                next !== null &&
+                e === n.cause &&
+                (n.flags & Flag.Pending) === 0
                   ? null
-                  : e.nextDep;
+                  : next;
               continue;
             }
           }
@@ -454,10 +460,15 @@ function verify(root: Node, f: Flags): void {
         n = up.to;
 
         if (up.from.ver === up.ver) {
+          const next = up.nextDep;
+
           e =
-            EXIT && up === n.cause && (n.flags & Flag.Pending) === 0
+            EXIT &&
+            next !== null &&
+            up === n.cause &&
+            (n.flags & Flag.Pending) === 0
               ? null
-              : up.nextDep;
+              : next;
           break;
         }
 
