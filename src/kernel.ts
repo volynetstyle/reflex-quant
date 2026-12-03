@@ -643,14 +643,6 @@ function start(n: Node, f: Flags): Edge | null {
 
   if (cause !== null && (f & (Flag.Stale | Flag.Unverified)) === Flag.Stale) {
     if (__STATS__) stats.lazyStarts++;
-
-    if (EXIT) {
-      // A settled cause decides at once: unchanged ends the validation.
-      const from = cause.from;
-
-      if ((from.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0)
-        return from.ver === cause.ver ? null : cause;
-    }
     return cause;
   }
   // No certificate: a walk from the first dependency must not exit at a
