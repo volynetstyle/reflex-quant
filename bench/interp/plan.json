@@ -1,0 +1,20 @@
+{
+  "comment": "cell -> variants timed against base; aa (a byte-identical copy of base) runs in every cell. cjs cells: base = esbuild's CJS exports (two getters per access).",
+  "cells": {
+    "scenarios/static.chain-100": ["flat", "max", "lit", "is"],
+    "scenarios/diamond.8x8": ["flat", "max", "lit"],
+    "scenarios/reorder.reverse-8": ["flat", "max", "lit"],
+    "scenarios/shared-chaotic.64x32": ["flat", "max", "lit"],
+    "scenarios/long-reorder.256": ["flat", "max", "lit"],
+    "mechanisms/track.swap-32": ["flat", "max", "lit"],
+    "mechanisms/push.effects-1000": ["flat", "max", "lit"],
+    "mechanisms/read.signal": ["flat", "max", "lit", "fin"],
+    "mechanisms/pull.recompute-chain-100": ["flat", "max", "is"],
+    "mechanisms/effect.rerun-1": ["flat", "max", "is"],
+    "mechanisms/lifecycle.computed-create": ["flat", "max", "is"],
+    "custom/upd.plain": ["flat", "max", "fin", "catch", "call"],
+    "custom/upd.effect": ["fin", "catch", "call"],
+    "custom/cleanup.rerun": ["flat", "max", "fin", "catch", "call"],
+    "cjs/readSignal-64": ["data", "frozen"]
+  }
+}

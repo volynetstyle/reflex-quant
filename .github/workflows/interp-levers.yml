@@ -1,0 +1,125 @@
+name: Interpreter levers
+
+# Bytecode-level levers (bench/interp/) timed in every tier of every engine:
+# V8 (Ignition, Sparkplug, Maglev, TurboFan), SpiderMonkey (C++ interpreter,
+# baseline interpreter, Baseline, Ion), JavaScriptCore (LLInt, Baseline, DFG,
+# FTL), QuickJS-ng, Hermes and XS. One job per engine tier; each job verifies
+# checksums, then times every cell's variants against base on its own runner.
+# The report job merges the jobs into one table.
+
+on:
+  push:
+    branches: [research/interp-levers]
+    paths:
+      - "bench/interp/**"
+      - "src/**"
+      - ".github/workflows/interp-levers.yml"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Timing rounds (fresh process per variant and cell per round)
+        required: false
+        default: "5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interp-levers-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ROUNDS: ${{ inputs.rounds || '5' }}
+
+jobs:
+  levers:
+    name: ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: v8-ignition, jsvu: "", bin: "" }
+          - { mode: v8-sparkplug, jsvu: "", bin: "" }
+          - { mode: v8-maglev, jsvu: "", bin: "" }
+          - { mode: v8-full, jsvu: "", bin: "" }
+          # Pinned to the versions jsvu resolved in CI 46205752117 (research/engines-env).
+          - { mode: sm-interp, jsvu: "spidermonkey@162.0b3", bin: spidermonkey-162.0b3 }
+          - { mode: sm-blinterp, jsvu: "spidermonkey@162.0b3", bin: spidermonkey-162.0b3 }
+          - { mode: sm-baseline, jsvu: "spidermonkey@162.0b3", bin: spidermonkey-162.0b3 }
+          - { mode: sm-full, jsvu: "spidermonkey@162.0b3", bin: spidermonkey-162.0b3 }
+          - { mode: jsc-llint, jsvu: "javascriptcore@327978", bin: javascriptcore-327978 }
+          - { mode: jsc-baseline, jsvu: "javascriptcore@327978", bin: javascriptcore-327978 }
+          - { mode: jsc-dfg, jsvu: "javascriptcore@327978", bin: javascriptcore-327978 }
+          - { mode: jsc-full, jsvu: "javascriptcore@327978", bin: javascriptcore-327978 }
+          # Latest at run time; the version is recorded from ~/.jsvu/status.json.
+          - { mode: qjs, jsvu: "--engines=quickjs", bin: quickjs }
+          - { mode: hermes, jsvu: "--engines=hermes", bin: hermes }
+          - { mode: xs, jsvu: "--engines=xs", bin: xs }
+    env:
+      MODE: ${{ matrix.mode }}
+      JSVU_SPEC: ${{ matrix.jsvu }}
+      JSVU_BINARY: ${{ matrix.bin }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: Install the engine (jsvu 3.0.6)
+        if: matrix.jsvu != ''
+        run: |
+          npx --yes jsvu@3.0.6 --os=linux64 $JSVU_SPEC
+          ls -l ~/.jsvu/bin
+          echo "ENGINE_BIN=$HOME/.jsvu/bin/$JSVU_BINARY" >> "$GITHUB_ENV"
+      - run: lscpu | head -20
+      - run: node bench/interp/build.mjs
+      - name: Verify and time
+        run: node bench/interp/run.mjs --mode "$MODE" --rounds "$ROUNDS"
+      - name: Summary
+        if: always()
+        run: |
+          if ls .cache/interp/results/*.jsonl > /dev/null 2>&1; then
+            node bench/interp/analyze.mjs .cache/interp/results >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: interp-${{ matrix.mode }}
+          path: .cache/interp/results/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  report:
+    name: report
+    needs: levers
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: interp-*
+          path: artifacts
+          merge-multiple: true
+      - run: |
+          node bench/interp/analyze.mjs artifacts > interp-report.md
+          cat interp-report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interp-report
+          path: interp-report.md
