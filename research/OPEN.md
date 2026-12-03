@@ -4,7 +4,7 @@ A map, so a new study starts where the last one stopped. Each row names
 where its evidence lives. Research branches are not merged, so their
 reports, raw rounds and builds stay on the branch at the named commit. All
 timings are paired medians against Quant on the same runner, with A/A
-reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-02.
+reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-04.
 
 ## Read path
 
@@ -36,7 +36,7 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-02.
 | --- | --- | --- | --- |
 | H2: validation over a dense array of edges instead of the `nextDep` chain | Physical evidence (CI 46206822354; 6975P-C, 9V45, 9V74). `verify` matches the chain replica (0.90–1.13). vector/chain on the random layout: 0.33–0.36 at 4096 and 0.21–0.26 at 16384. On the ordered layout: 0.72–0.83 at 1024–4096, and near 1 or reversed elsewhere | `research/physical-validate` f334dae, PHYSICAL-VALIDATE.md | Not integrated. **Primary architectural experiment (V4), after H6.** Measure the whole life cycle, not vector against chain: T_dense = T_maintain + v·T_dense-validate against T_chain = v·T_chain-validate, over d (frontier width), v (validations between order changes) and k (rebuild rate). Crossover: v > T_maintain / (T_chain-validate − T_dense-validate) |
 | V1: early `nextDep` load / 2× unroll in the validation walk | **Closed, negative.** early 0.91–0.98 and unroll2 0.75–1.0 of chain (bimodal rounds, H6), A/A 0.97; vector 0.28–0.41 on random@1024–16384. Scheduling that keeps the linked representation does not close the gap: the `nextDep` chain is the critical path, so the gap is representation | LOG "Work stack and validation scheduling"; `research/v1-early-next` b0155b7, V1-EARLY-NEXT.md; i5-1235U, Node 25.2.0 | — |
-| V2/V3: mark witness / clean-prefix certificate to start `verify` past `firstDep` | **Closed as optimization.** The witness is provenance, not proof: it does not rule out an earlier D1 cause. The exact clean-prefix certificate is the observed-version check, which is the validation of that prefix, and carrying the witness needs persistent state | LOG "Work stack and validation scheduling" | Instrumentation only, as curiosity; not blocking design |
+| V2/V3: mark witness / clean-prefix certificate to start `verify` past `firstDep` | **Reopened; candidate.** A witness is provenance, but the exact singleton cause (one Node field, dropped by a second cause, a busy write or an unlink) is a certificate: validation starts at the cause and ends when it resolves unchanged. validate-wide Θ(d) → O(1) (0.002 at 4096), CI geomean 0.808 | LOG "Causal certificate"; `research/cs-exit-clean`, CI 47217547003; branch `perf/causal-validation` | Push-side retract postponed; D7 retry precision undecided |
 | H3: skip "scalar segments" in validation | Reduced to H2. A changed direct signal marks its consumer DIRTY (`write`), so `verify` runs it without validating any computed source. Watchers have WOKEN for this. A settled signal's version is compared only after a write that reached its consumer mid-run, and the loads of `from` and its flags are needed anyway to tell a signal from a computed. What remains is the walk, i.e. H2. | `src/kernel.ts` `write`, `verify`, `check` | — |
 | H5: hot metadata apart from edges | Physical evidence for validation: source references plus an `Int32Array` of observed versions run at 0.37–0.57 of a dense edge array at random@16384, and 0.56–0.69 at 4096. A pure numeric floor is 0.5–1.7 ns per edge | same | Second stage (V5), only if V4 pays. Keeping versions apart from the Edge doubles the observation state (tracking writes both), and adds version wrap/expiry maintenance |
 | V6: authoritative dense dependency order (no `prevDep`/`nextDep`, never relinked) | Not started. A new representation generation: T1/T2/T3/P5 and failed-attempt order must be proved again | — | Only if V4/V5 show that the pointer chain is the remaining physical cost |
@@ -93,7 +93,8 @@ Subject: alien-signals `next` (branch `cursor/near-optimal-signal-redesign-6a0e`
   unrolling). They leave the chain/vector gap in place (V1).
 - Richer verify frames or a register window over the work stack (WS3,
   WS4). They save no dependent load, or only a constant per walk.
-- A mark witness as a validation shortcut (V2/V3). The certificate is the
-  validation itself.
+- Research knobs as `const X: number = 0`. esbuild keeps them, the dead
+  branches stay in `verify`, and V8 stops inlining it; every causal
+  variant before 2026-12-04 measured that (LOG "Causal certificate").
 - Value history (A→B→A) as an execution cutoff. Out of contract under
   P1/P5; only a separate pure/memo semantics could use it.
