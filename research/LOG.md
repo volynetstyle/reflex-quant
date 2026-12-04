@@ -2942,3 +2942,31 @@ its persistent state is one Node field. Measured alone, that field is free.
     `firstSub.prevSub` is the subscriber tail.
   - **The real question.** Not where to hide the pointer, but the 8 bytes
     every signal and watcher carries for nothing.
+- **Slot and cause in one field** (`research/cs-witness`, on top of the
+  candidate). Node.slot and Node.cause are both exact edge certificates,
+  with opposite orientation:
+  - a slot is an indexing reader's outward edge (`from === node`);
+  - a cause is the inward edge whose mark alone made the node STALE
+    (`to === node`).
+
+  The immutable ends tell them apart, so one field, `Node.witness`, holds
+  either.
+  - **Priority.** A slot is tracking state, a cause an optimization. A
+    mark, a busy write or `start` never overwrites a slot, and `claim`
+    drops a cause instead of giving it back.
+  - **Overlap.** The bench corpus never makes them overlap: no cause is
+    displaced, because its only indexed workload reads signals. A wide
+    fuzz does: readers over 12–40 computed sources, read order driven by
+    values, writes inside computeds. Per 1000 programs it indexes 5809
+    times and displaces 18030 STALE causes. It diverges from main in none
+    of 3000 programs, and each of the five new mutants makes it diverge.
+  - **Pins.** test/witness.test.ts, one per mutant, killed in both modes.
+  - **Memory and code.** Node is main's size again (102.4 against
+    110.4 B/node measured on x64). verify stays 399 bytes.
+  - **Bench and CI.** Bench 47234365169: geomean 0.829, old suite 0.839,
+    the same as the candidate.
+    - The candidate's allocation tax is gone: mount-dispose@4096 1.00
+      (candidate 1.06/1.12), replace-all@1024 1.01 (1.05).
+    - The negative controls are unchanged: frontier-narrow 1.11–1.15,
+      diamonds@16–256 1.10–1.16, push.chain-cutoff-100 1.15.
+    - CI 47234359671 is green (macOS dropped from the matrix).
