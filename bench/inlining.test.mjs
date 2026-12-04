@@ -1,12 +1,10 @@
 // Code-shape guard for the validation walk. `verify` runs once per demand of
-// a pending computed; V8 inlines it into its callers only while its
-// bytecode stays under --max-inlined-bytecode-size (460 in V8 12-13). Past
-// that limit every demand pays a call and the walk loses its caller's
-// context: research variants that left dead code in `verify` measured a
-// 6-40% tax on chain-cutoff and frontier-narrow that was this, not their
-// mechanism. The budget keeps a margin, so a correct change to `verify` is
-// not silently a performance change; raising it is a decision with a CI
-// run behind it.
+// a pending computed, and V8 considers it for inlining only while its
+// bytecode stays under --max-inlined-bytecode-size (460 in V8 12-13).
+// Research variants that left dead code in `verify` crossed that limit and
+// were slower on chain-cutoff and frontier-narrow; removing the code made
+// them faster. That lost inlining was the cause is a hypothesis. The budget
+// keeps a margin; raising it is a decision with a CI run behind it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

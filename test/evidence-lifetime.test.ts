@@ -1,13 +1,16 @@
 // Pins for causal evidence: the edge whose mark alone made a node STALE.
 // The kernel uses it as a certificate that narrows the ordered interval a
-// validation checks (start at the cause, end once it resolves unchanged);
-// an independent earlier obligation invalidates it. Each pin fixes
+// validation checks: after a settled source the walk goes to the cause, and
+// ends once that is settled too. So a pin needs a settled source ("pad")
+// before or after the cause. An independent earlier obligation invalidates
+// the certificate. Each pin fixes
 // behaviour main had before the certificate existed. A push-side use
 // (retract, confirm) must keep them too. Rule: evidence may withdraw a
 // conservative question; it may not outlive its own lifetime as an
 // obligation. Mutants: research/mutants.mjs (retract-foreign-cause,
 // retract-same-cause-moved, confirm-as-dirty, busy-write-keeps-cause,
-// exit-ignores-mark, exit-keeps-old-cause).
+// second-cause-keeps-certificate, exit-ignores-mark, exit-keeps-old-cause,
+// interrupted-mark-keeps-cause).
 import { expect, it } from "vitest";
 import { compute, computed, read, set, signal } from "../src/index";
 
@@ -105,7 +108,8 @@ it("a write during the resolution of a cause outlives the cause's proof (P5, run
     if (read(s) > 0) set(x, read(s));
     return 0;
   });
-  const n = computed(() => compute(b) + read(x));
+  const pad = signal(0);
+  const n = computed(() => compute(b) + read(pad) + read(x));
   expect(compute(n)).toBe(0);
   set(s, 1);
   // n's cause is b. b runs during n's validation, proves unchanged, and has
@@ -122,22 +126,24 @@ it("a write during the resolution of a cause outlives the cause's proof (P5, cli
   });
   // b is validated, not run: its proof reaches n by the climb.
   const b = computed(() => compute(a));
-  const n = computed(() => compute(b) + read(x));
+  const pad = signal(0);
+  const n = computed(() => compute(b) + read(pad) + read(x));
   expect(compute(n)).toBe(0);
   set(s, 1);
   expect(compute(n)).toBe(1);
 });
 
-it("a cause left from an interrupted validation does not certify a later one (D8)", () => {
+it("a mark after an interrupted validation does not cover what that one still owes (D8)", () => {
   const s = signal(0);
   const t = signal(0);
+  const pad = signal(0);
   const x = computed(() => read(t) & 0);
   const y = computed(() => {
     if (read(s) === 1) throw new Error("y");
     return read(s);
   });
   const n = computed(() => {
-    const head = compute(x);
+    const head = compute(x) + read(pad);
     let tail: unknown;
     try {
       tail = compute(y);
@@ -158,6 +164,7 @@ it("a cause left from an interrupted validation does not certify a later one (D8
 });
 
 it("an in-pass obligation on a source read before the cause survives (P5)", () => {
+  const pad = signal(0);
   const s = signal(0);
   // b subscribes to s first, so a write to s marks n through b first.
   const b = computed(() => {
@@ -167,7 +174,7 @@ it("an in-pass obligation on a source read before the cause survives (P5)", () =
   // n reads s, then b, then writes s: its own observation of s is out of
   // date, and s comes before b, the cause the mark through b names.
   const n = computed(() => {
-    const value = read(s) + compute(b);
+    const value = read(pad) + read(s) + compute(b);
     set(s, value % 2);
     return value;
   });
@@ -175,4 +182,38 @@ it("an in-pass obligation on a source read before the cause survives (P5)", () =
   expect(compute(n)).toBe(1);
   expect(compute(b)).toBe(1);
   expect(compute(n)).toBe(2);
+});
+
+it("a cause left from an interrupted validation does not certify a later one (D8)", () => {
+  const pad = signal(0);
+  const t = signal(0);
+  const s = signal(0);
+  const x = computed(() => read(t));
+  const y = computed(() => {
+    if (read(s) === 1) throw new Error("y");
+    return 0;
+  });
+  const n = computed(() => read(pad) + compute(x) * 10 + compute(y));
+  expect(compute(n)).toBe(0);
+  // n's cause is y, whose run throws: the validation is interrupted.
+  set(s, 1);
+  expect(() => compute(n)).toThrow("y");
+  // x changes, then y recovers unchanged: y's proof does not cover x.
+  set(t, 1);
+  set(s, 2);
+  expect(compute(n)).toBe(10);
+});
+
+it("a second cause leaves no single cause to validate from (D1)", () => {
+  const pad = signal(0);
+  const s = signal(0);
+  const t = signal(0);
+  const q = computed(() => read(t));
+  const p = computed(() => read(s) & 0);
+  const n = computed(() => read(pad) + compute(q) + compute(p));
+  expect(compute(n)).toBe(0);
+  // p marks n first and cuts off; q, read before it, has changed.
+  set(s, 1);
+  set(t, 1);
+  expect(compute(n)).toBe(1);
 });
