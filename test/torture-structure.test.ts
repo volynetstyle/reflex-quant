@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { compute,
+import {
+  compute,
   computed,
   dispose,
   effect,
@@ -7,19 +8,11 @@ import { compute,
   set,
   signal,
 } from "../src/index";
-import {
-  idle,
-  stats,
-} from "../src/kernel";
+import { idle, stats } from "../src/kernel";
 import type { Node } from "../src/graph";
-import {
-  checkGraph,
-  edgeCount,
-  resetStats,
-} from "./support/graph";
+import { checkGraph, edgeCount, resetStats, slotOf } from "./support/graph";
 
-const range = (n: number) =>
-  Array.from({ length: n }, (_, i) => i);
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /**
  * The middle index first, then both ends inward: no bounded scan of the
@@ -27,14 +20,18 @@ const range = (n: number) =>
  */
 const scatter = (n: number) => {
   const half = n >> 1;
-  return [half, ...range(n - half - 1).map((i) => n - 1 - i), ...range(half).map((i) => half - 1 - i)];
+  return [
+    half,
+    ...range(n - half - 1).map((i) => n - 1 - i),
+    ...range(half).map((i) => half - 1 - i),
+  ];
 };
 
 beforeEach(resetStats);
 
 describe("torture: repeated failed frontiers", () => {
   it("a failed computed retains only the current attempt frontier", () => {
-    const choices = range(64).map(i => signal(i));
+    const choices = range(64).map((i) => signal(i));
     const pick = signal(0);
     const failing = signal(false);
 
@@ -103,9 +100,7 @@ describe("torture: tracking index under failure", () => {
 
     // Put the real reader deeper than SCAN in every subscriber list.
     const fillers = range(10).map(() =>
-      computed(() =>
-        sources.reduce((sum, source) => sum + read(source), 0),
-      ),
+      computed(() => sources.reduce((sum, source) => sum + read(source), 0)),
     );
 
     fillers.forEach(compute);
@@ -167,9 +162,7 @@ it("dispose during an indexed reordered pass restores every slot", () => {
   const sources = range(n).map(signal);
 
   const fillers = range(10).map(() =>
-    computed(() =>
-      sources.reduce((sum, source) => sum + read(source), 0),
-    ),
+    computed(() => sources.reduce((sum, source) => sum + read(source), 0)),
   );
 
   fillers.forEach(compute);
@@ -182,9 +175,7 @@ it("dispose during an indexed reordered pass restores every slot", () => {
   e = effect(() => {
     runs++;
 
-    const order = read(flip)
-      ? [...range(n)].reverse()
-      : range(n);
+    const order = read(flip) ? [...range(n)].reverse() : range(n);
 
     for (let k = 0; k < order.length; k++) {
       read(sources[order[k]!]!);
@@ -208,13 +199,10 @@ it("dispose during an indexed reordered pass restores every slot", () => {
   expect(node.firstDep).toBeNull();
 
   for (const source of sources as unknown as Node[]) {
-    expect(source.slot).toBeNull();
+    expect(slotOf(source)).toBeNull();
   }
 
-  checkGraph(
-    [flip, ...sources] as unknown as Node[],
-    "disposed indexed pass",
-  );
+  checkGraph([flip, ...sources] as unknown as Node[], "disposed indexed pass");
 
   for (const source of sources) {
     set(source, 999);
@@ -230,9 +218,7 @@ it("nested indexed failure restores the enclosing reader's slot state", () => {
 
   // Ensure both real readers are deep subscribers.
   const fillers = range(10).map(() =>
-    computed(() =>
-      sources.reduce((sum, source) => sum + read(source), 0),
-    ),
+    computed(() => sources.reduce((sum, source) => sum + read(source), 0)),
   );
   fillers.forEach(compute);
 
@@ -248,7 +234,7 @@ it("nested indexed failure restores the enclosing reader's slot state", () => {
   const inner = computed(() => {
     const order = read(innerTick) ? scattered : normal;
 
-    if ((sources[0] as unknown as Node).slot !== null) {
+    if (slotOf(sources[0] as unknown as Node) !== null) {
       innerSawOuterIndex = true;
     }
     let sum = 0;
@@ -311,7 +297,7 @@ it("nested indexed failure restores the enclosing reader's slot state", () => {
   expect(stats.indexes).toBeGreaterThanOrEqual(2);
 
   for (const source of sources as unknown as Node[]) {
-    expect(source.slot).toBeNull();
+    expect(slotOf(source)).toBeNull();
   }
 
   checkGraph(

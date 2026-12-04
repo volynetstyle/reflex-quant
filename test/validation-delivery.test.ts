@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import type { Node } from "../src/graph";
-import { compute,
+import { slotOf } from "./support/graph";
+import {
+  compute,
   batch,
   computed,
   dispose,
@@ -138,7 +140,7 @@ it("hands off pending validation for an edge added during indexed tracking (RQ1b
     let value = 0;
     if (read(reorder)) {
       read(pivot);
-      indexedAttachment ||= (pivot as unknown as Node).slot !== null;
+      indexedAttachment ||= slotOf(pivot as unknown as Node) !== null;
       value = compute(source);
     }
     for (const input of inputs) read(input);

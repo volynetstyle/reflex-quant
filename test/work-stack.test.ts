@@ -13,7 +13,7 @@ import {
   stackLength,
   write,
 } from "../src/kernel";
-import { checkGraph, deps, indexAfter } from "./support/graph";
+import { checkGraph, deps, indexAfter, slotOf } from "./support/graph";
 
 const signal = (value: number) => createNode(null, value, 0);
 const computed = (fn: () => unknown) => createNode(fn, undefined, Flag.Dirty);
@@ -69,7 +69,7 @@ describe("displaced slot cells", () => {
             for (const s of t & 1 ? [...sources].reverse() : sources)
               sum += read(s) as number;
             indexAfter(c, sources[t & 1 ? 0 : sources.length - 1]!);
-            const cells = shared.map((s) => s.slot);
+            const cells = shared.map((s) => slotOf(s));
             expect(
               cells.every(
                 (e, i) => e !== null && e.from === shared[i] && e.to === c,
@@ -83,7 +83,9 @@ describe("displaced slot cells", () => {
                 if (outcome !== "caught" || level !== 1) throw error;
                 caught++;
               } finally {
-                expect(shared.every((s, i) => s.slot === cells[i])).toBe(true);
+                expect(shared.every((s, i) => slotOf(s) === cells[i])).toBe(
+                  true,
+                );
                 restored++;
               }
             } else if (armed) {
@@ -151,9 +153,9 @@ describe("displaced slot cells", () => {
       read(tick);
       for (const s of sources) read(s);
       indexAfter(outer, sources[sources.length - 1]!);
-      const cells = sources.map((s) => s.slot);
+      const cells = sources.map((s) => slotOf(s));
       read(inner);
-      expect(sources.every((s, i) => s.slot === cells[i])).toBe(true);
+      expect(sources.every((s, i) => slotOf(s) === cells[i])).toBe(true);
       return read(sources[0]!);
     });
     read(outer);

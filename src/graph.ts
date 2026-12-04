@@ -29,19 +29,21 @@ export interface Node {
    * ends at null); a backward walk must stop at firstSub, or it loops.
    */
   firstSub: Edge | null;
-  /** While a reader indexes: this node's edge into that reader. */
-  slot: Edge | null;
   /** Successful runs; edges born since the last one are tentative. */
   gen: Generation;
   /**
-   * Causal certificate, meaningful only while STALE: the one edge whose
-   * mark made this node STALE, or null when a second cause, a direct write
-   * while it ran (P5) or an interrupted validation made it unknown. With a
-   * certificate every other source is settled at its observed version, so
-   * a validation may start at this edge and end once it resolves unchanged.
-   * Dropped when the edge is unlinked: it retains nothing.
+   * An exact edge certificate; its immutable ends tell which.
+   * - `witness.from === this` (slot): while a reader indexes, this node's
+   *   edge into that reader. Tracking depends on it.
+   * - `witness.to === this` (cause), meaningful only while STALE: the one
+   *   edge whose mark made this node STALE. Every other source is then
+   *   settled at its observed version, so a validation may start at this
+   *   edge and end once it resolves unchanged. A second cause, a direct
+   *   write while it ran (P5) or an interrupted validation drops it.
+   * A slot displaces a cause, never the reverse: the cause is only an
+   * optimization. Dropped when the edge is unlinked: it retains nothing.
    */
-  cause: Edge | null;
+  witness: Edge | null;
 }
 
 export interface Edge {
@@ -154,9 +156,8 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
     firstDep: null,
     lastDep: null,
     firstSub: null,
-    slot: null,
     gen: 0,
-    cause: null,
+    witness: null,
   };
 }
 
@@ -227,7 +228,7 @@ export function settleDeps(c: Node): void {
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
 
-  if (e.to.cause === e) e.to.cause = null;
+  if (e.to.witness === e) e.to.witness = null;
 
   const s = e.from;
   const before = e.prevSub!;
