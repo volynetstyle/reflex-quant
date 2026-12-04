@@ -604,7 +604,20 @@ function start(n: Node, f: Flags): Edge | null {
   const w = n.witness;
 
   if (w !== null && w.to === n) {
-    if ((f & Flag.Unverified) === 0) return w;
+    if ((f & Flag.Unverified) === 0) {
+      const s = w.from;
+
+      // Another demand may have settled it already: unchanged, all are.
+      if (
+        (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 &&
+        s.ver === w.ver
+      ) {
+        if (__STATS__) stats.checks++;
+
+        return null;
+      }
+      return w;
+    }
 
     n.witness = null;
   }
