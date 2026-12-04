@@ -56,6 +56,30 @@ function frontier(name, width, cutoff, demanded, note) {
   };
 }
 
+function suffix(name, causes, settle, note) {
+  return {
+    [name]: {
+      note: `one demand over cut-off causes and N settled signals: ${note}`,
+      build(api, n) {
+        const s = api.signal(0);
+        const heads = range(causes).map(() => api.computed(() => api.readSignal(s) & 0));
+        const pads = range(n).map((k) => api.signal(k));
+        const c = api.computed(() => {
+          let t = 0;
+          for (let k = 0; k < heads.length; k++) t += api.compute(heads[k]);
+          for (let k = 0; k < pads.length; k++) t = (t + api.readSignal(pads[k])) & SMI;
+          return t;
+        });
+        api.compute(c);
+        return (i) => {
+          api.set(s, (i + 1) & 0xffff);
+          return ((settle ? api.compute(heads[0]) : 0) + api.compute(c)) & SMI;
+        };
+      },
+    },
+  };
+}
+
 /** family -> { note, mechanism, build(api, n) -> step } */
 export const families = {
   chain: {
@@ -104,6 +128,11 @@ export const families = {
   ...frontier("frontier-one", 16, true, () => 1, "one of N demanded; B cuts off"),
   ...frontier("frontier-changed", 16, false, (n) => n, "all N demanded; B changes (the cause is real)"),
   ...frontier("frontier-narrow", 1, true, (n) => n, "all N demanded, B their only source; B cuts off"),
+  // One demand with N settled signals after its causes. settled-cause: the
+  // one cause was already validated by another demand. two-causes: negative
+  // control, no certificate, so all N are compared.
+  ...suffix("settled-cause", 1, true, "its only cause was settled by another demand"),
+  ...suffix("two-causes", 2, false, "two causes, so no certificate"),
   diamonds: {
     note: "N chained diamonds below a cut-off head; the effect validates the tail (two causes per join)",
     build(api, n) {

@@ -19,31 +19,16 @@ const T = "kernel.ts";
 const H = "host.ts";
 const I = "index.ts";
 
-// Push-side evidence (research: causal STALE). Unlike the ablations below,
-// these mutants ADD a candidate mechanism, each without one condition its
-// proof needs, so the pins in test/evidence-lifetime.test.ts stay the gate
-// for any future retract or confirm. AMBIG (bit 8): a STALE computed that a
-// second cause reached. Set and cleared only on computed marks: left over on
-// a clean node it is merely conservative.
-const AMBIG = 256;
-const ambiguity = [K,
-  "        n.flags = f | Flag.Stale;\n        const subs = n.firstSub;\n        if (subs !== null) {\n          const next = e.nextSub;\n          if (next !== null) stack[top++] = next;\n          e = subs;\n          continue;\n        }\n      }\n      e = e.nextSub;",
-  `        n.flags = (f & ~${AMBIG}) | Flag.Stale;\n        const subs = n.firstSub;\n        if (subs !== null) {\n          const next = e.nextSub;\n          if (next !== null) stack[top++] = next;\n          e = subs;\n          continue;\n        }\n      } else n.flags = f | ${AMBIG};\n      e = e.nextSub;`];
-/** A direct write to a running computed is a cause of its own (P5 debt). */
-const busyCause = [K,
-  "      if ((f & Flag.Stale) === 0) {\n        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);",
-  `      if ((f & Flag.Watch) === 0) n.flags = f | ${AMBIG};\n      if ((f & Flag.Stale) === 0) {\n        n.flags |= Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);`];
-/** CHECKING marks the walk in production too, so evidence cannot cross it. */
-const walkInProduction = [
-  [K, "    : f & ~Flag.Validate;", "    : (f & ~Flag.Validate) | Flag.Checking;"],
-  [K, "                : sf & ~Flag.Validate;", "                : (sf & ~Flag.Validate) | Flag.Checking;"],
-  [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n      }", "        n.flags &= ~Flag.Checking;\n      }"],
-];
+// Causal certificate (Node.witness with witness.to === node): the edge whose mark alone made a node
+// STALE. Ablations below remove one condition that keeps it a proof; the
+// additive mutants here build a push-side use of it (retract, confirm) that
+// is missing one condition, so the pins in test/evidence-lifetime.test.ts
+// stay the gate for any future one.
 const commit = "  if ((n.gen & SETTLE) === 0) settleDeps(n);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}";
-/** A node proved unchanged (clean walk or cutoff) clears its subscribers' single-cause STALE. */
-const retract = (guard) => [
-  [K, "      }\n      // Climb; a parent whose child changed runs as well.",
-    "        if ((n.flags & Flag.Pending) === 0 && n.firstSub !== null) retract(n.firstSub);\n      }\n      // Climb; a parent whose child changed runs as well."],
+/** A node proved unchanged (clean walk or cutoff) clears the STALE it alone caused below. */
+const retract = (cond) => [
+  [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n      }",
+    "        if (__DEV__) n.flags &= ~Flag.Checking;\n        if ((n.flags & Flag.Pending) === 0 && n.firstSub !== null) retract(n.firstSub);\n      }"],
   [K, commit, `${commit.slice(0, -2)} else if ((n.flags & (Flag.Pending | Flag.Watch)) === 0 && n.firstSub !== null) retract(n.firstSub);
 }
 function retract(first: Edge): void {
@@ -53,7 +38,7 @@ function retract(first: Edge): void {
     while (e !== null) {
       const m: Node = e.to;
       const f = m.flags;
-      if ((f & Flag.Stale) !== 0 && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | ${AMBIG} | ${guard})) === 0) {
+      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) {
         m.flags = f & ~Flag.Stale;
         const subs = m.firstSub;
         if (subs !== null) {
@@ -71,12 +56,12 @@ function retract(first: Edge): void {
   }
 }`],
 ];
-/** A changed node turns its single-cause STALE subscribers DIRTY: a durable obligation. */
+/** A changed node turns the subscribers it alone made STALE DIRTY: a durable obligation. */
 const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Flag.Pending | Flag.Watch)) === 0) {
       for (let e = n.firstSub; e !== null; e = e.nextSub) {
         const m = e.to;
         const f = m.flags;
-        if ((f & Flag.Stale) !== 0 && (f & (${AMBIG} | Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Checking)) === 0) m.flags = f | Flag.Dirty;
+        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) m.flags = f | Flag.Dirty;
       }
     }
   }
@@ -85,13 +70,32 @@ const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Fl
 /** id, mechanism removed, then [file, find, replace] edits (each find unique). */
 export const mutants = [
   ["retract-foreign-cause", "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
-    ambiguity, busyCause, ...retract("0")],
-  ["retract-drops-inpass-debt", "evidence lifetime: a direct write to a running computed is a second cause, so a retract keeps its P5 debt",
-    ambiguity, ...walkInProduction, ...retract("Flag.Checking")],
+    ...retract("e.ver === e.from.ver")],
+  ["retract-same-cause-moved", "evidence lifetime: a retract needs an observation of the cause's current version, not only the cause's identity (P1)",
+    ...retract("m.witness === e")],
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
-    ambiguity, busyCause, ...walkInProduction, confirmAsDirty],
+    confirmAsDirty],
+  ["busy-write-keeps-cause", "causal certificate: a direct write to a running computed is an obligation of its own (P5), so no certificate survives it",
+    [K, "        n.flags = f | Flag.Stale | Flag.Ambiguous;", "        n.flags = f | Flag.Stale;"]],
+  ["second-cause-keeps-certificate", "causal certificate: a mark through a second edge leaves no single cause",
+    [K, "        n.flags = f | Flag.Ambiguous;\n      }\n      e = e.nextSub;", "      }\n      e = e.nextSub;"]],
+  ["exit-ignores-mark", "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
+    [K, "    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0\n  ) {", "    (n.flags & Flag.Ambiguous) === 0\n  ) {"]],
+  ["exit-keeps-old-cause", "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
+    [K, "  if (w !== null && w.to === n) n.witness = null;\n  const flags", "  const flags"]],
+  ["cause-displaces-slot", "witness: a first mark leaves an indexing reader's slot in place (tracking needs it; the cause is an optimization)",
+    [K, "          (f & Flag.Unverified) === 0 &&\n          (w === null || w.to === n)\n", "          (f & Flag.Unverified) === 0\n"]],
+  ["start-takes-slot", "witness: only an inward edge certifies a validation start; a slot is another reader's",
+    [K, "    w !== null &&\n    w.to === n &&\n", "    w !== null &&\n"]],
+  ["settled-cause-unversioned", "causal certificate: a settled cause ends a validation only at its observed version (P1)",
+    [K, "    if (!settled(w)) return w;", "    if ((w.from.flags & Flag.Pending) !== 0) return w;"]],
+  ["interrupted-mark-keeps-cause", "causal certificate: a mark of an interrupted node is not its only open question (D8)",
+    [K, "          (f & Flag.Unverified) === 0 &&\n", ""]],
+  ["claim-keeps-cause", "witness: a slot displaces a cause for good; giving it back would make it some source's slot",
+    [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", "  if (cell !== null) stack[top++] = cell;"]],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
-    [K, "        n.flags = f | Flag.Stale;\n        if ((f & Flag.Watch) !== 0) wake(n);", "        n.flags = f | Flag.Stale | Flag.Dirty;\n        if ((f & Flag.Watch) !== 0) wake(n);"]],
+    [K, "          n.flags = f | Flag.Stale;\n          wake(n);", "          n.flags = f | Flag.Stale | Flag.Dirty;\n          wake(n);"],
+    [K, "        n.flags = f | Flag.Stale | Flag.Ambiguous;", "        n.flags = f | Flag.Stale | Flag.Dirty;"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
     [K, "      n.flags = f | Flag.Dirty;\n    } else {\n      n.flags = f | Flag.Dirty | Flag.Stale;", "      n.flags = f;\n    } else {\n      n.flags = f | Flag.Stale;"]],
   ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
@@ -121,7 +125,7 @@ export const mutants = [
   ["no-mark", "LOG 28: a marked pass sets UNREAD on its unread suffix",
     [T, "    if (__STATS__) stats.indexed++;\n    u.ver = UNREAD;", "    if (__STATS__) stats.indexed++;"]],
   ["no-displaced", "save/restore of an enclosing run's slot cells",
-    [K, "  const cell = s.slot;\n  if (cell !== null) stack[top++] = cell;\n  s.slot = e;", "  s.slot = e;"]],
+    [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""]],
   ["no-unread", "UNREAD marking of the suffix while indexing",
     [K, "    if (unread) e.ver = UNREAD;\n", ""]],
   ["validate-tentative", "tentative edges excluded from watcher validation",
@@ -164,8 +168,8 @@ export const mutants = [
     [K, "  cursor = prevCursor;\n  const f = n.flags;", "  const f = n.flags;"]],
   ["busy-in-fail", "convention (truthful state): a failed activation ends (BUSY off, a run owed) before the call to its cleanup",
     [K, "    n.flags = (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty : 0);\n    fail(n, base, last);", "    fail(n, base, last);"],
-    [K, "  if (last !== null && last.from.slot === last) unindex(n, base);\n  if (n.fn === null) return detach(n);\n  const tentative",
-      "  if (last !== null && last.from.slot === last) unindex(n, base);\n  n.flags &= ~Flag.Busy;\n  if (n.fn === null) return detach(n);\n  n.flags |= Flag.Dirty;\n  const tentative"]],
+    [K, "  if (last !== null && last.from.witness === last) unindex(n, base);\n  if (n.fn === null) return detach(n);\n  const tentative",
+      "  if (last !== null && last.from.witness === last) unindex(n, base);\n  n.flags &= ~Flag.Busy;\n  if (n.fn === null) return detach(n);\n  n.flags |= Flag.Dirty;\n  const tentative"]],
   ["queued-before-grow", "convention (truthful state): a woken watcher is QUEUED only once it holds its slot, after the ring grew",
     [H, "  if (size > mask) grow();\n  queue[(head + size++) & mask] = w;\n  w.flags = flags | Flag.Queued;",
       "  w.flags = flags | Flag.Queued;\n  if (size > mask) grow();\n  queue[(head + size++) & mask] = w;"]],
@@ -184,7 +188,7 @@ export const mutants = [
   ["checking-kept-on-run", "C1 (development diagnostic): a node on the walk that runs leaves it as the run starts (folded into exec's store)",
     [K, "n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;", "const pending = __DEV__ && (n.flags & Flag.Watch) === 0 ? Flag.Pending : Flag.PendingMarked;\n  n.flags = (n.flags & ~pending) | Flag.Busy;"]],
   ["checking-kept-on-failure", "C1 (development diagnostic): a failed validation clears CHECKING along its walk",
-    [K, "        const flags = n.flags & ~(Flag.Validate | Flag.Checking);", "        const flags = n.flags & ~Flag.Validate;"]],
+    [K, "  const flags = n.flags & ~(Flag.Validate | Flag.Checking);", "  const flags = n.flags & ~Flag.Validate;"]],
   ["verify-busy-blind", "C1 (development diagnostic): validation fails on a source on the stack even when no push marked it again",
     [K, "          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {", "          if ((sf & Flag.Pending) === 0) {"]],
   ["check-busy-blind", "C1 (development diagnostic): watcher validation pulls a source on the stack, so it fails before the cleanup (P4)",
@@ -195,7 +199,7 @@ export const mutants = [
   ["disposed-run-climb", "W3: a node disposed during its validation is not run when the climb reaches it",
     [K, "        if (n.fn !== null) exec(n);\n      }", "        exec(n);\n      }"]],
   ["disposed-left-dirty", "W3: a failed walk leaves a node disposed during it with no pending validation",
-    [K, "      if (n.fn !== null) {\n        const flags = n.flags", "      {\n        const flags = n.flags"]],
+    [K, "      if (n.fn !== null) reopen(n);", "      reopen(n);"]],
   ["self-dispose-drops-value", "W3 (Q4): a computed disposed in its own successful run commits that run's value",
     [K, "  if (n.fn === null) return disposed(n, value);", "  if (n.fn === null) return detach(n);"]],
   ["self-dispose-keeps-cleanup", "W3 (Q4): a watcher disposed in its own run keeps no returned cleanup (retained memory)",
@@ -209,7 +213,7 @@ export const mutants = [
   ["no-trim-failed-validation", "a throwing validation releases capacity after unwinding its entries",
     [K, "      stack[top] = null;\n    }\n    trim();\n    throw error;", "      stack[top] = null;\n    }\n    throw error;"]],
   ["no-trim-unindex", "indexed execution releases capacity on normal, throwing and disposed exits, including direct watchers",
-    [K, "    cell.from.slot = cell;\n  }\n  trim();", "    cell.from.slot = cell;\n  }"]],
+    [K, "    cell.from.witness = cell;\n  }\n  trim();", "    cell.from.witness = cell;\n  }"]],
   ["no-settle", "SETTLE: a commit restamps its edges twice a cycle, so a wrapped generation never reads a committed edge as tentative",
     [K, "  if ((n.gen & SETTLE) === 0) settleDeps(n);", ""]],
   ["settle-once-a-cycle", "SETTLE: the restamp comes twice a cycle; once leaves an edge 2^30 - 1 behind just before it",
@@ -317,6 +321,7 @@ if (process.argv.includes("--validation")) {
   const delivery = "test/validation-delivery.test.ts";
   const rollover = "test/version-rollover.test.ts";
   const evidence = "test/evidence-lifetime.test.ts";
+  const witness = "test/witness.test.ts";
   const retry = "retries an interrupted validation on demand and preserves cutoff (D8)";
   const witnesses = [
     ["watcher-detach-keeps-chain", delivery, "ends a disposed watcher's validation after the current pull (Q1, changed)"],
@@ -328,10 +333,19 @@ if (process.argv.includes("--validation")) {
     ["no-check-restart", delivery, "rechecks a committed source made stale by a later source before cleanup (RQ3, P4)"],
     ["no-attachment-handoff", delivery, "checks a pending source on demand after the first computed subscription (RQ1b)"],
     ["retract-foreign-cause", evidence, "a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)"],
-    ["retract-drops-inpass-debt", evidence, "an in-pass obligation survives a source that resolves unchanged (P5)"],
+    ["retract-same-cause-moved", evidence, "a cause proved unchanged since its last change does not clear an observation from before that change (P1)"],
     ["confirm-as-dirty", evidence, "an earlier source that now throws interrupts validation after a later one changed (D1)"],
+    ["busy-write-keeps-cause", evidence, "an in-pass obligation on a source read before the cause survives (P5)"],
+    ["exit-ignores-mark", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, run path)"],
+    ["exit-ignores-mark", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, climb path)"],
+    ["second-cause-keeps-certificate", evidence, "a second cause leaves no single cause to validate from (D1)"],
+    ["interrupted-mark-keeps-cause", evidence, "a mark after an interrupted validation does not cover what that one still owes (D8)"],
+    ["exit-keeps-old-cause", evidence, "a cause left from an interrupted validation does not certify a later one (D8)"],
+    ["cause-displaces-slot", witness, "a first mark during an indexed run leaves the reader's slot in place"],
+    ["start-takes-slot", witness, "a source holding its reader's slot is validated from its first dependency"],
+    ["claim-keeps-cause", witness, "an indexed run drops a cause it displaces instead of giving it back"],
   ];
-  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover, evidence] });
+  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover, evidence, witness] });
   if (baseline.status !== 0 || baseline.total === 0 || baseline.failed.length || baseline.error) {
     throw new Error(`validation baseline failed in ${mode}: ${JSON.stringify(baseline)}`);
   }

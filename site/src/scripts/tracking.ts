@@ -1,6 +1,6 @@
 // The tracking lab's engine: it runs real reflex-quant and records, read by read, what the kernel
 // did to a consumer's dependency list. A public handle is the graph node itself (src/index.ts), so
-// the recorder reads the runtime's own fields (firstDep, nextDep, firstSub, slot, ver, gen). They
+// the recorder reads the runtime's own fields (firstDep, nextDep, firstSub, witness, ver, gen). They
 // are not an API: this file follows the kernel of the version the site ships, and
 // site/scripts/validate-tracking.mjs checks it against the kernel's research counters.
 //
@@ -8,6 +8,12 @@
 // `settle`, `slot`) on the nodes as they are just before a read, and says which proof settles it.
 // It changes nothing. The recorder brings a computed source up to date with `peek` first, so the
 // state it explains is the state the read's tracking half sees.
+
+/** A node's slot: its witness while that is an outward edge (an indexing reader's). */
+function slotOf(n: QNode): QEdge | null {
+  const w = n.witness;
+  return w !== null && w.from === n ? w : null;
+}
 
 /** The kernel's constants (src/graph.ts). */
 export const UNREAD = -1, SKIPPED = -2, SCAN = 8, TAIL = 2, MASK = 0x3fffffff;
@@ -18,7 +24,7 @@ export interface QEdge {
 }
 export interface QNode {
   flags: number; value: unknown; ver: number; fn: unknown;
-  firstDep: QEdge | null; lastDep: QEdge | null; firstSub: QEdge | null; slot: QEdge | null; gen: number;
+  firstDep: QEdge | null; lastDep: QEdge | null; firstSub: QEdge | null; witness: QEdge | null; gen: number;
 }
 
 /** What a read did to the list. */
@@ -77,7 +83,7 @@ export function explain(c: QNode, s: QNode, last: QEdge | null): Step {
 }
 
 function miss(c: QNode, s: QNode, last: QEdge | null, next: QEdge | null): Step {
-  if (last !== null && last.from.slot === last) return slot(c, s, {}, "slot");
+  if (last !== null && slotOf(last.from) === last) return slot(c, s, {}, "slot");
   const first = s.firstSub;
   if (first === null) return step("new", "nobody", { links: 1 });
   if (alien(first, c)) return step("new", "others", { links: 1 });
@@ -143,7 +149,7 @@ function settle(c: QNode, s: QNode, next: QEdge | null, found: { edge: QEdge | n
 
 /** An indexed pass's lookup: the source's slot holds the pair's edge, or the pair is absent. */
 function slot(c: QNode, s: QNode, counters: Step["counters"], proof: Proof, claimed?: Map<QNode, QEdge>, unread?: Set<QEdge>): Step {
-  const cell = claimed?.get(s) ?? s.slot;
+  const cell = claimed?.get(s) ?? slotOf(s);
   const n = add(counters, { lookups: 1 });
   if (cell !== null && cell.to === c) return take(cell, n, proof, {}, unread);
   // A new edge, claimed into the slot: a cell already there (an outer pass's) goes on the stack.
@@ -168,7 +174,7 @@ function indexWalk(c: QNode) {
   const claimed = new Map<QNode, QEdge>();
   for (let e = c.firstDep; e !== null; e = e.nextDep) {
     walked++;
-    if ((claimed.get(e.from) ?? e.from.slot) !== null) displaced++;
+    if ((claimed.get(e.from) ?? slotOf(e.from)) !== null) displaced++;
     claimed.set(e.from, e);
   }
   return { walked, displaced, claimed };
@@ -269,7 +275,7 @@ export function record(api: Api, opts: RecordOptions, build: (lab: Lab) => LabSt
           read: cursor !== null && k < cursor,
           unread: e.ver === UNREAD, skipped: e.ver === SKIPPED,
           // While a pass runs every edge it linked is new; after a failure they stay tentative.
-          tentative: e.gen === tentative, slot: e.from.slot === e,
+          tentative: e.gen === tentative, slot: slotOf(e.from) === e,
         });
       }
       const seenIds = seen.get(n) ?? new Map();
@@ -281,7 +287,7 @@ export function record(api: Api, opts: RecordOptions, build: (lab: Lab) => LabSt
       const s = byName.get(n)!;
       const subs: string[] = [];
       for (let e = s.firstSub; e !== null; e = e.nextSub) subs.push(names.get(e.to) ?? "?");
-      return { name: n, ver: s.ver, subs, slot: s.slot ? { owner: names.get(s.slot.to) ?? "?", id: id(s.slot) } : null };
+      return { name: n, ver: s.ver, subs, slot: slotOf(s) ? { owner: names.get(slotOf(s)!.to) ?? "?", id: id(slotOf(s)!) } : null };
     });
     return { lists, sources };
   };

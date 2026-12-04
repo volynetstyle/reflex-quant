@@ -59,7 +59,7 @@
     "format:check": "prettier --check src eslint.config.mjs .prettierrc.json",
     "test": "vitest run --config vitest.config.ts",
     "test:production": "vitest run --config vitest.config.ts --mode production",
-    "test:bench": "node --test bench/protocol.test.mjs",
+    "test:bench": "node --test bench/protocol.test.mjs bench/inlining.test.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "prepublishOnly": "npm run typecheck && npm run build && npm run check",
     "site": "npm --prefix site run build",

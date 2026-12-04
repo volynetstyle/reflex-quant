@@ -5,6 +5,14 @@ import { Flag } from "../../src/graph";
 import { index, stats } from "../../src/kernel";
 import type { Edge, Node } from "../../src/graph";
 
+/** The node's slot: its witness when that is an outward edge. */
+export function slotOf(n: Node): Edge | null {
+  // Main's separate field, for running these tests against QUANT_SRC=main.
+  if ("slot" in n) return (n as unknown as { slot: Edge | null }).slot;
+  const w = n.witness;
+  return w !== null && w.from === n ? w : null;
+}
+
 export function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
@@ -19,7 +27,7 @@ export function deps(n: Node): Node[] {
 export function indexAfter(c: Node, s: Node): Edge {
   for (let e = c.firstDep; e !== null; e = e.nextDep) {
     if (e.from !== s) continue;
-    if (s.slot !== e) index(c, e.nextDep);
+    if (slotOf(s) !== e) index(c, e.nextDep);
     return e;
   }
   throw new Error("indexAfter requires an accepted source read");
@@ -32,13 +40,17 @@ export function subs(n: Node): Node[] {
 }
 
 /** Positions of `nodes` in `pool`, for assertions that never print nodes. */
-export function indices(nodes: readonly Node[], pool: readonly Node[]): number[] {
+export function indices(
+  nodes: readonly Node[],
+  pool: readonly Node[],
+): number[] {
   return nodes.map((n) => pool.indexOf(n));
 }
 
 export function edgeCount(nodes: readonly Node[]): number {
   let count = 0;
-  for (const n of nodes) for (let e = n.firstDep; e !== null; e = e.nextDep) count++;
+  for (const n of nodes)
+    for (let e = n.firstDep; e !== null; e = e.nextDep) count++;
   return count;
 }
 
@@ -67,43 +79,79 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
   const inDeps = new Set<Edge>();
   const inSubs = new Set<Edge>();
   for (const n of list) {
-    check((n.flags & Flag.Busy) === 0, `${label}: node ${id(n)} still Flag.Busy`);
-    check(n.slot === null, `${label}: node ${id(n)} has a slot cell at rest`);
+    check(
+      (n.flags & Flag.Busy) === 0,
+      `${label}: node ${id(n)} still Flag.Busy`,
+    );
+    check(
+      slotOf(n) === null,
+      `${label}: node ${id(n)} has a slot cell at rest`,
+    );
     const seen = new Set<Node>();
     let prev: Edge | null = null;
     for (let e = n.firstDep; e !== null; e = e.nextDep) {
-      check(e.to === n, `${label}: deps edge of ${id(n)} points to ${id(e.to)}`);
+      check(
+        e.to === n,
+        `${label}: deps edge of ${id(n)} points to ${id(e.to)}`,
+      );
       check(e.prevDep === prev, `${label}: broken prevDep in ${id(n)}`);
-      check(!seen.has(e.from), `${label}: duplicate relation ${id(e.from)} -> ${id(n)}`);
+      check(
+        !seen.has(e.from),
+        `${label}: duplicate relation ${id(e.from)} -> ${id(n)}`,
+      );
       check(!inDeps.has(e), `${label}: edge in two deps lists`);
       seen.add(e.from);
       inDeps.add(e);
       prev = e;
     }
-    check(n.lastDep === prev, `${label}: lastDep of ${id(n)} is not its last edge`);
+    check(
+      n.lastDep === prev,
+      `${label}: lastDep of ${id(n)} is not its last edge`,
+    );
     prev = null;
     for (let e = n.firstSub; e !== null; e = e.nextSub) {
-      check(e.from === n, `${label}: subs edge of ${id(n)} comes from ${id(e.from)}`);
-      if (prev !== null) check(e.prevSub === prev, `${label}: broken prevSub in ${id(n)}`);
+      check(
+        e.from === n,
+        `${label}: subs edge of ${id(n)} comes from ${id(e.from)}`,
+      );
+      if (prev !== null)
+        check(e.prevSub === prev, `${label}: broken prevSub in ${id(n)}`);
       check(!inSubs.has(e), `${label}: edge in two subs lists`);
       inSubs.add(e);
       prev = e;
     }
-    check(n.firstSub === null || n.firstSub.prevSub === prev, `${label}: first subscriber of ${id(n)} does not point at its last one`);
+    check(
+      n.firstSub === null || n.firstSub.prevSub === prev,
+      `${label}: first subscriber of ${id(n)} does not point at its last one`,
+    );
     if (n.fn !== null && (n.flags & Flag.Pending) === 0) {
       for (let e = n.firstDep; e !== null; e = e.nextDep) {
         const f = e.from.flags;
-        check((f & Flag.Pending) === 0, `${label}: clean node ${id(n)} has an invalidated source ${id(e.from)}`);
-        check(e.ver === e.from.ver, `${label}: clean node ${id(n)} holds a stale version of source ${id(e.from)}`);
+        check(
+          (f & Flag.Pending) === 0,
+          `${label}: clean node ${id(n)} has an invalidated source ${id(e.from)}`,
+        );
+        check(
+          e.ver === e.from.ver,
+          `${label}: clean node ${id(n)} holds a stale version of source ${id(e.from)}`,
+        );
       }
     }
   }
-  check(inDeps.size === inSubs.size, `${label}: ${inDeps.size} deps edges vs ${inSubs.size} subs edges`);
-  for (const e of inDeps) check(inSubs.has(e), `${label}: edge ${id(e.from)} -> ${id(e.to)} missing from subs`);
+  check(
+    inDeps.size === inSubs.size,
+    `${label}: ${inDeps.size} deps edges vs ${inSubs.size} subs edges`,
+  );
+  for (const e of inDeps)
+    check(
+      inSubs.has(e),
+      `${label}: edge ${id(e.from)} -> ${id(e.to)} missing from subs`,
+    );
 }
 
 export function resetStats(): void {
-  for (const key of Object.keys(stats) as (keyof typeof stats)[]) stats[key] = 0;
+  for (const key of Object.keys(stats) as (keyof typeof stats)[])
+    stats[key] = 0;
 }
 
 export function snapshotStats(): typeof stats {

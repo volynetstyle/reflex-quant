@@ -1,7 +1,8 @@
 // Structural resource witnesses: follow graph pointers from a retained
 // handle through every node and edge graph field.
 import { describe, expect, it } from "vitest";
-import { compute,
+import {
+  compute,
   batch,
   computed,
   dispose,
@@ -14,7 +15,7 @@ import { compute,
 } from "../src/index";
 import type { Edge, Node } from "../src/graph";
 import { idle } from "../src/kernel";
-import { checkGraph, indexAfter } from "./support/graph";
+import { checkGraph, indexAfter, slotOf } from "./support/graph";
 
 const n = (handle: object) => handle as Node;
 
@@ -35,7 +36,7 @@ function graphReachable(root: Node): number {
         item.prevSub,
         item.nextSub,
       );
-    else pending.push(item.firstDep, item.slot, item.firstSub, item.lastDep);
+    else pending.push(item.firstDep, item.witness, item.firstSub, item.lastDep);
   }
   return seen.size;
 }
@@ -44,7 +45,7 @@ function released(handle: object): void {
   const c = n(handle);
   expect(c.fn === null).toBe(true);
   expect(c.firstDep === null).toBe(true);
-  expect(c.slot === null).toBe(true);
+  expect(slotOf(c) === null).toBe(true);
 }
 
 describe("disposed dependency retention", () => {
@@ -119,10 +120,10 @@ describe("disposed dependency retention", () => {
           const cn = n(c);
           const edge = indexAfter(cn, n(sources[0]!));
           dispose(c);
-          expect(edge.from.slot === edge && cn.firstDep !== null).toBe(true);
+          expect(slotOf(edge.from) === edge && cn.firstDep !== null).toBe(true);
           read(fresh);
           read(sources[0]!);
-          expect(edge.from.slot === edge).toBe(true);
+          expect(slotOf(edge.from) === edge).toBe(true);
           if (throws) throw new Error("self-dispose");
         }
         return sum;

@@ -122,7 +122,7 @@ const decompose = {
       let t = 0;
       for (let k = 0; k < order.length; k++) {
         const s = ps[order[k]];
-        const cell = s.slot;
+        const cell = s.witness;
         if (cell.to === c) {
           cell.ver = s.ver;
           t++;
@@ -160,7 +160,7 @@ const decompose = {
       let last = null;
       for (let k = 0; k < order.length; k++) {
         const s = ps[order[k]];
-        const cell = s.slot;
+        const cell = s.witness;
         cell.ver = s.ver;
         const next = last === null ? c.firstDep : last.nextDep;
         if (next !== cell) move(c, cell, last, next);

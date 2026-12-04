@@ -130,12 +130,17 @@ export function write(s: Node, value: unknown): boolean {
     if (__STATS__) stats.marks++;
 
     if ((f & Flag.Busy) !== 0) {
-      // Running: it may not have read s yet, so versions decide.
-      if ((f & Flag.Stale) === 0) {
-        n.flags = f | Flag.Stale;
+      // Running: it may not have read s yet, so versions decide. The write
+      // is an obligation of its own (P5) that no marked cause covers.
+      if ((f & Flag.Watch) !== 0) {
+        if ((f & Flag.Stale) === 0) {
+          n.flags = f | Flag.Stale;
+          wake(n);
+        }
+      } else {
+        n.flags = f | Flag.Stale | Flag.Ambiguous;
 
-        if ((f & Flag.Watch) !== 0) wake(n);
-        else {
+        if ((f & Flag.Stale) === 0) {
           const subs = n.firstSub;
 
           if (subs !== null) mark(subs);
@@ -193,9 +198,20 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = f | Flag.Stale;
+        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
 
-        const subs = n.firstSub;
+        // Its cause. An interrupted validation has none (D8), and a slot (an
+        // indexing reader's edge) keeps its place.
+        const w: Edge | null = n.witness;
+
+        if (
+          w !== e &&
+          (f & Flag.Unverified) === 0 &&
+          (w === null || w.to === n)
+        )
+          n.witness = e;
+
+        const subs: Edge | null = n.firstSub;
 
         if (subs !== null) {
           const next = e.nextSub;
@@ -205,6 +221,9 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
+      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
+        // A second cause: the first no longer certifies (see `advance`).
+        n.flags = f | Flag.Ambiguous;
       }
       e = e.nextSub;
     }
@@ -341,6 +360,9 @@ function pull(root: Node): void {
  * even when no push marked it again, since its version is not yet a fact.
  * The store that consumes the validation flags sets CHECKING. `exec` clears
  * CHECKING as it sets BUSY. Production builds omit this active marker.
+ *
+ * A run of settled sources is crossed by `advance`, which a causal certificate
+ * reduces to one edge: it narrows the ordered interval D1 has to check.
  */
 function verify(root: Node, f: Flags): void {
   root.flags = __DEV__
@@ -359,12 +381,14 @@ function verify(root: Node, f: Flags): void {
 
           if (__STATS__) stats.checks++;
 
-          // A settled, unchanged source loops back on its own edge: had it
-          // shared the comparison after `exec`, V8 would reload the walk's
-          // edge from a stack slot on every source.
+          // A settled, unchanged source: only here, with more sources after
+          // it, can a certificate save work. Every other path is the plain
+          // ordered walk.
           if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
             if (s.ver === e.ver) {
               e = e.nextDep;
+
+              if (e !== null) e = advance(n, e);
               continue;
             }
           } else {
@@ -416,12 +440,7 @@ function verify(root: Node, f: Flags): void {
     }
   } catch (error) {
     for (;;) {
-      // D8: reopen this path to a later push. A direct write during
-      // validation or a failed execution can already have established DIRTY.
-      if (n.fn !== null) {
-        const flags = n.flags & ~(Flag.Validate | Flag.Checking);
-        n.flags = (flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;
-      }
+      if (n.fn !== null) reopen(n);
       if (top === base) break;
       n = (stack[--top] as Edge).to;
       stack[top] = null;
@@ -429,6 +448,20 @@ function verify(root: Node, f: Flags): void {
     trim();
     throw error;
   }
+}
+
+/**
+ * An interrupted validation of `n` (D8): reopen its path to a later push,
+ * with no cause to start from. A direct write during the validation or a
+ * failed execution can already have established DIRTY.
+ */
+function reopen(n: Node): void {
+  const w = n.witness;
+
+  if (w !== null && w.to === n) n.witness = null;
+
+  const flags = n.flags & ~(Flag.Validate | Flag.Checking);
+  n.flags = (flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;
 }
 
 /**
@@ -557,7 +590,7 @@ export function exec(n: Node): void {
   cursor = prevCursor;
   const f = n.flags;
 
-  if (last !== null && last.from.slot === last) unindex(n, base);
+  if (last !== null && last.from.witness === last) unindex(n, base);
 
   n.flags = f & ~Flag.Busy;
 
@@ -575,6 +608,46 @@ export function exec(n: Node): void {
     n.value = value;
     bump(n);
   }
+}
+
+/**
+ * Where the validation of `n` goes on at `e`, after a settled, unchanged
+ * source: at its cause, or nowhere once that is settled and unchanged too,
+ * because the certificate covers every other source. Certificate: one edge
+ * made `n` STALE, and nothing marked `n` since this walk took it up (P5).
+ * Without one, at the next source that is pending or changed. This loop runs
+ * no user code.
+ */
+function advance(n: Node, e: Edge): Edge | null {
+  const w = n.witness;
+
+  if (
+    w !== null &&
+    w.to === n &&
+    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0
+  ) {
+    if (!settled(w)) return w;
+    if (__STATS__) stats.checks++;
+
+    return null;
+  }
+  let next: Edge | null = e;
+
+  while (next !== null && settled(next)) {
+    if (__STATS__) stats.checks++;
+
+    next = next.nextDep;
+  }
+  return next;
+}
+
+/** The edge's source is up to date, at the version the edge observed. */
+function settled(e: Edge): boolean {
+  const s = e.from;
+
+  return (
+    (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 && s.ver === e.ver
+  );
 }
 
 /**
@@ -600,7 +673,7 @@ function disposed(n: Node, value: unknown): void {
  * edges earlier failed runs left behind.
  */
 function fail(n: Node, base: number, last: Edge | null): void {
-  if (last !== null && last.from.slot === last) unindex(n, base);
+  if (last !== null && last.from.witness === last) unindex(n, base);
 
   if (n.fn === null) return detach(n);
 
@@ -682,20 +755,22 @@ export function index(c: Node, next: Edge | null): void {
  * A cell's immutable `from` is its source, so the cell alone is enough.
  */
 export function claim(s: Node, e: Edge): void {
-  const cell = s.slot;
+  const cell = s.witness;
 
-  if (cell !== null) stack[top++] = cell;
-  s.slot = e;
+  // A displaced slot is given back; a displaced cause is dropped.
+  if (cell !== null && cell.from === s) stack[top++] = cell;
+
+  s.witness = e;
 }
 
 /** Clear the run's slots, give back the cells it displaced. */
 function unindex(n: Node, base: number): void {
-  for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.slot = null;
+  for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.witness = null;
 
   while (top > base) {
     const cell = stack[--top] as Edge;
     stack[top] = null;
-    cell.from.slot = cell;
+    cell.from.witness = cell;
   }
   trim();
 }
@@ -754,7 +829,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   // An indexed pass owns its cursor's source slot. Nested passes restore it.
-  if (last !== null && last.from.slot === last) return slot(c, s, last, next);
+  if (last !== null && last.from.witness === last)
+    return slot(c, s, last, next);
   const first = s.firstSub;
 
   // Absent, whatever the unread suffix mode: a source nobody reads, or one
@@ -905,7 +981,7 @@ function settle(
 function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (__STATS__) stats.lookups++;
 
-  const cell = s.slot;
+  const cell = s.witness;
 
   if (cell !== null && cell.to === c) return take(c, cell, s, last, next);
   attach(c, s, last, next);
