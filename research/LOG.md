@@ -2807,7 +2807,8 @@ its persistent state is one Node field. Measured alone, that field is free.
 - **Statement.** Causal evidence is not merely provenance. It is a
   certificate that narrows the ordered validation interval. Independent
   earlier obligations invalidate it.
-- **Mechanism** (`Node.cause`):
+- **Mechanism, first form** (`Node.cause`; the current form is in
+  "Certificate on demand" below):
   - **`mark`.** The first mark of a computed records the edge it came
     through. A mark through another edge drops it, and a repeat through the
     same edge keeps it.
@@ -2828,7 +2829,9 @@ its persistent state is one Node field. Measured alone, that field is free.
   - a write while the node runs drops it;
   - an interrupted validation leaves UNVERIFIED, which `start` refuses.
 - **Asymptotics.**
-  - A cut-off cause among d settled sources turns from Θ(d) into O(1).
+  - A cut-off cause among d settled sources turns from Θ(d) into O(1). In
+    this form not when another demand had already settled the cause: the
+    sources after it were still compared, Θ(d).
   - validate-wide@4096: 0.514 with the start only, 0.002 with the exit.
   - pull.validate-wide-256: 0.027.
   - frontier@4096: 0.068. Each of N subscribers skips its 15 settled
@@ -2841,8 +2844,9 @@ its persistent state is one Node field. Measured alone, that field is free.
     ambiguity.
   - **Pointer variant.** It needs identity and `e.ver === e.from.ver`.
   - **Cost and value.** It cost frontier-one 2.2× and chain-cutoff up to
-    +45%. With causal validation it is nearly redundant: frontier@4096 is
-    0.063 with retract against 0.068 without. It is postponed.
+    +45%, in builds that also carried dead code. Its remaining value is
+    not established: frontier@4096 is bimodal without it (0.07 or 0.15).
+    It is postponed.
   - **Contract question.** Retract also lets later marks reach watchers
     whose validation failed: 9 of 30k fuzz programs ran extra D7 retries.
     D7 retry precision is a contract decision, not an optimization, and it
@@ -2861,17 +2865,18 @@ its persistent state is one Node field. Measured alone, that field is free.
 - **Fuzz.** A differential fuzz against main ran 60k programs: dynamic
   reads, cutoffs, writes inside computeds, failures, effects. The candidate
   diverges in none.
-- **Measurement contamination.** Every variant run before 2026-12-04
-  (CI 47176279553 through 47215074431) measured code shape, not the
-  mechanism.
+- **Measurement contamination.** The variant runs before 2026-12-04 that
+  carried research knobs (CI 47176279553 through 47215074431) measured code
+  shape together with the mechanism.
   - **Cause.** esbuild keeps research knobs declared as
     `const RETRACT: number = 0` (also LAZY, EXIT) as variables. The retract
     hooks and the LAZY ternaries stayed in the bundle, and `verify` grew to
     533–607 bytes of bytecode, past V8's `--max-inlined-bytecode-size`
-    (460; main 383). V8 stopped inlining it.
-  - **Taxes that came from this.** chain-cutoff 1.1–1.45,
-    frontier-narrow 1.3–1.5, stable.wide-256 1.13, and the "write
-    barrier" and "ascent-edge" hypotheses. None of them is the mechanism's.
+    (460; main 383). That lost inlining caused the slowdown is a
+    hypothesis: the traces are from Node 25 and the timings from Node 22.
+  - **Taxes measured in those builds.** chain-cutoff 1.1–1.45,
+    frontier-narrow 1.3–1.5, stable.wide-256 1.13. Clean builds were
+    lower but still above main, so part of them is the mechanism's.
   - **Clean runs.** With the dead code physically removed:
 
     | run | geomean | frontier-narrow | chain-cutoff | validate-wide@4096 |
@@ -2970,3 +2975,50 @@ its persistent state is one Node field. Measured alone, that field is free.
     - The negative controls are unchanged: frontier-narrow 1.11–1.15,
       diamonds@16–256 1.10–1.16, push.chain-cutoff-100 1.15.
     - CI 47234359671 is green (macOS dropped from the matrix).
+
+### Certificate on demand (2026-12-04)
+
+The first form sent every validation through `start` and every resolved
+source through `past`, so nodes with nothing to skip paid too. The walk is
+now main's ordered walk. The certificate is consulted only past a settled,
+unchanged source that has more sources after it (`advance`).
+
+- **Model.**
+  - `witness` is exact edge evidence. It may stay in place after losing its
+    authority.
+  - `Ambiguous` says it is not the only cause: a second edge marked the
+    node, or a direct write reached it while it ran (P5). The next first
+    mark clears it.
+  - `Unverified` says the ordered proof was interrupted (D8). That also
+    drops the cause, and the next mark records none.
+  - `advance` gives the next edge that can still matter. With an
+    unambiguous cause that is the cause, or nothing once it is settled.
+    Otherwise it is the next pending or changed source.
+- **Closed gap.** A cause settled by another demand: 1025 checks became 2 at
+  d = 1024 (`settled-cause`).
+- **Two CI runs each against main** (PR form: 47334773755, 47341569105; this
+  form: 47344369919, 47347767135):
+
+  | | PR form | on demand |
+  | --- | --- | --- |
+  | geomean without settled-cause | 0.840, 0.837 | 0.825, 0.837 |
+  | push.chain-cutoff-100 | 1.18, 1.17 | 1.02, 1.03 |
+  | chain-cutoff@16–64 | 1.10–1.20 | 1.02–1.06 |
+  | frontier-narrow | 1.09–1.18 | 0.97–1.10 |
+  | diamonds@16–256 | 1.12–1.25 | 1.05–1.17 |
+  | two-causes | 1.00–1.06 | 0.98–1.12 |
+  | frontier-changed | 0.75–0.84 | 0.63–0.85 |
+  | settled-cause@4096 | 0.99, 0.99 | 0.004, 0.003 |
+
+  The geomean gain of the first run did not repeat.
+- **Where the remaining price is.** `research/cs-mark-ablation`
+  (CI 47348188336) removes the cause bookkeeping from `mark` alone. `advance`
+  and `verify` are unchanged, and no certificate ever holds. frontier-narrow,
+  diamonds and chain-cutoff return to 0.99–1.02. So the price is the
+  bookkeeping in `mark`, not `advance` or layout.
+- **Rejected.** One comparison path in `verify` for settled and executed
+  sources: two-causes 1.21–1.44. Dropping the last-dependency test in the
+  old `past`: no gain.
+- **Pins.** The old pins no longer reached the certificate, and five mutants
+  survived until a settled source was added to them. Two pins are new.
+- **Principle.** ARCHITECTURE.md, "Who pays for an asymptotic mechanism".

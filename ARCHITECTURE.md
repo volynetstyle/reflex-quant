@@ -229,6 +229,23 @@ change compilation. Compare production bundles repeatedly, including narrow
 stable reads and negative controls, before accepting a hot-path reshape.
 Record regressions and rejected candidates with the evidence for the result.
 
+### Who pays for an asymptotic mechanism
+
+**If a mechanism improves the asymptotics, try to charge its overhead only
+where the asymptotics have already collapsed.** There a constant is small next
+to the work saved. Everywhere else it is a pure tax.
+
+- Keep the general path as it was without the mechanism. Consult the mechanism
+  only where there is work it can skip.
+- Move unavoidable bookkeeping from the general path to the moment of use.
+- Measure negative controls: workloads where the mechanism cannot help.
+
+Example: a causal certificate lets validation skip settled sources. `verify`
+walks from `firstDep` and asks for the certificate (`advance`) only after a
+settled source that has more sources after it. Chains and single-source nodes
+never ask. `mark` still records the cause for every computed. An ablation puts
+the remaining price there (research/LOG.md, "Certificate on demand").
+
 ## Conventions
 
 An implementation choice may remain for determinism or reproducibility even when the contract does not require it.
