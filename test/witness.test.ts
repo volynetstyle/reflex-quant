@@ -3,8 +3,9 @@
 // Node.witness. The slot is tracking state; the cause is an optimization. So
 // every write of a cause must leave a slot in place, and a slot may displace
 // a cause for good. Each pin builds the overlap inside an indexed run.
-// Mutants: cause-displaces-slot, second-cause-drops-slot,
-// busy-write-drops-slot, start-takes-slot, claim-keeps-cause.
+// Mutants: cause-displaces-slot, start-takes-slot, claim-keeps-cause. A
+// second cause and a busy write set UNVERIFIED and do not touch the field;
+// their pins stay as the gate for any change that would.
 import { expect, it } from "vitest";
 import { Flag } from "../src/graph";
 import type { Node } from "../src/graph";

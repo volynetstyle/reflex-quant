@@ -198,7 +198,6 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        if (__STATS__) stats.firstCauses++;
         n.flags = f | Flag.Stale;
 
         // A slot (an indexing reader's edge) keeps its place.
@@ -589,28 +588,24 @@ export function exec(n: Node): void {
 
 /**
  * Where a validation of `n` (flags `f`, before the walk consumed them)
- * starts: at its cause when the certificate holds, so the settled prefix
- * before it is not compared. Certificate: STALE through exactly that edge
- * and no interrupted validation. Without one the walk starts at the first
- * dependency and drops a cause left from an earlier mark, so `past` cannot
- * end it there.
+ * starts: at its cause when that certifies it (not UNVERIFIED), so the
+ * settled prefix before it is not compared. Otherwise the walk starts at the
+ * first dependency and drops the cause, so `past` cannot end it there.
  */
 function start(n: Node, f: Flags): Edge | null {
   const w = n.witness;
 
   if (w !== null && w.to === n) {
-    if ((f & Flag.Unverified) === 0) {
-      if (__STATS__) stats.causalStarts++;
-      return w;
-    }
+    if ((f & Flag.Unverified) === 0) return w;
+
     n.witness = null;
   }
   return n.firstDep;
 }
 
 /**
- * The edge after `e`, a source of `n` that resolved unchanged during the
- * walk. When `e` is `n`'s certified cause the rest is settled and the walk
+ * The edge after `e`, an unchanged source of `n` in its validation. When `e`
+ * is `n`'s certified cause the rest is settled and the walk
  * of `n` ends, unless the resolution marked `n` again: a mark or a write
  * there is an obligation the certificate does not cover (P5). At the last
  * dependency the walk ends anyway. Kept out of `verify` for its inlining
@@ -619,10 +614,9 @@ function start(n: Node, f: Flags): Edge | null {
 function past(n: Node, e: Edge): Edge | null {
   const next = e.nextDep;
 
-  if (next !== null && e === n.witness && (n.flags & Flag.Pending) === 0) {
-    if (__STATS__) stats.causalExits++;
+  if (next !== null && e === n.witness && (n.flags & Flag.Pending) === 0)
     return null;
-  }
+
   return next;
 }
 
@@ -734,10 +728,8 @@ export function claim(s: Node, e: Edge): void {
   const cell = s.witness;
 
   // A displaced slot is given back; a displaced cause is dropped.
-  if (cell !== null) {
-    if (cell.from === s) stack[top++] = cell;
-    else if (__STATS__ && (s.flags & Flag.Stale) !== 0) stats.causesClaimed++;
-  }
+  if (cell !== null && cell.from === s) stack[top++] = cell;
+
   s.witness = e;
 }
 
