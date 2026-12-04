@@ -11,6 +11,8 @@ import { pathToFileURL } from "node:url";
 import { fan } from "../src/scripts/cause.ts";
 import { alienPass } from "../src/scripts/reorder.ts";
 import { alienBoard, climb, quantBoard, rebuilt } from "../src/scripts/standings.ts";
+import { listenerCart, quantCart, unit } from "../src/scripts/flicker-model.ts";
+import { alienLib, form, quantLib } from "../src/scripts/typo-model.ts";
 import { record } from "../src/scripts/tracking.ts";
 import { SCENARIOS } from "../src/scripts/tracking-scenarios.ts";
 import { trace } from "../src/scripts/xray-trace.ts";
@@ -80,3 +82,26 @@ for (let k = 0; k < 2000; k++) {
   list = model.list; order = next; relinked += n;
 }
 console.log(`2000 leaderboard changes: quant rebuilt 0 connections, alien-signals ${relinked}; same results`);
+
+// The flickering cart: both carts end on the right total, only the listeners show wrong ones.
+const hand = listenerCart(3), cart = quantCart(dev, 3);
+const wrong = { hand: 0, quant: 0 };
+for (let k = 0; k < 2000; k++) {
+  const n = 1 + int(6);
+  for (const [name, c] of [["hand", hand], ["quant", cart]]) {
+    const from = c.painted.length;
+    c.set(n);
+    wrong[name] += c.painted.slice(from).filter((v) => v !== n * unit(n)).length;
+    assert.equal(c.painted.at(-1), n * unit(n), `${name} must settle on the right total`);
+  }
+}
+assert.equal(wrong.quant, 0);
+assert.ok(wrong.hand > 0);
+
+// The typo: quant comes back after every fix. alien-signals 3.2.1 does not; if a new version does,
+// this fails and the page's text has to change.
+const typed = ["4", "4x", "46", "x", "47", "48"];
+const q1 = form(quantLib(dev), "45"), a1 = form(alienLib(alien), "45");
+for (const t of typed) { q1.type(t); a1.type(t); if (!Number.isNaN(Number(t))) assert.equal(q1.shown(), `€${t * 3}`); }
+assert.equal(a1.shown(), "€12", "alien-signals recovered after an error: update the typo example");
+console.log(`cart: ${wrong.hand} wrong totals shown by listeners, 0 by quant; typo: quant recovers, alien-signals stays on ${a1.shown()}`);

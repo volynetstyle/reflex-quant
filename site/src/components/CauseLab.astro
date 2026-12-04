@@ -1,11 +1,12 @@
 ---
 // The causal certificate of 1.4.0 on 256 sensors (scripts/cause.ts, checked against the kernel's counters).
 import "../styles/anatomy.css";
+import SpeedTest from "./SpeedTest.astro";
 ---
 <figure class="panel bleed" data-cause>
   <div class="c-lanes">
-    <div><div class="c-h"><span>Check every source in order</span><b data-c-n-walk>0</b></div><div class="c-grid" data-c-walk></div></div>
-    <div><div class="c-h"><span>Reflex Quant, from the cause</span><b data-c-n-jump>0</b></div><div class="c-grid" data-c-jump></div></div>
+    <div><div class="c-h"><span>Check every sensor in order</span><b data-c-n-walk>0</b></div><div class="c-grid" data-c-walk></div></div>
+    <div><div class="c-h"><span>Reflex Quant</span><b data-c-n-jump>0</b></div><div class="c-grid" data-c-jump></div></div>
   </div>
   <p class="panel-note" aria-live="polite" data-c-said>256 sensors feed one alarm. Change one of them.</p>
   <div class="panel-bar">
@@ -13,7 +14,8 @@ import "../styles/anatomy.css";
     <button type="button" data-c="two">Change two at once</button>
     <span>or click a sensor</span>
   </div>
-  <figcaption>Each cell is one dependency of the alarm; a lit cell is one the check looked at. Quant looks at the first source, asks for the certificate, checks the cause, and is done soon after: at most four looks, for any number of sensors. The right side replays the kernel's rule on the live nodes, and its counts are checked against the kernel's own counter.</figcaption>
+  <SpeedTest jobs={[["One of 4,096 sensors moves", "sensors"]]} />
+  <figcaption>Each cell is a sensor; a lit cell is one that was checked. Quant needs at most four checks here, however many sensors there are. Its side is worked out from the live graph and tested against the engine's own counter.</figcaption>
 </figure>
 <script>
   import "../scripts/cause-lab";

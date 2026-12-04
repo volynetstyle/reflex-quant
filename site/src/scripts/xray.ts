@@ -60,7 +60,7 @@ function mount(root: HTMLElement) {
     }
     const old = f.edges.filter((e) => e.saw !== e.now);
     $("[data-x-debt]").textContent = old.length ? `versions that moved since they were read: ${old.map((e) => `${e.from}→${e.to} saw v${e.saw}, now v${e.now}`).join(" · ")}` : "every edge is at its source's version";
-    $("[data-x-note]").textContent = f.note;
+    $("[data-x-note]").textContent = root.classList.contains("raw") ? f.note : f.plain;
     $("[data-x-log]").textContent = f.log.length ? f.log.map((l) => `› ${l}`).join("\n") : "console: nothing printed yet";
     $("[data-x-pos]").textContent = `${at + 1} / ${frames.length}`;
     root.querySelectorAll<HTMLElement>("[data-l]").forEach((el) => el.classList.toggle("hl", el.dataset.l !== "" && el.dataset.l === f.line));
@@ -74,6 +74,7 @@ function mount(root: HTMLElement) {
     if (a === "play") { if (!p.running && at === frames.length - 1) go(0); p.toggle(); return; }
     p.stop(); go(a === "next" ? at + 1 : at - 1);
   });
+  $("[data-x-raw]").addEventListener("change", (e) => { root.classList.toggle("raw", (e.target as HTMLInputElement).checked); draw(); });
   scrub.addEventListener("input", () => { p.stop(); go(+scrub.value); });
   draw();
   onScreen(root, (v) => { if (!v) p.stop(); }, p.play, 0.5);

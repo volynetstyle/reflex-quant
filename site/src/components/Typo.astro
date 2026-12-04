@@ -1,0 +1,23 @@
+---
+// A typo and its fix on two real libraries (scripts/typo.ts).
+import "../styles/anatomy.css";
+import "../styles/story.css";
+import { RUN } from "../bench";
+const LANES = [["quant", "Reflex Quant"], ["alien", `alien-signals ${RUN.alien}`]];
+---
+<figure class="panel" data-typo>
+  <label class="ty-in">Price of one seat: € <input type="text" value="45" inputmode="text" autocomplete="off" spellcheck="false" /></label>
+  <div class="duo">
+    {LANES.map(([k, name]) => <div><span>{name}: three seats</span><b data-ty-sum={k}>€135</b><p aria-live="polite" data-ty-say={k}>Up to date.</p></div>)}
+  </div>
+  <div class="panel-bar">
+    <button type="button" data-ty="typo">Make a typo</button>
+    <button type="button" data-ty="fix">Fix it</button>
+    <button type="button" data-ty="reset">Start over</button>
+  </div>
+  <figcaption>The same program on both libraries, live. Seen on alien-signals {RUN.alien}, the latest version when this was written. It may be intended, or change.</figcaption>
+  <noscript><p class="note">This example runs both libraries in the browser and needs JavaScript.</p></noscript>
+</figure>
+<script>
+  import "../scripts/typo";
+</script>

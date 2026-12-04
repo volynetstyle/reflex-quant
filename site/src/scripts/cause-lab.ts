@@ -16,8 +16,8 @@ function mount(root: HTMLElement) {
     const { seen } = sensors.move(ids);
     for (const lane of [walk, jump]) lane.forEach((c, k) => (c.className = ids.includes(k) ? "src" : ""));
     $("[data-c-said]").textContent = ids.length === 1
-      ? `Sensor ${ids[0] + 1} moved by one degree and is still far below the limit. One edge made the alarm STALE, so that edge is proof: every other source is where the alarm left it.`
-      : `Sensors ${ids.map((i) => i + 1).join(" and ")} changed. With two causes neither is proof of the rest, so Quant checks every source in order, like any other runtime.`;
+      ? `Sensor ${ids[0] + 1} moved by one degree and is still far below the limit. Only one connection raised the question, so every other sensor must be where the alarm left it.`
+      : `Sensors ${ids.map((i) => i + 1).join(" and ")} changed. Now neither speaks for the rest, so Quant checks every sensor in order.`;
     const order = Array.from({ length: N }, (_, k) => k), t0 = performance.now(), PER = 5.5;
     const frame = (now: number) => {
       const t = still ? 1e9 : now - t0;

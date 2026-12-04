@@ -12,7 +12,9 @@ interface QNode { flags: number; value: unknown; ver: number; firstDep: QEdge | 
 export const BITS = { stale: 1, dirty: 2, busy: 4, unverified: 8, watch: 16, checking: 32, ambiguous: 64, queued: 128 };
 export interface NodeView { flags: number; value: string; ver: number; cause: string | null }
 export interface XFrame {
-  act: number; line: string; note: string;
+  act: number; line: string;
+  /** For the engine view, and for everyone. */
+  note: string; plain: string;
   nodes: Record<string, NodeView>;
   edges: { from: string; to: string; saw: number; now: number }[];
   running: string[]; log: string[];
@@ -36,7 +38,7 @@ export function trace(q: Api): XFrame[] {
   const frames: XFrame[] = [], running: string[] = [], log: string[] = [];
   let act = -1, on = false;
   const add = (id: string, n: any) => { nodes.set(id, n); names.set(n, id); return n; };
-  const snap = (line: string, note: string) => {
+  const snap = (line: string, note: string, plain: string) => {
     if (!on) return;
     const view: Record<string, NodeView> = {}, edges: XFrame["edges"] = [];
     for (const [id, n] of nodes) {
@@ -44,18 +46,21 @@ export function trace(q: Api): XFrame[] {
       view[id] = { flags: n.flags, value: id === "page" ? "" : String(n.value), ver: n.ver, cause: w !== null && w.to === n ? names.get(w.from)! : null };
       for (let e = n.firstDep; e !== null; e = e.nextDep) edges.push({ from: names.get(e.from)!, to: id, saw: e.ver, now: e.from.ver });
     }
-    frames.push({ act, line, note, nodes: view, edges, running: [...running], log: [...log] });
+    frames.push({ act, line, note, plain, nodes: view, edges, running: [...running], log: [...log] });
   };
   const body = <T>(id: string, fn: () => T) => () => {
     running.push(id);
     const outer = running.at(-2);
     snap(id, id === "page" ? "Every source was checked first; pay did change, so the effect runs, once."
       : outer ? `${outer} reads ${id}, which is DIRTY: ${id} runs inside that read. BUSY is set, DIRTY is consumed.`
-      : `${id} runs: BUSY is set, DIRTY is consumed.`);
+      : `${id} runs: BUSY is set, DIRTY is consumed.`,
+      id === "page" ? "The text on the button did change, so the page is updated. Once."
+      : outer ? `${outer} needs ${id}, so ${id} is worked out first.` : `${id} is worked out again.`);
     const before = nodes.get(id)?.value, v = fn();
     if (id !== "page") snap(id, Object.is(before, v)
       ? `${id} returns ${fmt(v)} again. Its version will not move, and that is the whole cutoff.`
-      : `${id} returns ${fmt(v)}, it held ${fmt(before)}. On return the value and its version are committed.`);
+      : `${id} returns ${fmt(v)}, it held ${fmt(before)}. On return the value and its version are committed.`,
+      Object.is(before, v) ? `${id} is ${fmt(v)}, the same as before. It has nothing new to tell.` : `${id} is now ${fmt(v)}. It was ${fmt(before)}.`);
     running.pop();
     return v;
   };
@@ -68,17 +73,20 @@ export function trace(q: Api): XFrame[] {
   const pay = add("pay", q.computed(body("pay", () => `${q.read(label)} €${q.read(total)}`)));
   add("page", q.effect(body("page", () => { const v = q.read(pay); if (on) log.push(v); })));
   on = true;
-  snap("", "At rest. Every edge holds the version its reader saw, and every version matches.");
+  snap("", "At rest. Every edge holds the version its reader saw, and every version matches.",
+    "Three seats, €60 each. The button says Pay €180.");
   for (const [k, v] of [4, 5].entries()) {
     act = k;
     const ran = frames.length;
     q.batch(() => {
       q.set(count, v);
-      snap(`a${k}`, `The write stored ${v}, moved count to v${nodes.get("count")!.ver} and only marked. Direct readers are DIRTY: they must run. Below them, STALE: something may have changed. The effect is QUEUED. No callback has run.`);
+      snap(`a${k}`, `The write stored ${v}, moved count to v${nodes.get("count")!.ver} and only marked. Direct readers are DIRTY: they must run. Below them, STALE: something may have changed. The effect is QUEUED. No callback has run.`,
+        `There are ${v} seats now. Quant marked everything that might be affected. Nothing has run yet.`);
     });
     const did = [...new Set(frames.slice(ran).flatMap((f) => f.running))];
     const not = ["price", "label", "total", "pay", "page"].filter((id) => !did.includes(id));
-    snap(`a${k}`, `Settled. Ran: ${did.join(", ")}.${not.length ? ` Did not run: ${not.join(" and ")}. ${k === 0 ? "The total is still 180, so there was nothing to tell them." : ""}` : ""}`);
+    snap(`a${k}`, `Settled. Ran: ${did.join(", ")}.${not.length ? ` Did not run: ${not.join(" and ")}. ${k === 0 ? "The total is still 180, so there was nothing to tell them." : ""}` : ""}`,
+      not.length ? `Done. The total is still €180, so ${not.join(" and ")} did not run.` : "Done. Everything that changed ran exactly once.");
   }
   return frames;
 }

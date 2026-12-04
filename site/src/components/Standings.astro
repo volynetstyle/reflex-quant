@@ -3,6 +3,7 @@
 import "../styles/anatomy.css";
 import "../styles/story.css";
 import { RUN } from "../bench";
+import SpeedTest from "./SpeedTest.astro";
 ---
 <figure class="panel st" data-standings>
   <div class="st-n">
@@ -20,10 +21,7 @@ import { RUN } from "../bench";
     <button type="button" data-st="one">One moves up</button>
     <button type="button" data-st="shuffle">Shuffle everyone</button>
   </div>
-  <div class="st-clock">
-    <button type="button" data-st="time">Measure the speed on your device</button>
-    <div data-st-time aria-live="polite"></div>
-  </div>
+  <SpeedTest jobs={[["One player moves up", "climb"], ["Nobody moves", "still"]]} />
   <figcaption>Both libraries run here, on the same code. A bright bar is a connection that was thrown away and created again. The speed test uses 256 players and runs each library on its own, in its production build.</figcaption>
   <noscript><p class="note">This example runs both libraries in the browser and needs JavaScript.</p></noscript>
 </figure>

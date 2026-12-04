@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import Install from "../components/Install.astro";
 import BenchmarkSummary from "../components/BenchmarkSummary.astro";
+import Typo from "../components/Typo.astro";
 import ScalingChart from "../components/ScalingChart.astro";
 import ReorderCallout from "../components/ReorderCallout.astro";
 import EvidenceLinks from "../components/EvidenceLinks.astro";
@@ -95,6 +96,11 @@ import "../styles/incident.css";
   </table>
   <p class="note">One model, one machine (Node 25.2.0, Quant 1.1.2), each port one reasonable way to write it. This is a probe of semantics and stack behaviour, not a ranking; the timings are in the folder's README.</p>
 
+  <h2>After an error</h2>
+  <p>A computed throws once, because someone mistyped a price. Then the price is corrected. In alien-signals 3.2.1 an effect that was waiting for that computed is not run again, whatever is written later. A direct read throws the first time and returns the old value after that.</p>
+  <Typo />
+  <p>Quant keeps the failed computation subscribed and runs it again on the next change or read (<a href={`${BLOB}/CONTRACT.md`}>F1, F4</a>). Preact Signals recovers here too.</p>
+
   <h2>Where alien-signals is faster</h2>
   <p>With many effects that each do very little. Waking 1,000 effects from one signal (<code>fan-out.effects-1000</code>) costs Quant {x("fan-out.effects-1000", "alien")} of alien-signals' time, and creating and disposing 100 of them (<code>lifecycle.mount-100</code>) {x("lifecycle.mount-100", "alien")}. On the other {AGG.n - 2} scenarios of this run Quant is ahead, and the gap grows as a program looks more like a graph: shared nodes, fan-in, changing read order.</p>
 
@@ -111,7 +117,7 @@ import "../styles/incident.css";
   <p>That is a cost if you want those features in the box, and the reason the runtime is small if you do not.</p>
 
   <h2>What Quant writes down</h2>
-  <p>What a computed depends on after it throws. Whether A → B → A is a change. What happens to a computation whose source is written while it runs. Whether an obligation to run survives a failure. Quant answers each of these in its <a href={`${BLOB}/CONTRACT.md`}>contract</a>, executes the answers against a specification on over 140,000 programs, and removes each mechanism in turn to check that a test notices. This page makes no claim about how alien-signals behaves in those cases; only that Quant's behaviour is specified and tested there.</p>
+  <p>What a computed depends on after it throws. Whether A → B → A is a change. What happens to a computation whose source is written while it runs. Whether an obligation to run survives a failure. Quant answers each of these in its <a href={`${BLOB}/CONTRACT.md`}>contract</a>, executes the answers against a specification on over 140,000 programs, and removes each mechanism in turn to check that a test notices. Apart from the cases shown above, this page makes no claim about how alien-signals behaves there.</p>
 
   <h2>When to choose which</h2>
   <p>Choose alien-signals if you want effect scopes in the library, a large user base, or the cheapest way to create and wake a great many effects. Choose Reflex Quant if your graphs reorder and share, if you want behaviour under failure written down, or if you want a runtime small enough to read in an afternoon and argue with.</p>

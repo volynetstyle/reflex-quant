@@ -19,9 +19,11 @@ import { VERSION } from "../version";
     <input type="range" min="0" value="0" aria-label="Moment" data-x-scrub />
     <span data-x-pos></span>
   </div>
+  <label class="x-more"><input type="checkbox" data-x-raw /> Show the engine's own flags and versions</label>
   <figcaption>
-    <span class="ink"><span><i></i>clean</span><span><i class="stale"></i>STALE: may have changed</span><span><i class="dirty"></i>DIRTY: must run</span><span><i class="running"></i>BUSY: running</span></span>
-    Nothing here is simulated. Each card shows a node of reflex-quant {VERSION} running in this page: its value, its version and the eight bits of its <code>flags</code> field, in the order of the table below. A bright edge is the one that made its reader STALE. The development build is used because it keeps field names; its CHECKING bit is a diagnostic the production build never sets.
+    <span class="ink"><span><i></i>at rest</span><span><i class="stale"></i>may have changed</span><span><i class="dirty"></i>must run</span><span><i class="running"></i>running</span></span>
+    This is reflex-quant {VERSION}, running in this page.{" "}
+    <span class="x-raw">Each card shows a node's value, its version and the eight bits of its <code>flags</code> field, in the order of the table in "The eight flags" below. A bright edge is the one that made its reader STALE. The development build is used because it keeps field names; its CHECKING bit is a diagnostic the production build never sets.</span>
   </figcaption>
 </figure>
 <script>

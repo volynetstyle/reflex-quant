@@ -1,0 +1,29 @@
+---
+// Event listeners show a wrong total for a moment; a signals graph does not (scripts/flicker.ts).
+import "../styles/anatomy.css";
+import "../styles/story.css";
+const LANES = [["hand", "Event listeners, by hand"], ["quant", "Reflex Quant"]];
+---
+<figure class="panel" data-flicker>
+  <p class="fl-count">Seats in the cart: <b data-fl-count>3 × €60</b></p>
+  <div class="duo">
+    {LANES.map(([k, name]) => (
+      <div>
+        <span>{name}</span>
+        <b data-fl-sum={k}>€180</b>
+        <p class="fl-log" data-fl-log={k}><span>nothing yet</span></p>
+        <p>Wrong totals shown: <strong data-fl-wrong={k}>0</strong><br />Repaints: <strong data-fl-paints={k}>0</strong></p>
+      </div>
+    ))}
+  </div>
+  <div class="panel-bar">
+    <button type="button" data-fl="play">▶ Play</button>
+    <button type="button" data-fl="more">Add a seat</button>
+    <button type="button" data-fl="less">Remove a seat</button>
+  </div>
+  <figcaption>Both carts run here. The steps are slowed down; in real life the wrong total flashes by, or is saved, or is sent to a server.</figcaption>
+  <noscript><p class="note">This example runs in the browser and needs JavaScript.</p></noscript>
+</figure>
+<script>
+  import "../scripts/flicker";
+</script>

@@ -51,3 +51,13 @@
 @media (max-width:600px){.fm{min-width:0;width:100%;table-layout:fixed}.fm th:first-child{width:56%}.fm th,.fm td{padding:5px 2px}.fm td{width:auto}
 .fm th[scope=row]{display:block;width:auto;font-size:13px}.fm th[scope=row] span{display:block}.fm .fm-h th{font-size:11px}.fm .fm-h th:first-child{white-space:normal}.fm .fm-h th+th{writing-mode:vertical-rl;text-align:left;vertical-align:bottom}
 .kept>div{grid-template-columns:96px 1fr}.kept li{padding:8px 11px}.kept ul{gap:6px}}
+
+/* Speed test on the reader's device (race.ts) */
+.clock{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.clock>button{font:600 13px var(--mono);padding:7px 13px;border:1px solid var(--edge);background:#000;color:var(--fg);cursor:pointer}.clock>button:hover{border-color:#eee}.clock>button:disabled{opacity:.6}
+.clock>div:empty{display:none}.clock section{margin-top:14px}.clock h4{margin:0 0 6px;font-size:15px}.clock p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.clock section div{display:grid;grid-template-columns:110px 1fr 76px;gap:10px;align-items:center;font:13px var(--mono);margin:4px 0}.clock section b{text-align:right}
+.clock i{height:12px;border-radius:0 4px 4px 0}.clock i.quant{background:var(--s-quant)}.clock i.alien{background:var(--s-alien)}
+/* X-ray: the engine's own fields are shown on request */
+[data-xray]:not(.raw) :is(.x-bit,.x-ver,.x-debt,.x-raw){display:none}[data-xray]:not(.raw) .x-val{font-size:16px;transform:translateY(8px)}
+.x-more{display:flex;align-items:center;gap:7px;font:13px var(--mono);margin-top:12px}.x-more input{accent-color:#eee}

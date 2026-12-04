@@ -62,44 +62,13 @@ function mount(root: HTMLElement) {
   const auto = player($("[data-st=auto]"), overtake, 1500, "Play");
   root.addEventListener("click", (e) => {
     const a = (e.target as Element).closest<HTMLElement>("[data-st]")?.dataset.st;
+    if ((e.target as Element).closest("[data-race]")) auto.stop();   // do not disturb the speed test
     if (a === "auto") auto.toggle();
     else if (a === "one") { auto.stop(); overtake(); }
     else if (a === "shuffle") { auto.stop(); shuffle(); }
-    else if (a === "time") void clock();
   });
   onScreen(root, (v) => { if (!v) auto.stop(); }, () => auto.play(), 0.4);
   draw();
-
-  // ---- timing: the production builds of both, on the reader's device
-  const clock = async () => {
-    const btn = $<HTMLButtonElement>("[data-st=time]"), out = $("[data-st-time]");
-    auto.stop(); btn.disabled = true; out.textContent = "Measuring…";
-    const html: string[] = [];
-    for (const [title, moves] of [["One player moves up", true], ["Nobody moves", false]] as const) {
-      const t = await measure(moves).catch(() => null);
-      if (!t) { out.textContent = "The speed test could not run in this browser."; btn.disabled = false; return; }
-      const max = Math.max(t.quant, t.alien);
-      const bar = (k: "quant" | "alien", name: string) => `<div><span>${name}</span><i class="${k}" style="width:${(t[k] / max) * 100}%"></i><b>${t[k].toFixed(2)} µs</b></div>`;
-      const r = t.alien / t.quant;
-      html.push(`<section><h4>${title}</h4>${bar("quant", "Reflex Quant")}${bar("alien", "alien-signals")}<p>${r > 1.1 ? `Quant is ${r.toFixed(1)}× faster here.` : r < 1 / 1.1 ? `alien-signals is ${(1 / r).toFixed(1)}× faster here.` : "About the same here."}</p></section>`);
-    }
-    out.innerHTML = html.join("");
-    btn.disabled = false; btn.textContent = "Measure again";
-  };
-}
-
-type Lib = "quant" | "alien";
-const clocked = (lib: Lib, moves: boolean) => new Promise<{ time: number; sum: number }>((done, fail) => {
-  const w = new Worker(new URL("./standings-clock.ts", import.meta.url), { type: "module" });
-  w.onmessage = (e) => { w.terminate(); done(e.data); };
-  w.onerror = (e) => { w.terminate(); fail(e); };
-  w.postMessage({ lib, moves });
-});
-/** Each library runs twice, once before and once after the other; its time is the mean of the two. */
-async function measure(moves: boolean): Promise<Record<Lib, number>> {
-  const a = await clocked("quant", moves), b = await clocked("alien", moves), c = await clocked("alien", moves), d = await clocked("quant", moves);
-  if (new Set([a.sum, b.sum, c.sum, d.sum]).size > 1) throw new Error("the two libraries disagree");
-  return { quant: (a.time + d.time) / 2, alien: (b.time + c.time) / 2 };
 }
 
 document.querySelectorAll<HTMLElement>("[data-standings]").forEach(mount);

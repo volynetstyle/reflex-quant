@@ -1,0 +1,13 @@
+---
+// Times reflex-quant and alien-signals on the reader's device (scripts/race.ts).
+import "../styles/anatomy.css";
+interface Props { jobs: [title: string, job: "climb" | "still" | "sensors"][] }
+const { jobs } = Astro.props;
+---
+<div class="clock" data-race={JSON.stringify(jobs)}>
+  <button type="button">Measure the speed on your device</button>
+  <div aria-live="polite"></div>
+</div>
+<script>
+  import "../scripts/race";
+</script>
