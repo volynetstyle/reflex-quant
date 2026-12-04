@@ -198,18 +198,7 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
-
-        // Its cause. An interrupted validation has none (D8), and a slot (an
-        // indexing reader's edge) keeps its place.
-        const w: Edge | null = n.witness;
-
-        if (
-          w !== e &&
-          (f & Flag.Unverified) === 0 &&
-          (w === null || w.to === n)
-        )
-          n.witness = e;
+        n.flags = f | Flag.Stale;
 
         const subs: Edge | null = n.firstSub;
 
@@ -221,9 +210,6 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
-        // A second cause: the first no longer certifies (see `advance`).
-        n.flags = f | Flag.Ambiguous;
       }
       e = e.nextSub;
     }
