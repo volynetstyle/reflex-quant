@@ -131,17 +131,16 @@ export function write(s: Node, value: unknown): boolean {
 
     if ((f & Flag.Busy) !== 0) {
       // Running: it may not have read s yet, so versions decide. The write
-      // is an obligation of its own (P5), independent of any marked cause.
-      if (__STATS__ && (f & Flag.Watch) === 0) stats.ambiguous++;
+      // is an obligation of its own (P5) that no marked cause covers.
+      if ((f & Flag.Watch) !== 0) {
+        if ((f & Flag.Stale) === 0) {
+          n.flags = f | Flag.Stale;
+          wake(n);
+        }
+      } else {
+        n.flags = f | Flag.Validate;
 
-      const w: Edge | null = n.witness;
-
-      if (w !== null && w.to === n) n.witness = null;
-      if ((f & Flag.Stale) === 0) {
-        n.flags = f | Flag.Stale;
-
-        if ((f & Flag.Watch) !== 0) wake(n);
-        else {
+        if ((f & Flag.Stale) === 0) {
           const subs = n.firstSub;
 
           if (subs !== null) mark(subs);
@@ -217,17 +216,9 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else {
-        // A second cause drops the certificate once; later visits of a node
-        // already without one store nothing.
-        const w: Edge | null = n.witness;
-
-        if (w !== e) {
-          if (w !== null && w.to === n) {
-            if (__STATS__) stats.ambiguous++;
-            n.witness = null;
-          }
-        } else if (__STATS__) stats.sameCause++;
+      } else if ((f & Flag.Unverified) === 0 && n.witness !== e) {
+        // A second cause: the first no longer certifies (see `start`).
+        n.flags = f | Flag.Unverified;
       }
       e = e.nextSub;
     }
@@ -608,7 +599,7 @@ function start(n: Node, f: Flags): Edge | null {
   const w = n.witness;
 
   if (w !== null && w.to === n) {
-    if ((f & (Flag.Stale | Flag.Unverified)) === Flag.Stale) {
+    if ((f & Flag.Unverified) === 0) {
       if (__STATS__) stats.causalStarts++;
       return w;
     }
