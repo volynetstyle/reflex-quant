@@ -1,62 +1,76 @@
-// Published broader benchmark, pinned so its scores remain attributable if the leaderboard changes.
+// Published benchmark figures. The CI data is src/bench.json, written by scripts/import-bench.mjs
+// from a run's artifacts; every aggregate and every ratio quoted on a page is computed from it here.
+import data from "./bench.json";
+
+// Broader benchmark, pinned so its scores remain attributable if the leaderboard changes.
 export const BROAD = {
-  date: "2026-11-10",
-  commit: "9a26a3bee200fe9610e19cc21e0b8e02730b5459",
-  snapshot: "https://github.com/volynetstyle/js-reactivity-benchmark/blob/9a26a3bee200fe9610e19cc21e0b8e02730b5459/index.html",
+  date: "2026-11-16",
+  commit: "12f169b0f7d25de343433e3199c27d0472136185",
+  snapshot: "https://github.com/volynetstyle/js-reactivity-benchmark/blob/12f169b0f7d25de343433e3199c27d0472136185/index.html",
   latest: "https://volynetstyle.github.io/js-reactivity-benchmark/",
-  quantVersion: "1.1.2",
+  quantVersion: "1.2.0",
   alienVersion: "3.2.1",
-  quant: "1.07",
+  quant: "1.03",
   alien: "1.20",
-  core: 33,
+  core: 34,
+  excluded: 2,
   total: 51,
 };
 
-// Scenario medians from CI benchmark run 43479214912 (reflex-quant 1.2.0, commit 85049b4, 2026-11-13).
-// Copied from the run's "scenarios *" job logs; aggregates below are computed, not typed.
-// The logs round to two decimals, so fan-out.effects-1000 (0.998 of the better rival) counts as
-// a tie here; research/HISTORY.md uses unrounded ratios and counts it among the wins.
 export const RUN = {
-  id: "43479214912",
-  url: "https://github.com/volynetstyle/reflex-quant/actions/runs/43479214912",
-  commit: "85049b4",
-  version: "1.2.0",
-  date: "2026-11-13",
-  // Five scenario jobs on four runner CPUs (EPYC 9V45, EPYC 9V74, Xeon 8573C, EPYC 7763);
-  // every ratio compares the three libraries inside one job, never across runners.
-  machine: "Node 22.23.4, 9 rounds; each ratio measured within one runner",
-  rivals: "Reflex bf71877, alien-signals 3.2.1",
+  id: data.run,
+  url: `https://github.com/volynetstyle/reflex-quant/actions/runs/${data.run}`,
+  commit: data.commit,
+  version: data.version,
+  date: "2026-12-04",
+  machine: `Node ${data.node.slice(1)}, ${data.rounds} rounds; every ratio pairs the same round on one runner`,
+  rivals: `Reflex ${data.reflex}, alien-signals ${data.alien}`,
+  alien: data.alien,
+  reflex: data.reflex,
 };
 
-/** [scenario, quant/best, quant/reflex, quant/alien] */
-export const ROWS: [string, number, number, number][] = [
-  ["reorder.rotate-256", 0.53, 0.53, 0.07],
-  ["batch.writes-32", 0.61, 0.61, 0.56],
-  ["edit.insert-one-256", 0.7, 0.7, 0.14],
-  ["shared-chaotic.64x32", 0.73, 0.73, 0.24],
-  ["replace-half.256", 0.74, 0.74, 0.63],
-  ["branch.switch-100", 0.82, 0.82, 0.46],
-  ["diamond.8x8", 0.99, 0.99, 0.72],
-  ["fan-out.effects-1000", 1.0, 0.97, 1.0],
-  ["fan-in.1024", 1.06, 1.06, 0.45],
-  ["fan-out.computeds-1000", 1.07, 1.07, 0.73],
-  ["lifecycle.mount-100", 1.1, 0.73, 1.1],
-  ["static.chain-100", 1.11, 1.11, 0.96],
-  ["reorder.reverse-8", 1.13, 1.13, 0.16],
-  ["stable.wide-256", 1.13, 1.13, 0.45],
-  ["stable.wide-8", 1.17, 1.17, 0.58],
-  ["value-sort.256x32", 1.19, 1.19, 0.3],
-  ["long-reorder.256", 1.2, 1.2, 0.19],
-  ["static.read-clean", 1.22, 1.1, 1.22],
-];
+/** Quant's time divided by a rival's: the paired median and its 95 % interval. */
+export type Ratio = [median: number, lo: number, hi: number];
+export interface Row { id: string; note: string; reflex: Ratio; alien: Ratio; /** Against the faster rival. */ best: Ratio }
 
-const geo = (i: number) => Math.exp(ROWS.reduce((s, r) => s + Math.log(r[i] as number), 0) / ROWS.length);
+export const ROWS: Row[] = data.scenarios.map((s) => {
+  const reflex = s.reflex as Ratio, alien = s.alien as Ratio;
+  return { id: s.id, note: s.note, reflex, alien, best: reflex[0] > alien[0] ? reflex : alien };
+});
+
+const geo = (f: (r: Row) => number) => Math.exp(ROWS.reduce((t, r) => t + Math.log(f(r)), 0) / ROWS.length);
 const fmt = (x: number) => x.toFixed(2);
+
+/** A ratio quoted in prose: x("reorder.rotate-256", "reflex") -> "0.47". */
+export function x(id: string, rival: "reflex" | "alien" | "best") {
+  const row = ROWS.find((r) => r.id === id);
+  if (!row) throw new Error(`no scenario ${id} in bench.json`);
+  return fmt(row[rival][0]);
+}
+
+/** The smallest and largest median over the scenarios that only reorder reads. */
+const PURE = ["reorder.rotate-256", "reorder.reverse-8", "long-reorder.256", "value-sort.256x32"];
+export const reorders = (rival: "reflex" | "alien") => {
+  const v = ROWS.filter((r) => PURE.includes(r.id)).map((r) => r[rival][0]);
+  return `${fmt(Math.min(...v))} to ${fmt(Math.max(...v))}`;
+};
+
 export const AGG = {
   n: ROWS.length,
-  best: fmt(geo(1)),
-  reflex: fmt(geo(2)),
-  alien: fmt(geo(3)),
-  faster: ROWS.filter((r) => r[1] < 1).length,
-  within25: ROWS.filter((r) => r[1] <= 1.25).length,
+  best: fmt(geo((r) => r.best[0])),
+  reflex: fmt(geo((r) => r.reflex[0])),
+  alien: fmt(geo((r) => r.alien[0])),
+  /** The whole interval is below 1 against both rivals. */
+  faster: ROWS.filter((r) => r.reflex[2] < 1 && r.alien[2] < 1).length,
+  /** The whole interval is above 1 against at least one rival. */
+  slower: ROWS.filter((r) => r.reflex[1] > 1 || r.alien[1] > 1).length,
+  worst: fmt(Math.max(...ROWS.map((r) => r.best[0]))),
+};
+
+/** Growth families: [N, quant, reflex, alien] in ns per step. */
+export type Point = [n: number, quant: number, reflex: number, alien: number];
+export const scaling = (family: string) => {
+  const f = (data.scaling as Record<string, { note: string; points: number[][] }>)[family];
+  if (!f) throw new Error(`no scaling family ${family} in bench.json`);
+  return f.points as Point[];
 };

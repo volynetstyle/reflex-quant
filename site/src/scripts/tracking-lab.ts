@@ -1,7 +1,7 @@
 // UI of the tracking lab. Picking a scenario runs it on the real reflex-quant the site ships
 // (tracking.ts records the runtime's own nodes after every read); the controls replay the
 // recorded frames. Nothing on screen is a model: chips are edge objects, numbered by identity.
-import * as quant from "reflex-quant";
+import * as quant from "reflex-quant/inspect";
 import { record, type Api, type EdgeView, type Frame, type Kind, type ListView, type Step } from "./tracking";
 import { SCENARIOS, type Scenario } from "./tracking-scenarios";
 import { still, within } from "./util";
@@ -80,9 +80,9 @@ function sayRead(c: string, s: string, ex: Step, over?: string): string {
         ? `${k} This run is marked: ${C}'s edge is ${S}'s ${nth(ex.at!)} subscriber and unread, so it moves to the cursor. One lookup.`
         : `${k} This run is marked: ${S}'s subscribers hold ${C}'s edge, read already. A repeat.`;
     case "slot":
-      if (ex.kind === "move") return `${k} This run is indexed: <code>${s}.slot</code> holds ${C}'s edge, unread, so it moves to the cursor. One load.`;
-      if (ex.kind === "repeat") return `${k} This run is indexed: <code>${s}.slot</code> holds ${C}'s edge, read already. A repeat.`;
-      return `${k} This run is indexed: <code>${s}.slot</code> holds no edge of ${C}, so the edge is absent. A new one, claimed into the slot${ex.displaced ? "; the cell there goes on the work stack" : ""}.`;
+      if (ex.kind === "move") return `${k} This run is indexed: <code>${s}.witness</code> holds ${C}'s edge, unread, so it moves to the cursor. One load.`;
+      if (ex.kind === "repeat") return `${k} This run is indexed: <code>${s}.witness</code> holds ${C}'s edge, read already. A repeat.`;
+      return `${k} This run is indexed: <code>${s}.witness</code> holds no edge of ${C}, so the edge is absent. A new one, claimed into the slot${ex.displaced ? "; the cell there goes on the work stack" : ""}.`;
   }
 }
 
@@ -103,7 +103,7 @@ function mount(root: HTMLElement) {
     const cls = `tl-e${e.read ? " read" : ""}${ahead}${e.unread ? " u" : ""}${e.skipped ? " sk" : ""}${e.tentative ? " tent" : ""}${e.slot ? " slot" : ""}${now}${over}${born}`;
     const ver = sc.versions ? `<i class="tl-v">v${e.ver < 0 ? "?" : e.ver}</i>` : "";
     const marks = `${e.unread ? '<i class="tl-m">u</i>' : ""}${e.skipped ? '<i class="tl-m">s</i>' : ""}`;
-    const title = `edge #${e.id}: ${e.src} → ${l.name}; ${e.unread ? "unread (marked)" : e.skipped ? "skipped once" : `saw ${e.src} at v${e.ver}`}${e.tentative ? "; not committed" : ""}${e.slot ? `; in ${e.src}.slot` : ""}`;
+    const title = `edge #${e.id}: ${e.src} → ${l.name}; ${e.unread ? "unread (marked)" : e.skipped ? "skipped once" : `saw ${e.src} at v${e.ver}`}${e.tentative ? "; not committed" : ""}${e.slot ? `; in ${e.src}'s slot` : ""}`;
     return `<span class="${cls}" data-key="${e.id}" title="${esc(title)}"><b>${esc(e.src)}</b><sub>#${e.id}</sub>${marks}${ver}</span>`;
   };
 

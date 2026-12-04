@@ -2,67 +2,63 @@
 import Base from "../layouts/Base.astro";
 import BenchmarkSummary from "../components/BenchmarkSummary.astro";
 import ScenarioChart from "../components/ScenarioChart.astro";
+import ScalingChart from "../components/ScalingChart.astro";
 import EvidenceLinks from "../components/EvidenceLinks.astro";
 import { BLOB, href } from "../site";
-import { BROAD, RUN } from "../bench";
+import { AGG, BROAD, RUN, reorders, x } from "../bench";
 ---
 <Base
   path="/benchmarks/"
   title="JavaScript Signals Benchmark: Reflex Quant vs alien-signals vs Reflex"
   headline="JavaScript Signals Benchmark"
-  description="Published JavaScript signals benchmarks for Reflex Quant, alien-signals and other libraries: broader leaderboard, targeted CI results, methodology and limitations."
+  description="Published JavaScript signals benchmarks for Reflex Quant, alien-signals and Reflex: scenarios with intervals, growth with graph size, a broader leaderboard, method and limits."
 >
-  <p class="lede">Two complementary views of Reflex Quant performance: a broader JavaScript reactivity leaderboard and this project's targeted CI suite. Each has its own workloads, versions and scoring method.</p>
+  <p class="lede">How fast Reflex Quant {RUN.version} is, where it is not, and how far the numbers can be trusted.</p>
 
-  <h2>Broader JS Reactivity Benchmark</h2>
-  <p>In the <a href={BROAD.snapshot}>published {BROAD.date} snapshot</a>, Reflex Quant {BROAD.quantVersion} ranked first on the family-balanced core score among the eligible implementations. This benchmark is maintained by Quant's author.</p>
+  <h2>Eighteen scenarios</h2>
+  <p>Quant {RUN.version}, alien-signals {RUN.alien} and Reflex <code>{RUN.reflex}</code>, measured on {RUN.date} in <a href={RUN.url}>CI run {RUN.id}</a> at commit <code>{RUN.commit}</code>.</p>
+  <BenchmarkSummary />
+  <ScenarioChart />
+
+  <h2>Where Quant is ahead</h2>
+  <ul class="fingers">
+    <li><strong>Changing read order.</strong> Rotating 256 reads takes {x("reorder.rotate-256", "reflex")} of Reflex's time and {x("reorder.rotate-256", "alien")} of alien-signals'. Quant moves the edges it has; <a href={href("/dynamic-dependency-tracking/")}>the counters show it without a clock</a>.</li>
+    <li><strong>Batched writes.</strong> 32 writes and one effect take {x("batch.writes-32", "best")} of the faster rival's time. A batch only delays effects; there is no transaction to open or commit.</li>
+    <li><strong>Edited lists.</strong> Inserting one source among 256 takes {x("edit.insert-one-256", "best")}, replacing half of them {x("replace-half.256", "best")}. An edge is allocated only when it is new.</li>
+    <li><strong>Branches.</strong> Switching 100 conditional computeds takes {x("branch.switch-100", "best")}.</li>
+  </ul>
+
+  <h2>Where it is behind</h2>
+  <ul class="fingers">
+    <li><strong>Plain permutations.</strong> A random order of 256 sources takes {x("long-reorder.256", "reflex")} of Reflex's time and a reversal of 8 takes {x("reorder.reverse-8", "reflex")}. Reflex's tracking is built for permutations; Quant's is general.</li>
+    <li><strong>Many small effects.</strong> Waking 1,000 effects takes {x("fan-out.effects-1000", "alien")} of alien-signals' time, and creating and disposing 100 takes {x("lifecycle.mount-100", "alien")}.</li>
+    <li><strong>Wide reads that never change.</strong> {x("stable.wide-256", "reflex")} of Reflex's time.</li>
+  </ul>
+
+  <h2>Growth with the size of the graph</h2>
+  <p>Since 1.4.0 a computed with one changed source no longer checks all the others (<a href={href("/reactive-runtime-anatomy/")}>how</a>). The upper row shows the gain. The lower row shows two controls where there is nothing to gain, because a mechanism should be measured where it can only cost.</p>
+  <ScalingChart />
+
+  <h2>The broader benchmark</h2>
+  <p>The <a href={BROAD.snapshot}>JS Reactivity Benchmark of {BROAD.date}</a> compares 30 implementations on other workloads. Reflex Quant ranked first on its core score; lower is better. Quant's author maintains this benchmark, and it measured version {BROAD.quantVersion}, not {RUN.version}.</p>
   <table>
     <tr><th>Library</th><th>Version</th><th>Core score</th></tr>
     <tr><td>Reflex Quant</td><td>{BROAD.quantVersion}</td><td>{BROAD.quant}×</td></tr>
     <tr><td>alien-signals</td><td>{BROAD.alienVersion}</td><td>{BROAD.alien}×</td></tr>
   </table>
-  <p class="note">Snapshot: {BROAD.date} · benchmark commit <a href={`https://github.com/volynetstyle/js-reactivity-benchmark/commit/${BROAD.commit}`}><code>{BROAD.commit.slice(0, 7)}</code></a> · {BROAD.total} total scenarios, {BROAD.core} shared core scenarios scored · three machine sets. Times are expressed relative to the per-scenario best; ratios are combined by geometric mean within each family, then across families with equal weight. The displayed score is the median of the three machine-set scores; lower is better. Three core scenarios with incomplete evidence are excluded for every participant. Stress and lifecycle capabilities are reported separately. <a href={BROAD.latest}>Latest results and full methodology</a>.</p>
-  <p>This is a defined workload set, not a universal ranking. Quant does not win every scenario, and these results measure reactive primitives rather than complete application or rendering performance. Quant {BROAD.quantVersion} is the version in this broader snapshot; it should not be mistaken for a measurement of {RUN.version}.</p>
+  <p class="note">The score is the time relative to the best in each scenario, averaged geometrically within each group of workloads and then across groups; the median of three sets of machines is shown. {BROAD.core} of {BROAD.total} scenarios count. {BROAD.excluded} core scenarios with incomplete evidence are excluded for everyone, and stress and lifecycle tests are reported separately. <a href={BROAD.latest}>Latest results and full method</a>.</p>
 
-  <h2>Quant {RUN.version} targeted CI suite</h2>
-  <p>Snapshot: {RUN.date} · Quant {RUN.version} · alien-signals 3.2.1 · Reflex bf71877 · Quant commit <code>{RUN.commit}</code> · <a href={RUN.url}>CI run {RUN.id}</a>. Eighteen scenarios and three runtimes are measured on the same runner for each comparison. Its pairwise time ratios use a different method from the broader leaderboard above.</p>
-  <BenchmarkSummary />
-  <ScenarioChart />
-
-  <p class="note">These are historical point estimates from the original protocol. The ratios were copied from rounded CI logs and contain no uncertainty intervals; close values should not be interpreted as established wins. They do not measure the current release or the revised benchmark protocol.</p>
-
-  <h2>Lower medians in this snapshot</h2>
+  <h2>How the scenarios are measured</h2>
   <ul class="fingers">
-    <li><strong>Rotating the read order</strong> (<code>reorder.rotate-256</code>, 0.53 of the better rival; 0.07 of alien-signals) and <strong>inserting one source</strong> (<code>edit.insert-one-256</code>, 0.70). A relation skipped twice goes to the end of the list, so a rotation costs two out-of-place reads per pass and every other read is a cursor hit; an inserted source costs one new relation and no moves.</li>
-    <li><strong>Batched writes</strong> (<code>batch.writes-32</code>, 0.61). A batch defers watcher delivery only; there is no transaction to open or commit.</li>
-    <li><strong>Shared dynamic graphs</strong> (<code>shared-chaotic.64x32</code>, 0.73; 0.24 of alien-signals). Reads arrive in a different order every pass, and Quant moves relations where alien-signals relinks them.</li>
-    <li><strong>Replacing half the sources</strong> (<code>replace-half.256</code>, 0.74) and <strong>branch switching</strong> (<code>branch.switch-100</code>, 0.82). A relation is allocated only when it is new.</li>
-    <li><strong>Diamonds</strong> (<code>diamond.8x8</code>, 0.99) and <strong>effect fan-out</strong> (<code>fan-out.effects-1000</code>, 1.00: level with alien-signals, 0.97 of Reflex).</li>
+    <li><strong>Same answers first.</strong> Before timing, at least 512 steps of every runtime's numeric results and callback counts are hashed and compared. A mismatch stops the comparison.</li>
+    <li><strong>Ratios inside one runner.</strong> Hosted machines differ, so times are never compared across jobs. Each round runs the runtimes of a scenario one after another, in balanced order, each in a fresh process.</li>
+    <li><strong>Intervals.</strong> Each ratio pairs measurements of the same round. The lines in the chart are 95 % bootstrap intervals over whole rounds, and a result counts as faster or slower only if its whole interval does.</li>
+    <li><strong>Fixed rivals.</strong> Reflex is a frozen production bundle with its adapter's synchronous queue, and Quant uses its own. Both queues are included in the time.</li>
   </ul>
-
-  <h2>Higher medians in this snapshot</h2>
-  <ul class="fingers">
-    <li><strong>Permutations</strong>: <code>long-reorder.256</code> (1.20 of Reflex), <code>value-sort.256x32</code> (1.19) and <code>reorder.reverse-8</code> (1.13). Reflex's tracking is specialized for permutations. Quant's is general: bounded scans, then one linear walk per pass. That is cheaper to specify and check, and slower on a pure permutation.</li>
-    <li><strong>The trivial paths</strong>: <code>static.read-clean</code> (1.22 of alien-signals), the stable wide reads (1.13 to 1.17 of Reflex) and <code>static.chain-100</code> (1.11). A read of a clean value is almost all call overhead, and there is the least to save there.</li>
-    <li><strong>Mounting effects</strong> (<code>lifecycle.mount-100</code>, 1.10 of alien-signals, 0.73 of Reflex), <strong>computed fan-out</strong> (<code>fan-out.computeds-1000</code>, 1.07 of Reflex) and <strong>fan-in</strong> (<code>fan-in.1024</code>, 1.06).</li>
-  </ul>
-  <p>Against alien-signals alone the reorder scenarios are the widest gap in Quant's favour, at 0.07 to 0.19 of its time. That one is structural, and the counters on the <a href={href("/dynamic-dependency-tracking/")}>dependency tracking</a> page show it without a clock.</p>
-
-  <h2>Method of the published snapshot</h2>
-  <ul class="fingers">
-    <li><strong>CI snapshot.</strong> These measurements were collected on GitHub Actions. Local timings are not included in this table.</li>
-    <li><strong>Ratios within one runner.</strong> The scenarios run in shards, one job each, and every job times all three runtimes on the same machine. A hosted runner is not a fixed CPU, so times are never compared across jobs; only ratios inside one.</li>
-    <li><strong>Fresh process per pair.</strong> Every (runtime, scenario) pair runs in its own process each round, in random order, for 9 rounds. A round's value is the median of 21 batches of about 10 ms, after at least 300 ms and 2,000 steps of warm-up.</li>
-    <li><strong>Checksum smoke check.</strong> The first 64 steps were compared using an integer checksum. This can miss fractional differences, later behavior and skipped callbacks that leave the same sum. It is weaker evidence than full result comparison.</li>
-    <li><strong>Fixed rivals.</strong> Reflex is a frozen production bundle of commit <code>bf71877</code> with the adapter's synchronous FIFO host; Quant uses its own host. Both hosts' costs are included. Alien Signals is 3.2.1.</li>
-  </ul>
-
-  <h2>Current benchmark protocol</h2>
-  <p>The repository now uses <code>isolated-blocks-v2</code>: at least 512 steps of full numeric results and callback counts are hashed before timing; a mismatch stops the comparison. Each scenario's runtimes run consecutively with balanced positions. Reports retain every batch, execution order, seed, build hashes and environment, and report within-round time ratios with bootstrap intervals over whole rounds. Scaling reports identify each runner and reject fitting a family across files. <a href={`${BLOB}/bench/README.md`}>Reproduction, build differences and statistical limits</a>.</p>
-  <p>The historical table above has not been recomputed with this protocol. Neither finite verification nor a timing interval proves equivalent semantics across libraries or performance on other applications.</p>
+  <p><a href={`${BLOB}/bench/README.md`}>Reproduce it, and the statistical limits</a>.</p>
 
   <h2>What these numbers are not</h2>
-  <p>The suite is this project's own, chosen to cover its task list. It is not a general ranking of signals libraries, and the numbers move between runs: the previous published run (1.1.2, run 42794143933) had Quant within 25 % of the better rival on 17 of 18 scenarios with a geometric mean of 1.03; the one shown here (1.2.0) has 18 of 18 and 0.94. Between the two, 1.2.0 changed how a skipped relation is handled and how effects are queued, and the jobs ran on different machines. The trajectory over every CI run is in <a href={`${BLOB}/research/HISTORY.md`}>HISTORY.md</a>.</p>
-  <p>Benchmarks also reward skipped work. A runtime can win a scenario by not doing something its users rely on. Quant's timings count only for a build that passes its differential tests, so speed is measured against fixed semantics. In this project a benchmark may choose between two correct implementations. It may not change what correct means.</p>
+  <p>The {AGG.n} scenarios are this project's own, so they are not a ranking of signals libraries. Reorders weigh heavily in the mean against alien-signals: there Quant takes {reorders("alien")} of its time. These are primitives, not applications, and rendering usually costs far more. Numbers also move between runs; <a href={`${BLOB}/research/HISTORY.md`}>HISTORY.md</a> has every one.</p>
+  <p>Benchmarks reward skipped work, too. Quant's timings count only for a build that passes its differential tests. A benchmark may choose between two correct implementations, and may not change what correct means.</p>
   <EvidenceLinks items={["bench", "report", "history"]} />
 </Base>

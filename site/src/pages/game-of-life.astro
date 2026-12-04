@@ -5,12 +5,12 @@ import Snippet from "../components/Snippet.astro";
 import { href } from "../site";
 
 const CORE = `
-import { computed, effect, get, signal, update } from "reflex-quant";
+import { computed, effect, read, signal, update } from "reflex-quant";
 
 const generation = signal(0);
 
 const world = computed((prev) => {
-  const target = get(generation);
+  const target = read(generation);
   let { generation: current, cells } = prev;
   while (current < target) {            // coalesced requests still mean every generation
     cells = evolve(cells);
@@ -22,20 +22,20 @@ const world = computed((prev) => {
 const step = () => update(generation, (n) => n + 1);`;
 
 const VIEW = `
-const cell = grid.map((_, i) => computed(() => get(world).cells[i]));  // 0 → 0 is a cutoff
-cell.forEach((c, i) => effect(() => paint(i, get(c))));               // runs on a flip only`;
+const cell = grid.map((_, i) => computed(() => read(world).cells[i]));  // 0 → 0 is a cutoff
+cell.forEach((c, i) => effect(() => paint(i, read(c))));               // runs on a flip only`;
 
 const FRONTIER = `
 const cell = grid.map((v) => signal(v));
 
 const next = cell.map((_, i) => computed((self) => {   // prev = this cell's state
   let alive = 0;
-  for (const j of neighbours(i)) alive += get(cell[j]);  // 8 edges, no self edge
+  for (const j of neighbours(i)) alive += read(cell[j]);  // 8 edges, no self edge
   return alive === 3 || (alive === 2 && self) ? 1 : 0;
 }, grid[i]));
 
 function step() {
-  const flips = cell.filter((c, i) => get(next[i]) !== get(c));
+  const flips = cell.filter((c, i) => read(next[i]) !== read(c));
   batch(() => flips.forEach((c) => update(c, (x) => x ^ 1)));
 }`;
 ---

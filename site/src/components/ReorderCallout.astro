@@ -1,12 +1,12 @@
 ---
 // The structure counter that most distinguishes Quant: reorder.rotate-256 (bench/structure.mjs).
+// Each cell is one of the 256 edges; a filled one was destroyed and created again.
+import { RUN } from "../bench";
+const cells = Array.from({ length: 256 });
 ---
-<figure class="callout">
-  <div class="callout-head">256 dependencies, rotated every pass</div>
-  <table class="num">
-    <tr><th></th><th>edges created</th><th>edges removed</th></tr>
-    <tr><td><strong>Reflex Quant</strong></td><td><strong>0</strong></td><td><strong>0</strong></td></tr>
-    <tr><td>alien-signals 3.2.1</td><td>255</td><td>255</td></tr>
-  </table>
-  <figcaption>Same dependency set. Different structural work. Reproduce: <code>node bench/structure.mjs</code>.</figcaption>
+<figure class="relink">
+  <h3>Read 256 sources, rotated by one. How many edges are rebuilt?</h3>
+  <div><p><span>Reflex Quant</span><b>0</b></p><div class="relink-g" role="img" aria-label="No edge is rebuilt">{cells.map(() => <i />)}</div></div>
+  <div><p><span>alien-signals {RUN.alien}</span><b>255</b></p><div class="relink-g all" role="img" aria-label="255 of 256 edges are rebuilt">{cells.map((_, k) => <i style={`--k:${k}`} />)}</div></div>
+  <figcaption>Counted, not timed: <code>node bench/structure.mjs</code>.</figcaption>
 </figure>

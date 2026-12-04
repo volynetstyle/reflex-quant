@@ -1,279 +1,239 @@
 ---
 // Implementation intent ("how a signals runtime is built"), distinct from the concept article
-// at /javascript-signals-runtime/. Condensed from site/draft.md; every number is sourced.
+// at /javascript-signals-runtime/. Live figures read the runtime's own fields and are checked by
+// scripts/validate-anatomy.mjs; benchmark numbers come from src/bench.ts.
+import "../styles/diagram.css";
 import Base from "../layouts/Base.astro";
 import Install from "../components/Install.astro";
+import Xray from "../components/Xray.astro";
+import FieldMap from "../components/FieldMap.astro";
+import CauseLab from "../components/CauseLab.astro";
+import ScalingChart from "../components/ScalingChart.astro";
 import ScenarioChart from "../components/ScenarioChart.astro";
+import ReorderCallout from "../components/ReorderCallout.astro";
 import EvidenceLinks from "../components/EvidenceLinks.astro";
-import Example from "../components/Example.astro";
 import Playground from "../components/Playground.astro";
 import Snippet from "../components/Snippet.astro";
 import StackViz from "../components/StackViz.astro";
 import { BLOB, href } from "../site";
-import { AGG } from "../bench";
+import { AGG, RUN, scaling } from "../bench";
 
-// Runnable demos. Each output below was checked against the development build of 1.1.2 and 1.2.0.
-const SHAPES = `
-interface Node { flags; value; ver; fn; deps; subs; lastSub; slot; gen }  // 9 fields
-interface Edge { from; to; ver; gen; prev; next; prevSub; nextSub }     // 8 fields`;
+const last = (family: string) => scaling(family).at(-1)!;
+const wide = last("validate-wide"), narrow = last("frontier-narrow");
 
 const PROOFS = `
-// "this pass is indexed": the consumer owns its cursor's slot
-cursor !== null && cursor.from.slot === cursor
-// "this pass is marked": unread edges form one contiguous suffix
+// an indexed run: the cursor's source points back at the cursor
+cursor !== null && cursor.from.witness === cursor
+// a marked run: its unread edges form one unbroken suffix
 next !== null && next.ver === UNREAD`;
 
-const CUTOFF = `
-import { computed, effect, get, set, signal } from "reflex-quant";
+const RESTOCK = `
+import { computed, read, set, signal } from "reflex-quant";
 
-const n = signal(1);
-const parity = computed(() => (get(n) % 2 === 0 ? "even" : "odd"));
-effect(() => console.log("effect:", get(parity)));
-
-set(n, 3); // parity recomputes to "odd" again: cutoff, the effect stays quiet
-set(n, 4); // "even": the effect runs`;
-
-const ABA = `
-import { computed, get, set, signal } from "reflex-quant";
-
-const A = signal(1);
+const stock = signal(5);
 let runs = 0;
-const B = computed(() => (runs++, get(A) * 10));
+const badge = computed(() => (runs++, read(stock) ? "in stock" : "sold out"));
 
-get(B);
-set(A, 2);
-set(A, 1); // back to 1, but the version moved twice
-console.log(get(B), "runs:", runs); // 10 runs: 2`;
+read(badge);
+set(stock, 0); // sold out...
+set(stock, 5); // ...and restocked before anyone looked
+console.log(read(badge), "runs:", runs); // in stock runs: 2`;
 
-const P5 = `
-import { computed, get, set, signal } from "reflex-quant";
+const HEATING = `
+import { computed, effect, read, set, signal } from "reflex-quant";
 
-const a = signal(1);
-const c = computed(() => {
-  const first = get(a);
-  if (first === 1) set(a, 2);
-  return first + get(a);
+const temperature = signal(17);
+const heating = computed(() => (read(temperature) < 20 ? "on" : "off"));
+effect(() => console.log("heating", read(heating))); // heating on
+
+set(temperature, 18); // still cold: heating recomputes to "on", the effect sleeps
+set(temperature, 19);
+set(temperature, 21); // heating off`;
+
+const GUESTS = `
+import { computed, read, set, signal } from "reflex-quant";
+
+const guests = signal(1);
+const table = computed(() => {
+  const invited = read(guests);
+  if (invited === 1) set(guests, 2); // the first guest brings a friend
+  return "laid for " + invited + ", came " + read(guests);
 });
 
-console.log(get(c)); // 3
-console.log(get(c)); // 4
-console.log(get(c)); // 4`;
+console.log(read(table)); // laid for 1, came 2
+console.log(read(table)); // laid for 2, came 2`;
 
-const FAIL = `
-import { computed, get, set, signal } from "reflex-quant";
+const BROKEN = `
+import { computed, read, set, signal } from "reflex-quant";
 
-const ready = signal(false);
-const c = computed(() => {
-  if (!get(ready)) throw new Error("not ready");
-  return "ready";
-});
+const json = signal('{"seats": 4}');
+const seats = computed(() => JSON.parse(read(json)).seats);
+console.log(read(seats)); // 4
 
-try { get(c); } catch (e) { console.log("threw:", e.message); }
-set(ready, true); // the failed run's dependency still wakes it
-console.log(get(c));`;
+set(json, '{"seats": '); // a half-typed edit
+try { read(seats); } catch (e) { console.log(e.name); } // SyntaxError
 
-const BATCH = `
-import { batch, effect, get, set, signal } from "reflex-quant";
+set(json, '{"seats": 6}'); // the failed run still depends on json
+console.log(read(seats)); // 6`;
 
-const a = signal(0);
-effect(() => console.log("effect sees", get(a)));
+const TRANSFER = `
+import { batch, effect, read, set, signal } from "reflex-quant";
+
+const ann = signal(100), bob = signal(0);
+effect(() => console.log("in the bank:", read(ann) + read(bob))); // 100
+
+set(ann, 70); // in the bank: 70   for a moment, 30 is nowhere
+set(bob, 30); // in the bank: 100
 
 batch(() => {
-  set(a, 1);
-  set(a, 2);
-  console.log("inside batch", get(a)); // 2: writes commit immediately
-});                                    // only the effect waited
-console.log("after batch");`;
+  set(ann, 40);
+  set(bob, 60);
+}); // in the bank: 100   one run, after both writes`;
+
+const FLAGS: [string, string, string][] = [
+  ["STALE", "something above may have changed", "the same; it must check its sources"],
+  ["DIRTY", "must run on the next read", "must run on its next turn"],
+  ["BUSY", "its callback is on the stack", "the same"],
+  ["UNVERIFIED", "a check was cut short by an error", "not used"],
+  ["WATCH", "not set", "it is an effect"],
+  ["CHECKING / WOKEN", "being checked (development build only)", "woken by a signal it reads directly, so no check is needed"],
+  ["AMBIGUOUS / AUTO", "more than one edge made it stale", "the built-in queue delivers it"],
+  ["QUEUED", "not used", "already has a place in the queue"],
+];
 ---
 <Base
   path="/reactive-runtime-anatomy/"
   title="Inside a Signals Runtime: Anatomy of a Reactive Engine Under 3 KB"
-  headline="Anatomy of a Reactive Engine: How Reflex Quant Is Built"
-  description="How a JavaScript signals runtime under 3 KB gzip works inside: one edge in two lists, exact tracking, push-pull with cutoff, error recovery and one shared work stack."
+  headline="Anatomy of a Reactive Engine"
+  description="How a JavaScript signals runtime under 3 KB gzip works inside: live flag bits, one edge in two lists, push-pull with cutoff, causal validation, error recovery and one shared work stack."
   faq={[
     ["How is a signals library implemented?", "As a graph of nodes (signals, computeds, effects) and edges (dependencies). Writes push invalidation down the graph; reads pull fresh values up, re-running a computation only when a source it read has actually changed."],
     ["Why not just store dependencies in a Set?", "A Set rebuilt on every run allocates on every execution and loses read order. Reusing the previous run's edges, in read order, makes stable and reordered reads allocation-free."],
+    ["What is a causal certificate?", "When exactly one edge made a computed stale, every other source is still where the computed left it. Reflex Quant 1.4.0 keeps that edge and checks it instead of checking every source."],
     ["What happens when a computed throws?", "In Reflex Quant it commits nothing, keeps the dependencies of its last successful run plus those of the failed attempt, and runs again on the next read."],
   ]}
 >
-  <p class="lede">Every reactive library starts simple. Then dependencies change at runtime, computations throw, effects dispose themselves, writes happen mid-run, and graphs grow to thousands of nodes. Each case tempts one more flag, one more index, one more queue.</p>
-  <p>Reflex Quant asks the opposite question: <strong>fix the semantics first, then keep only the machinery they force.</strong> This is what was left.</p>
+  <p class="lede">Reflex Quant is two kinds of object, one stack, and a few walks over them. This page takes the engine apart while it runs: the figures read the real fields of reflex-quant {RUN.version}, live in your browser.</p>
 
-  <div class="stats">
-    <div class="stat"><b>~3 KB</b><span>gzip, whole runtime</span></div>
-    <div class="stat"><b>10</b><span>public operations</span></div>
-    <div class="stat"><b>2</b><span>object types: Node, Edge</span></div>
-    <div class="stat"><b>0</b><span>call-stack recursion</span></div>
-  </div>
+  <h2>One write, from start to finish</h2>
+  <p>Three seats at €60 cost €180. A fourth seat unlocks the group price of €45, and four of those cost €180 as well. So the number of seats changes, the price changes, and the page has nothing new to show. Press play and see where the work stops.</p>
+  <Xray />
+  <p>Three things happened. The write <strong>marked</strong> what might be affected and ran nothing. The effect's turn <strong>pulled</strong> fresh values up, in the order they had been read. And where a result came out the same, the wave <strong>stopped</strong>: that is cutoff. The rest of this page is how each step stays cheap and exact.</p>
 
-  <h2>Three layers, one owner per fact</h2>
-  <div class="cols">
-    <div class="card"><h3>Kernel</h3>What depends on what, what changed, what must re-check. The only source of truth about dependencies.</div>
-    <div class="card"><h3>Host</h3>Delivers work to effects: queue, batching, cleanup order. Never decides whether a dependency exists.</div>
-    <div class="card"><h3>Surface</h3>The typed API. A handle <em>is</em> the node, with a type brand: no wrapper object.</div>
-  </div>
-  <p>A UI framework can replace the host (its own phases, ownership, async) without touching the graph.</p>
-
-  <h2>Two objects. One edge lives in two lists.</h2>
-  <Snippet code={SHAPES} />
-  <figure>
-    <svg viewBox="0 0 600 230" class="mid" role="img" aria-label="Edge B→X sits in X's dependency list and in B's subscriber list at once">
-      <text x="10" y="122" class="m">X.deps</text>
-      <rect class="n" x="70" y="100" width="90" height="34" rx="6" /><text x="115" y="122" text-anchor="middle">A → X</text>
-      <rect class="n hi" x="200" y="100" width="90" height="34" rx="6" /><text x="245" y="122" text-anchor="middle">B → X</text>
-      <rect class="n" x="330" y="100" width="90" height="34" rx="6" /><text x="375" y="122" text-anchor="middle">C → X</text>
-      <path class="e" d="M160 117H200M290 117H330" />
-      <text x="430" y="122" class="m">prev / next: read order</text>
-      <text x="245" y="16" text-anchor="middle" class="m">B.subs</text>
-      <rect class="n" x="200" y="26" width="90" height="34" rx="6" /><text x="245" y="48" text-anchor="middle">B → W</text>
-      <rect class="n" x="200" y="174" width="90" height="34" rx="6" /><text x="245" y="196" text-anchor="middle">B → Y</text>
-      <path class="e" d="M245 60V100M245 134V174" />
-      <text x="300" y="196" class="m">prevSub / nextSub: delivery order</text>
+  <h2>Two objects</h2>
+  <p>A node is a signal, a computed or an effect, and the handle you hold <em>is</em> the node. An edge says that one node read another. There is nothing else: no sets, no maps, no arrays per node.</p>
+  <FieldMap />
+  <p>One edge sits in two lists at once. The reader's list is in read order and drives tracking and checking. The source's list is in order of birth and carries the marks. Because it is the same object in both, there is nothing to keep in sync.</p>
+  <figure class="dg">
+    <svg viewBox="0 0 680 250" role="img" aria-label="The edge price to total sits in total's dependency list and in price's subscriber list at once">
+      <defs><marker id="an-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" class="dg-ah" /></marker></defs>
+      <rect x="10" y="108" width="96" height="34" class="dg-n" /><text x="58" y="130" text-anchor="middle">total</text>
+      <path class="dg-l" d="M106 125H160" marker-end="url(#an-a)" />
+      <rect x="162" y="108" width="130" height="34" class="dg-b" /><text x="227" y="130" text-anchor="middle">count → total</text>
+      <path class="dg-l" d="M292 125H346" marker-end="url(#an-a)" />
+      <rect x="348" y="108" width="130" height="34" class="dg-b solid" /><text x="413" y="130" text-anchor="middle">price → total</text>
+      <text x="494" y="122" class="dg-s">nextDep: what total</text><text x="494" y="138" class="dg-s">read, in order</text>
+      <rect x="365" y="10" width="96" height="34" class="dg-n" /><text x="413" y="32" text-anchor="middle">price</text>
+      <path class="dg-l" d="M413 44V106" marker-end="url(#an-a)" />
+      <path class="dg-l" d="M413 142V204" marker-end="url(#an-a)" />
+      <rect x="348" y="206" width="130" height="34" class="dg-b" /><text x="413" y="228" text-anchor="middle">price → line</text>
+      <text x="494" y="220" class="dg-s">nextSub: who reads</text><text x="494" y="236" class="dg-s">price, oldest first</text>
     </svg>
-    <figcaption>The consumer's list drives tracking and validation; the source's list drives invalidation. Same object, so nothing to synchronize.</figcaption>
   </figure>
-  <p>Each edge also carries <code>ver</code> (which version of the source the consumer saw) and <code>gen</code> (whether a successful run confirmed it). Facts that other runtimes keep in separate tables (read history, dirty sets, rollback logs) live on the relation itself.</p>
+  <p>All state fits in eight bits. Two of them mean different things on a computed and on an effect, since no node is both.</p>
+  <table class="bits">
+    <tr><th>Bit</th><th>On a computed</th><th>On an effect</th></tr>
+    {FLAGS.map(([name, c, w]) => <tr><td><code>{name}</code></td><td>{c}</td><td>{w}</td></tr>)}
+  </table>
 
-  <h2>Exact tracking: depend on what you read, not what you wrote</h2>
-  <div class="toggle">
-    <input type="radio" name="full" id="ff" checked /><label for="ff">full = false</label>
-    <input type="radio" name="full" id="ft" /><label for="ft">full = true</label>
-    <figure>
-      <svg viewBox="0 0 420 210" class="small" role="img" aria-label="Dependency graph of name: last is a dependency only while full is true">
-        <path class="e on" d="M70 52L200 110" /><path class="e on" d="M210 52V110" /><path class="e off e-last" d="M350 52L220 110" />
-        <path class="e on" d="M210 144V170" />
-        <rect class="n" x="20" y="18" width="100" height="34" rx="6" /><text x="70" y="40" text-anchor="middle">full</text>
-        <rect class="n" x="160" y="18" width="100" height="34" rx="6" /><text x="210" y="40" text-anchor="middle">first</text>
-        <rect class="n" x="300" y="18" width="100" height="34" rx="6" /><text x="350" y="40" text-anchor="middle">last</text>
-        <rect class="n hi" x="160" y="110" width="100" height="34" rx="6" /><text x="210" y="132" text-anchor="middle">name</text>
-        <rect class="n" x="160" y="170" width="100" height="34" rx="6" /><text x="210" y="192" text-anchor="middle">effect</text>
-      </svg>
-      <figcaption><span class="on-false">Only <code>full</code> and <code>first</code> are edges. Writing <code>last</code> wakes nothing.</span><span class="on-true">The branch flips: <code>last</code> becomes an edge. Flip back and it is dropped again.</span></figcaption>
-    </figure>
-  </div>
-  <Example />
+  <h2>A write only marks</h2>
+  <p><code>set</code> stores the value, moves the signal's version, and walks down the graph. Direct readers become DIRTY, since their source has surely changed. Everything below becomes STALE, because a computed in between may come out the same. No callback runs during the walk, so no callback can see half of it.</p>
+  <p>A change is a version that moved, not a value that differs. A bit could be cleared too early and two equal values could hide a round trip; a counter forgets neither.</p>
+  <Playground code={RESTOCK} />
 
-  <p>Harder case: the <em>same</em> sources, read in a different order.</p>
-  <div class="vs">
-    <div class="stat"><b>0 / 0</b><span>Reflex Quant: edges created / removed per pass</span></div>
-    <div class="stat"><b>255 / 255</b><span>alien-signals 3.2.1: relinks per pass</span></div>
-  </div>
-  <p class="note">Structure counter <code>reorder.rotate-256</code>: 256 sources rotated every pass. Quant reuses existing edges and sends the one skipped edge to the end of the list; it does not rebuild them. <a href={href("/dynamic-dependency-tracking/")}>More on dynamic tracking</a>.</p>
+  <h2>A read pulls</h2>
+  <p>Reading a STALE computed checks its sources in the order it read them. Each edge remembers the version it saw, so a check is one comparison. The first source that really changed settles it: run. If none did, the old value stands, and nobody below is disturbed.</p>
+  <Playground code={HEATING} />
 
-  <h3>How a read finds its edge, cheapest proof first</h3>
+  <h2>One edge can speak for all of them</h2>
+  <p>Checking in order has a weak spot. An alarm watches 256 sensors. One of them moves by a degree, far from the limit. To learn that nothing happened, the alarm compares all 256.</p>
+  <p>Version 1.4.0 removes that. When a mark makes a computed STALE, the node keeps the edge the mark came through, in its <code>witness</code> field. If no second edge has marked it since, every other source must be exactly where the computed left it. Check that one edge, and the answer covers them all.</p>
+  <CauseLab />
+  <p>Two changes at once, a write that lands while the computed is running, or a check cut short by an error each void the certificate, and the ordered walk takes over. It is an optimisation the engine may always decline.</p>
+  <ScalingChart />
+  <p>With 4,096 sources the check takes {Math.round(wide[1])} ns, against {(wide[2] / 1000).toFixed(0)} µs in Reflex and {(wide[3] / 1000).toFixed(0)} µs in alien-signals. The lower row shows the limits. With two causes Quant is level with the others. With a single source per reader there is nothing to skip, and Quant pays for its bookkeeping: {(narrow[1] / narrow[2]).toFixed(2)}× Reflex's time. The <a href={`${BLOB}/research/LOG.md`}>design log</a> records every variant that was tried and dropped.</p>
+
+  <h2>Tracking: depend on what you read</h2>
+  <p>A computed keeps last run's edges and a cursor moving along them. Usually the next read is the next edge: one comparison, done. When it is not, the engine looks for the old edge before making a new one, cheapest proof first.</p>
   <ol class="ladder">
-    <li><span><strong>Cursor hit.</strong> The next edge in the list is this source: advance.</span><em>O(1), no lookup</em></li>
-    <li><span><strong>Repeat.</strong> The cursor's own source again.</span><em>O(1)</em></li>
-    <li><span><strong>Indexed run.</strong> <code>source.slot</code> holds the edge, or proves it absent.</span><em>O(1)</em></li>
-    <li><span><strong>Absent from the source's side.</strong> No subscribers, or one or two that are other readers.</span><em>O(1)</em></li>
-    <li><span><strong>Marked run.</strong> The source's first <code>SCAN = 8</code> subscribers.</span><em>≤ 8</em></li>
-    <li><span><strong>The list's own shapes.</strong> One past the cursor, the last two edges, 8 ahead, 8 behind: a skip, a deferred edge, a repeat, or absence when both scans reach the ends.</span><em>≤ 8 each</em></li>
-    <li><span><strong>Mark or index, once per run</strong>, through the source's subscribers; every later miss is rung 3 or 5.</span><em>one linear walk</em></li>
+    <li><span><strong>The next edge</strong> is this source. Advance.</span><em>1 comparison</em></li>
+    <li><span><strong>The last edge</strong> is this source. A repeated read changes nothing.</span><em>1 comparison</em></li>
+    <li><span><strong>The source knows.</strong> It has no readers, or one or two that are someone else.</span><em>1 or 2 loads</em></li>
+    <li><span><strong>The list is nearly in order.</strong> Look one past the cursor, at the last two edges, 8 ahead and 8 behind.</span><em>up to 8 each</em></li>
+    <li><span><strong>The source's first 8 readers</strong> include this one, or the list ends.</span><em>up to 8</em></li>
+    <li><span><strong>One walk over the list</strong>, at most once per run, makes every later miss cheap.</span><em>linear, once</em></li>
   </ol>
-  <p>"Not found in 8" never means "absent". The scan is a price limit, not a precision limit, so tracking never turns quadratic when hundreds of reads are shuffled. Every rung, live on the runtime: <a href={href("/dynamic-dependency-tracking/#lab")}>the tracking lab</a>.</p>
-
-  <h3>State proven by structure, not stored</h3>
+  <p>"Not found within 8" never means "absent". The limit caps the price of a search, and the next proof takes over. That is why shuffling hundreds of reads stays linear and builds nothing.</p>
+  <ReorderCallout />
+  <p>No flag says which mode a run is in. The shape of the lists proves it:</p>
   <Snippet code={PROOFS} />
-  <p>In 1.1.2 two mode flags were deleted: the invariants on edge order and slot ownership already prove them.</p>
+  <p>Every one of these steps can be watched, read by read, in the <a href={href("/dynamic-dependency-tracking/#lab")}>tracking lab</a>.</p>
 
-  <h2>Push dirty, pull values</h2>
-  <figure>
-    <svg viewBox="0 0 420 270" class="small" role="img" aria-label="Diamond: signal A written; B and C are DIRTY; D and effect E are STALE">
-      <path class="e on" d="M200 52L120 92M220 52L300 92M120 126L200 162M300 126L220 162M210 196V222" />
-      <rect class="n hi" x="160" y="18" width="100" height="34" rx="6" /><text x="210" y="40" text-anchor="middle">A  set()</text>
-      <rect class="n" x="60" y="92" width="110" height="34" rx="6" /><text x="115" y="114" text-anchor="middle">B  DIRTY</text>
-      <rect class="n" x="250" y="92" width="110" height="34" rx="6" /><text x="305" y="114" text-anchor="middle">C  DIRTY</text>
-      <rect class="n" x="155" y="162" width="110" height="34" rx="6" /><text x="210" y="184" text-anchor="middle">D  STALE</text>
-      <rect class="n" x="140" y="222" width="140" height="34" rx="6" /><text x="210" y="244" text-anchor="middle">effect E  STALE</text>
+  <h2>A run commits, or it does not</h2>
+  <p>A computed that returns commits its value and its list of sources together. One that throws commits nothing. But it still needs to wake up when something it looked at changes, so the engine keeps two kinds of edges: those of the last good run, and those of the failed attempt.</p>
+  <div class="kept">
+    {([
+      ["Run 1 returns", "read A, B, C", [["A", "read"], ["B", "read"], ["C", "read"]]],
+      ["Run 2 throws", "read A, D", [["A", "read"], ["D", "new"], ["B", ""], ["C", ""]]],
+      ["Run 3 throws", "read A, E", [["A", "read"], ["E", "new"], ["B", ""], ["C", ""], ["D", "gone"]]],
+      ["Run 4 returns", "read A, E", [["A", "read"], ["E", "read"], ["B", "gone"], ["C", "gone"]]],
+    ] as [string, string, [string, string][]][]).map(([t, sub, es], r) => (
+      <div><p><b>{t}</b><span>{sub}</span></p><ul>{es.map(([e, c], k) => <li class={c} style={`--d:${r * 260 + k * 70}ms`}>{e}</li>)}</ul></div>
+    ))}
+  </div>
+  <p>Solid: read and committed, or read again. Dashed: from a failed run, kept only to wake the node. Struck out: dropped. No log of changes is needed to undo anything. A new edge is stamped with the number of the <em>next</em> successful run, and a run that returns moves the counter, which commits all its edges at once.</p>
+  <Playground code={BROKEN} />
+  <p>A write that lands during a run is not lost either. The edge keeps the version of the <em>first</em> read, so the computed owes another run.</p>
+  <Playground code={GUESTS} />
+
+  <h2>Effects clean up, so they check first</h2>
+  <p>A computed may run as soon as one source has changed. An effect cannot be that quick: its first step is the old cleanup, and a closed connection does not reopen. So it checks its sources before it touches anything. Only when nothing but signals woke it can it skip that: a written signal has surely changed.</p>
+  <figure class="dg">
+    <svg viewBox="0 0 680 176" role="img" aria-label="Queue, then check the sources, then the old cleanup, then the run. If nothing changed, it ends after the check. If a source throws, it ends there with the cleanup untouched.">
+      <defs><marker id="ef-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" class="dg-ah" /></marker></defs>
+      <rect x="2" y="30" width="94" height="40" class="dg-b" /><text x="49" y="55" text-anchor="middle">queue</text>
+      <path class="dg-l" d="M96 50H144" marker-end="url(#ef-a)" />
+      <rect x="146" y="30" width="176" height="40" class="dg-b solid" /><text x="234" y="55" text-anchor="middle">check the sources</text>
+      <path class="dg-l" d="M322 50H370" marker-end="url(#ef-a)" />
+      <rect x="372" y="30" width="120" height="40" class="dg-b" /><text x="432" y="55" text-anchor="middle">old cleanup</text>
+      <path class="dg-l" d="M492 50H540" marker-end="url(#ef-a)" />
+      <rect x="542" y="30" width="130" height="40" class="dg-b" /><text x="607" y="55" text-anchor="middle">run</text>
+      <text x="607" y="92" text-anchor="middle" class="dg-s">returns a new cleanup</text>
+      <path class="dg-l" d="M190 70V126" marker-end="url(#ef-a)" /><text x="190" y="146" text-anchor="middle" class="dg-s">nothing changed:</text><text x="190" y="162" text-anchor="middle" class="dg-s">done</text>
+      <path class="dg-l" d="M300 70V126" marker-end="url(#ef-a)" /><text x="336" y="146" text-anchor="middle" class="dg-s">a source throws: stop,</text><text x="336" y="162" text-anchor="middle" class="dg-s">cleanup untouched</text>
     </svg>
-    <figcaption><strong>DIRTY</strong>: a source surely changed, run it. <strong>STALE</strong>: something upstream <em>might</em> have changed, check versions first. D runs once, after B and C: no glitch.</figcaption>
   </figure>
-  <p>A write only marks. A read (or an effect's turn) pulls: validate sources in read order, stop at the first changed one, run. If the new result is <code>Object.is</code>-equal to the old one, its version does not move and everything below stays clean: <strong>cutoff</strong>.</p>
-  <Playground code={CUTOFF} />
+  <p>The queue is a ring of 256 slots. It doubles when it is full and is cut back after a quiet spell, so a burst of a million effects does not hold its memory for good. An effect that throws does not stop the others: the queue drains, and then the first error is rethrown.</p>
+  <p><code>batch</code> holds that queue shut until your writes are done. It does nothing else: writes land at once, and nothing is rolled back.</p>
+  <Playground code={TRANSFER} />
 
-  <h3>Versions, not values</h3>
-  <table class="num">
-    <tr><th>Step</th><th>A.value</th><th>A.ver</th><th>edge A→B .ver</th></tr>
-    <tr><td>B reads A</td><td>1</td><td>10</td><td>10</td></tr>
-    <tr><td><code>set(A, 2)</code></td><td>2</td><td>11</td><td>10</td></tr>
-    <tr><td><code>set(A, 1)</code></td><td>1</td><td>12</td><td>10 ≠ 12 → re-run</td></tr>
-  </table>
-  <p>The value came back (A→B→A), but the change is not lost. One counter gives both properties: no lost changes, and cutoff for unchanged results.</p>
-  <Playground code={ABA} />
-
-  <h2>Effects check more than computeds</h2>
-  <p>A computed may run as soon as <em>one</em> source changed. An effect first validates <em>all</em> its committed sources, because its next step, running the old cleanup, is irreversible:</p>
-  <ol>
-    <li>validate every committed source (a throw stops here, cleanup intact);</li>
-    <li>still DIRTY? if no result changed, nothing runs;</li>
-    <li>run the previous cleanup, untracked;</li>
-    <li>run the effect; its return value is the next cleanup.</li>
-  </ol>
-
-  <h2>A write inside a run is not forgotten</h2>
-  <Playground code={P5} />
-  <div class="timeline">
-    <div><b>3</b><span>1st get(c): read 1, then 2</span></div>
-    <div><b>4</b><span>2nd get(c): the debt forces a re-run, a is 2</span></div>
-    <div><b>4</b><span>3rd get(c): settled</span></div>
-  </div>
-  <p>The edge keeps the version of the <em>first</em> read, so the change made mid-run leaves a debt of one more run. Rereading <code>a</code> would otherwise erase the evidence.</p>
-
-  <h2>Failure must not rewrite history</h2>
-  <table>
-    <tr><th>Run</th><th>Reads</th><th>Outcome</th><th>Edges kept</th></tr>
-    <tr><td>1</td><td>A B C</td><td>ok</td><td>A B C <span class="badge">committed</span></td></tr>
-    <tr><td>2</td><td>A D</td><td>throws</td><td>A B C + D <span class="badge">tentative</span></td></tr>
-    <tr><td>3</td><td>A E</td><td>throws</td><td>A B C + E (D dropped)</td></tr>
-  </table>
-  <p>B and C belong to the last good run, so they stay. D or E may be what fixes the error, so a change there must still wake the node. No rollback log: an edge created during a run is stamped with the <em>next</em> generation, <code>node.gen + 1</code>. A successful run bumps <code>node.gen</code> once, which commits every new edge at once. When the 30-bit counter nears wrap-around, a rare linear pass renumbers the edges.</p>
-  <Playground code={FAIL} />
-
-  <h2>One stack, three jobs</h2>
-  <div class="cols">
-    <div class="card"><h3>Push</h3>Saves the next sibling to come back to after a deep branch.</div>
-    <div class="card"><h3>Pull</h3>Saves the edge to climb back up; on a throw, marks the path for re-run.</div>
-    <div class="card"><h3>Tracking</h3>Saves the slot a nested pass displaced, restored via <code>edge.from</code>.</div>
-  </div>
-  <p>Watch it on application code: the same snippet, run by Quant and by a naive run-on-read runtime.</p>
+  <h2>One stack for every walk</h2>
+  <p>Marking has to remember the sibling it will come back to. Checking has to remember the way back up. Tracking has to remember a slot that a nested run borrowed. All three are an edge, so one array serves them all, and the depth of a graph is limited by memory instead of the JavaScript call stack. Compare it with a runtime that simply runs whatever is stale when it is read:</p>
   <StackViz />
-  <p>All three save an <code>Edge</code>, so one array serves them all, and graph depth is bounded by memory instead of the JavaScript call stack. Storing only the edge (its source is <code>edge.from</code>) halved the stack peak in a nested-index test:</p>
-  <div class="vs">
-    <div class="stat"><b>1,542</b><span>peak stack slots, before</span></div>
-    <div class="stat"><b>771</b><span>after, same graph (LOG 38)</span></div>
-  </div>
-
-  <h2><code>batch()</code> is not a transaction</h2>
-  <Playground code={BATCH} />
-  <p>No rollback, no isolation: batching defers effect delivery, nothing else. If one effect throws, the rest of the queue still runs and the first error reaches the caller.</p>
 
   <h2>What it costs</h2>
-  <p>A single read or write is not cheaper than in alien-signals. Exact tracking has a price per operation; the payoff is the graph work that never happens.</p>
-  <div class="stats">
-    <div class="stat"><b>{AGG.best}×</b><span>geomean vs the better rival</span></div>
-    <div class="stat"><b>{AGG.reflex}×</b><span>vs Reflex</span></div>
-    <div class="stat"><b>{AGG.alien}×</b><span>vs alien-signals</span></div>
-    <div class="stat"><b>{AGG.faster} / {AGG.n}</b><span>faster than both</span></div>
-  </div>
+  <p>Over {AGG.n} scenarios, reflex-quant {RUN.version} takes {AGG.reflex}× Reflex's time and {AGG.alien}× that of alien-signals. It is slower than at least one of them on {AGG.slower}: small stable graphs, plain permutations, and creating or waking many effects.</p>
   <ScenarioChart />
-  <p>Quant wins on batched writes, chaotic shared graphs and branch switches. It loses on reorders and sorts, where Reflex's specialised algorithms are faster: some of Reflex's machinery does buy speed, at the price of complexity. Full methodology: <a href={href("/benchmarks/")}>benchmarks</a>.</p>
+  <p>Method and limits: <a href={href("/benchmarks/")}>benchmarks</a>.</p>
 
   <h2>How it is checked</h2>
-  <div class="stats">
-    <div class="stat"><b>27,061</b><span>bounded programs</span></div>
-    <div class="stat"><b>18,660</b><span>recovery programs</span></div>
-    <div class="stat"><b>100,000</b><span>generated programs</span></div>
-    <div class="stat"><b>34</b><span>mechanism ablations, each fails a test</span></div>
-  </div>
-  <p>Each program runs against an executable contract, checking graph integrity after every operation. An ablation shows that <em>this</em> implementation breaks without a mechanism, not that every possible design needs it. "Minimal" means the smallest known set for this contract, not a proven lower bound.</p>
+  <p>The semantics are written down as a <a href={`${BLOB}/CONTRACT.md`}>contract</a> with an executable model. The runtime is compared with it on 27,061 bounded programs, 18,660 that fail and recover, and 100,000 random ones, and the graph is inspected after every operation. Then parts are removed one at a time. Of 67 such ablations, 64 make a test fail; the other three only reorder internal stores. This shows that <em>this</em> engine needs its parts, not that every engine does.</p>
 
-  <h2>What Quant deliberately leaves out</h2>
-  <p>Effect scopes, ownership trees, a render scheduler, async resources, transactions, automatic cleanup of unwatched computeds. Under the project's rule, a mechanism enters the core only if the contract or the asymptotics break without it. Frameworks can build these on top, because the kernel does not own them.</p>
-
-  <p class="thesis">A runtime gets simpler not by solving fewer problems, but by storing each truth in one place. The price: correctness now rests on a few strong invariants instead of many synchronized fields.</p>
+  <h2>What is missing on purpose</h2>
+  <p>Effect scopes, ownership trees, a render scheduler, async resources and transactions. A mechanism enters the core only if the contract or a growth bound breaks without it. A framework can build the rest on top, because the core does not own them.</p>
 
   <h2>Try it</h2>
   <Install />
   <EvidenceLinks items={["source", "contract", "log", "report", "churn", "history"]} />
-  <p>Read next: <a href={href("/javascript-signals-runtime/")}>what a signals runtime must guarantee</a>, <a href={href("/alien-signals-comparison/")}>alien-signals vs Reflex Quant</a>. Design notes: <a href={`${BLOB}/research/COST-MODEL.md`}>cost model</a>, <a href={`${BLOB}/research/ENGINE-FEEDBACK.md`}>V8 feedback audit</a>.</p>
+  <p>Read next: <a href={href("/javascript-signals-runtime/")}>what a signals runtime must guarantee</a>, <a href={href("/dynamic-dependency-tracking/")}>dependency tracking in detail</a>.</p>
 </Base>

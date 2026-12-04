@@ -1,11 +1,13 @@
 ---
+import "../styles/graph.css";
 import "../styles/sv.css";
+import { VERSION } from "../version";
 // Application snippets executed step by step. The Quant recorder (src/scripts/sim.ts) reproduces
-// reflex-quant 1.2.0's callback order and output on every scenario; "naive" is a run-on-read
+// reflex-quant's callback order and output on every scenario; "naive" is a run-on-read
 // runtime with recursive push, for comparison.
 import { SCENARIOS } from "../scripts/sim";
 ---
-<figure class="sv" data-stackviz>
+<figure class="sv bleed" data-stackviz>
   <div class="sv-tabs" role="group" aria-label="Example">
     {SCENARIOS.map((s, k) => <button type="button" data-sc={s.id} aria-pressed={k === 0 ? "true" : "false"}>{s.title}</button>)}
   </div>
@@ -36,7 +38,7 @@ import { SCENARIOS } from "../scripts/sim";
     <span class="sv-count"></span>
   </div>
   <figcaption>
-    The Quant run is recorded from a model of the kernel and host that reproduces reflex-quant 1.2.0 on every example:
+    The Quant run is recorded from a model of the kernel and host that reproduces reflex-quant {VERSION} on every example:
     the same callbacks, in the same order, with the same output. <code>stack[]</code> holds edges: a <em>sibling</em> the
     push will come back to, or the <em>way back</em> up a pull. Edges in the graph are the live dependencies, so a branch
     switch adds and drops them. The naive runtime re-runs whatever is stale when read, nesting closures, and has no cutoff.

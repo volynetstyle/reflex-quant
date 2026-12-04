@@ -1,40 +1,37 @@
 // UI for the stack visualization. Steps come from sim.ts, whose Quant recorder reproduces the
 // real library's callback order and output on every scenario (checked by validate-sim).
+import { GraphView } from "./graphview";
 import { SCENARIOS, naive, quant, type Scenario, type Step } from "./sim";
+import { onScreen, player, still } from "./util";
 
 const TAG: Record<string, string> = { changed: "set", dirty: "DIRTY", stale: "STALE", walk: "checking", ran: "ran", running: "running", clean: "fresh" };
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-function graph(sc: Scenario, s: Step, kinds: Record<string, string>): string {
-  const r = 20, P = sc.layout;
-  const saved = new Set(s.stack.map((x) => x.edge));
-  const edges = s.edges.map(([f, t]) => {
-    const [x1, y1] = P[f], [x2, y2] = P[t], dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1;
-    const k = `${f}→${t}`;
-    const cls = k === s.hot ? "sv-e on" : saved.has(k) ? "sv-e saved" : "sv-e";
-    return `<line class="${cls}" x1="${x1 + (dx / L) * r}" y1="${y1 + (dy / L) * r}" x2="${x2 - (dx / L) * (r + 4)}" y2="${y2 - (dy / L) * (r + 4)}" marker-end="url(#sv-arrow)"/>`;
-  }).join("");
-  const nodes = Object.entries(P).map(([id, [x, y]]) => {
-    const st = s.marks[id] ?? "", k = kinds[id];
-    const shape = k === "effect" ? `<rect x="${x - r}" y="${y - r + 4}" width="${2 * r}" height="${2 * r - 8}" rx="6"/>`
-      : k === "signal" ? `<rect x="${x - r + 2}" y="${y - r + 2}" width="${2 * r - 4}" height="${2 * r - 4}" rx="3"/>` : `<circle cx="${x}" cy="${y}" r="${r}"/>`;
-    const small = id.length > 4 ? ' class="sm"' : "";
-    const tag = TAG[st] ? `<text class="sv-tag" x="${x}" y="${y + r + 12}" text-anchor="middle">${TAG[st]}</text>` : "";
-    return `<g class="sv-n ${st}">${shape}<text${small} x="${x}" y="${y + 4}" text-anchor="middle">${id}</text>${tag}</g>`;
-  }).join("");
-  const ys = Object.values(P).map((p) => p[1]);
-  const h = Math.max(...ys) + 40;
-  return `<svg viewBox="0 ${Math.min(...ys) - 28} 570 ${h - Math.min(...ys) + 28}" role="img" aria-label="Dependency graph"><defs><marker id="sv-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="sv-arrowhead"/></marker></defs>${edges}${nodes}</svg>`;
-}
-
-function tower(s: Step): string {
-  const slots = s.stack.length
-    ? [...s.stack].reverse().map((x, k) => `<div class="sv-slot${k === 0 ? " top" : ""}"><b>${x.edge}</b><span>${x.why}</span></div>`).join("")
-    : `<div class="sv-empty">stack[] is empty</div>`;
-  const run = s.running.length
-    ? s.running.map((id, k) => `<span class="${k === s.running.length - 1 ? "now" : ""}">${id}</span>`).join(`<i>›</i>`)
-    : `<span class="sv-empty">no callback running</span>`;
-  return `<div class="sv-tower">${slots}</div><div class="sv-running"><em>running:</em> ${run}</div>`;
+/** The work stack as a tower. Slots persist, so a push drops in and a pop lifts out. */
+function tower(host: HTMLElement, s: Step) {
+  let box = host.querySelector<HTMLElement>(".sv-tower");
+  if (!box) {
+    host.innerHTML = `<div class="sv-tower"></div><div class="sv-running"></div>`;
+    box = host.querySelector<HTMLElement>(".sv-tower")!;
+  }
+  const live = [...box.querySelectorAll<HTMLElement>(".sv-slot:not(.out)")].reverse();   // oldest first
+  let same = 0;
+  while (same < live.length && same < s.stack.length && live[same].dataset.k === s.stack[same].edge + s.stack[same].why) same++;
+  for (const el of live.slice(same)) {
+    if (still) { el.remove(); continue; }
+    el.classList.add("out");
+    el.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-14px)", opacity: 0 }], { duration: 220 }).onfinish = () => el.remove();
+  }
+  for (const x of s.stack.slice(same)) {
+    const el = Object.assign(document.createElement("div"), { className: "sv-slot", innerHTML: `<b>${x.edge}</b><span>${x.why}</span>` });
+    el.dataset.k = x.edge + x.why;
+    box.prepend(el);
+    if (!still) el.animate([{ transform: "translateY(-18px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.7,.2,1)" });
+  }
+  box.classList.toggle("empty", !s.stack.length);
+  host.querySelector(".sv-running")!.innerHTML = `<em>running:</em> ${s.running.length
+    ? s.running.map((id, k) => `<span class="${k === s.running.length - 1 ? "now" : ""}">${id}</span>`).join("<i>›</i>")
+    : "no callback"}`;
 }
 
 function frames(fs: Step["frames"]): string {
@@ -54,7 +51,7 @@ function mount(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const playBtn = $<HTMLButtonElement>("[data-sv=play]");
   let sc = SCENARIOS[0], mode: "quant" | "naive" = "quant";
-  let steps: Step[] = [], i = 0, timer: ReturnType<typeof setInterval> | null = null;
+  let steps: Step[] = [], i = 0, view: GraphView;
   const cache = new Map<string, Step[]>();
   const kindsOf = (s: Scenario) => {
     const k: Record<string, string> = {};
@@ -67,11 +64,15 @@ function mount(root: HTMLElement) {
   let kinds = kindsOf(sc);
 
   const load = () => {
+    $(".sv-left").replaceChildren();
     const key = `${sc.id}:${mode}`;
     if (!cache.has(key)) cache.set(key, mode === "quant" ? quant(sc) : naive(sc));
     steps = cache.get(key)!;
     i = 0;
     kinds = kindsOf(sc);
+    const ys = Object.values(sc.layout).map((p) => p[1]), top = Math.min(...ys) - 24;
+    view = new GraphView($(".sv-graph"), Object.entries(sc.layout).map(([id, [x, y]]) => ({ id, x, y, kind: kinds[id] as never })),
+      { view: [0, top, 570, Math.max(...ys) + 40 - top], box: [31, 15], label: "Dependency graph" });
     $(".sv-app").innerHTML = sc.code.map(([id, t]) => `<span data-l="${id}">${esc(t) || " "}</span>`).join("");
     $(".sv-blurb").textContent = sc.blurb;
     $(".sv-left-h").textContent = mode === "quant" ? "Quant's stack[]: saved edges, newest on top" : "JS call stack: your closures, nested";
@@ -79,10 +80,15 @@ function mount(root: HTMLElement) {
     root.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   };
 
-  const render = () => {
+  const render = (forward = false) => {
     const s = steps[i];
-    $(".sv-graph").innerHTML = graph(sc, s, kinds);
-    $(".sv-left").innerHTML = mode === "quant" ? tower(s) : `<pre class="sv-frames">${frames(s.frames)}</pre>`;
+    view.draw({
+      state: s.marks, edges: s.edges, hot: s.hot, saved: new Set(s.stack.map((x) => x.edge)),
+      tag: Object.fromEntries(Object.entries(s.marks).map(([id, st]) => [id, TAG[st] ?? ""])),
+    });
+    if (s.hot && forward) { const [from, to] = s.hot.split("→"); view.pulse(from, to, { back: s.note.startsWith("Pop") && s.marks[to] !== "stale" }); }
+    if (mode === "quant") tower($(".sv-left"), s);
+    else $(".sv-left").innerHTML = `<pre class="sv-frames">${frames(s.frames)}</pre>`;
     const seen = steps.slice(0, i + 1);
     const peakStack = Math.max(0, ...seen.map((x) => x.stack.length));
     const peakNest = Math.max(0, ...seen.map((x) => x.running.length));
@@ -94,13 +100,9 @@ function mount(root: HTMLElement) {
     $(".sv-note").textContent = s.note;
     $(".sv-count").textContent = `${i + 1} / ${steps.length}`;
   };
-  const stop = () => { if (timer) clearInterval(timer); timer = null; playBtn.textContent = "▶ Play"; };
-  const play = () => {
-    if (i >= steps.length - 1) { i = 0; render(); }
-    stop();
-    playBtn.textContent = "⏸ Pause";
-    timer = setInterval(() => (i < steps.length - 1 ? (i++, render()) : stop()), 1500);
-  };
+  const p = player(playBtn, () => { if (i >= steps.length - 1) return false; i++; render(true); return i < steps.length - 1; }, 1500);
+  const play = () => { if (i >= steps.length - 1) { i = 0; render(); } p.play(); };
+  const stop = p.stop;
   root.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLElement>("[data-sv],[data-sc],[data-mode]");
     if (!b) return;
@@ -112,18 +114,15 @@ function mount(root: HTMLElement) {
       return;
     }
     const a = b.dataset.sv;
-    if (a === "play") return timer ? stop() : play();
+    if (a === "play") return p.running ? stop() : play();
     stop();
     if (a === "prev") i = Math.max(0, i - 1);
-    else if (a === "next") i = Math.min(steps.length - 1, i + 1);
+    else if (a === "next") { i = Math.min(steps.length - 1, i + 1); return render(true); }
     else if (a === "reset") i = 0;
     render();
   });
   load(); render();
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObserver" in window) {
-    const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { play(); io.disconnect(); } }, { threshold: 0.4 });
-    io.observe(root);
-  }
+  onScreen(root, (v) => { if (!v) stop(); }, play, 0.4);
 }
 
 document.querySelectorAll<HTMLElement>("[data-stackviz]").forEach(mount);

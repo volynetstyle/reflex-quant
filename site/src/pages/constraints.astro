@@ -5,7 +5,7 @@ import Snippet from "../components/Snippet.astro";
 import { BLOB, href } from "../site";
 
 const CORE = `
-import { computed, effect, get, signal, update } from "reflex-quant";
+import { computed, effect, read, signal, update } from "reflex-quant";
 
 const ALL = 0b11111;                          // water, sand, grass, forest, rock
 const support = (D) => /* tiles allowed next to any tile in D */;
@@ -14,14 +14,14 @@ const choice = grid.map(() => signal(ALL));   // what a collapse allows here
 const inbox = grid.map(() => signal(ALL));    // what the neighbours still support
 
 const cell = grid.map((_, i) => computed((prev) => {
-  const D = prev & get(choice[i]) & get(inbox[i]);     // the domain lives in prev
+  const D = prev & read(choice[i]) & read(inbox[i]);     // the domain lives in prev
   if (D === prev) return prev;                         // nothing new: cutoff
   for (const j of neighbours(i))
     update(inbox[j], (m) => m & support(D));           // tell them what is still possible
   return D;
 }, ALL));
 
-effect(() => { for (const c of cell) get(c); });      // the solver
+effect(() => { for (const c of cell) read(c); });      // the solver
 
 const collapse = (i, tile) => set(choice[i], tile);`;
 ---
@@ -75,7 +75,7 @@ const collapse = (i, tile) => set(choice[i], tile);`;
   <p>The demo adds an <code>epoch</code> signal so <strong>Reset</strong> can start over; everything else is above.</p>
 
   <h2>Why messages, not reads</h2>
-  <p>The tempting version reads the neighbours: <code>domain[i] = computed(() =&gt; … get(domain[j]) …)</code>. But <em>j</em> also reads <em>i</em>, so that is a cycle in the graph, which the contract forbids (<a href={`${BLOB}/CONTRACT.md`}>C1</a>). Here the cycle runs through messages instead: a cell reads only its own inbox and writes into its neighbours'. The graph stays three edges per cell; the constraint network can be as cyclic as it likes.</p>
+  <p>The tempting version reads the neighbours: <code>domain[i] = computed(() =&gt; … read(domain[j]) …)</code>. But <em>j</em> also reads <em>i</em>, so that is a cycle in the graph, which the contract forbids (<a href={`${BLOB}/CONTRACT.md`}>C1</a>). Here the cycle runs through messages instead: a cell reads only its own inbox and writes into its neighbours'. The graph stays three edges per cell; the constraint network can be as cyclic as it likes.</p>
 
   <h2>Monotone, so it ends</h2>
   <p>Domains only shrink. A cell with five possible tiles can narrow at most five times before it is empty, so a whole wave does at most 5 × 640 narrowings, whatever the order. That is the termination argument, and it belongs to the model, as in Fireflies. The inbox is an intersection, and intersecting twice changes nothing, so it never needs clearing: no write into a cell's own source, and no owed re-run for it (<a href={`${BLOB}/CONTRACT.md`}>P5</a>). A write that would not narrow an inbox stores the same value, which is not a change (P1), so it wakes nobody.</p>

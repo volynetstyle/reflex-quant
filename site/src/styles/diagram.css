@@ -9,3 +9,5 @@
 .sn{margin-top:14px}.sn figcaption{margin-top:8px;font-size:15px;color:var(--fg)}
 .fx .dg .dg-l{stroke-dasharray:1;stroke-dashoffset:1}
 .fx .dg.seen .dg-l{stroke-dashoffset:0;transition:stroke-dashoffset .7s ease var(--d,0ms)}
+/* Phones: scroll a wide figure instead of shrinking its text */
+@media (max-width:600px){.dg{overflow-x:auto}.dg>svg{min-width:600px}}

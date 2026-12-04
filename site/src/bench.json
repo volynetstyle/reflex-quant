@@ -1,0 +1,1057 @@
+{
+ "run": "47372264275",
+ "version": "1.4.0",
+ "commit": "f1496ce",
+ "node": "v22.23.4",
+ "rounds": 9,
+ "protocol": "isolated-blocks-v2",
+ "alien": "3.2.1",
+ "reflex": "bf71877",
+ "cpus": 3,
+ "scenarios": [
+  {
+   "id": "batch.writes-32",
+   "note": "32 writes in one batch, one effect reading all 32",
+   "ns": [
+    405.5,
+    813.9,
+    977.6
+   ],
+   "reflex": [
+    0.4993,
+    0.4954,
+    0.5035
+   ],
+   "alien": [
+    0.4147,
+    0.4113,
+    0.4222
+   ]
+  },
+  {
+   "id": "branch.switch-100",
+   "note": "100 computeds cond ? a_k : b_k under one effect; toggle cond",
+   "ns": [
+    4773,
+    5713,
+    12440
+   ],
+   "reflex": [
+    0.8356,
+    0.813,
+    0.8522
+   ],
+   "alien": [
+    0.3845,
+    0.3729,
+    0.4265
+   ]
+  },
+  {
+   "id": "diamond.8x8",
+   "note": "8 layers of 8 nodes, each reading two of the layer above; read the sink",
+   "ns": [
+    2724,
+    2880,
+    3380
+   ],
+   "reflex": [
+    0.9504,
+    0.9246,
+    0.965
+   ],
+   "alien": [
+    0.8053,
+    0.7941,
+    0.8268
+   ]
+  },
+  {
+   "id": "edit.insert-one-256",
+   "note": "256 sources; every other pass inserts one extra source at position 128",
+   "ns": [
+    1075,
+    1652,
+    6870
+   ],
+   "reflex": [
+    0.651,
+    0.6406,
+    0.6924
+   ],
+   "alien": [
+    0.1584,
+    0.1473,
+    0.1678
+   ]
+  },
+  {
+   "id": "fan-in.1024",
+   "note": "one effect sums 1024 signals; one write per step",
+   "ns": [
+    5270,
+    5580,
+    15330
+   ],
+   "reflex": [
+    0.9444,
+    0.8787,
+    0.976
+   ],
+   "alien": [
+    0.3421,
+    0.3341,
+    0.3579
+   ]
+  },
+  {
+   "id": "fan-out.computeds-1000",
+   "note": "one signal -> 1000 computeds -> one effect summing them",
+   "ns": [
+    33950,
+    33440,
+    43960
+   ],
+   "reflex": [
+    1.009,
+    0.9655,
+    1.035
+   ],
+   "alien": [
+    0.7726,
+    0.7485,
+    0.7921
+   ]
+  },
+  {
+   "id": "fan-out.effects-1000",
+   "note": "one signal read by 1000 effects",
+   "ns": [
+    26120,
+    27550,
+    24240
+   ],
+   "reflex": [
+    0.9491,
+    0.9244,
+    0.9699
+   ],
+   "alien": [
+    1.076,
+    1.048,
+    1.101
+   ]
+  },
+  {
+   "id": "lifecycle.mount-100",
+   "note": "create 100 effects reading 4 shared signals, then dispose them",
+   "ns": [
+    18020,
+    27270,
+    16480
+   ],
+   "reflex": [
+    0.6636,
+    0.6257,
+    0.6788
+   ],
+   "alien": [
+    1.097,
+    1.068,
+    1.114
+   ]
+  },
+  {
+   "id": "long-reorder.256",
+   "note": "one consumer cycles through 16 fixed seeded permutations of 256 sources per pass",
+   "ns": [
+    4126,
+    3735,
+    25470
+   ],
+   "reflex": [
+    1.105,
+    1.071,
+    1.117
+   ],
+   "alien": [
+    0.1616,
+    0.1537,
+    0.1668
+   ]
+  },
+  {
+   "id": "reorder.reverse-8",
+   "note": "8 sources read forward, then backward, alternating per pass",
+   "ns": [
+    103,
+    98.35,
+    669.6
+   ],
+   "reflex": [
+    1.038,
+    1.013,
+    1.056
+   ],
+   "alien": [
+    0.1533,
+    0.1409,
+    0.1561
+   ]
+  },
+  {
+   "id": "reorder.rotate-256",
+   "note": "256 sources, the read order rotates by one per pass",
+   "ns": [
+    1060,
+    2291,
+    17490
+   ],
+   "reflex": [
+    0.4663,
+    0.4581,
+    0.4849
+   ],
+   "alien": [
+    0.06111,
+    0.05996,
+    0.06281
+   ]
+  },
+  {
+   "id": "replace-half.256",
+   "note": "256 sources per pass: 128 fixed, 128 alternating between two disjoint pools",
+   "ns": [
+    3541,
+    5080,
+    5504
+   ],
+   "reflex": [
+    0.7066,
+    0.6934,
+    0.7208
+   ],
+   "alien": [
+    0.6608,
+    0.6253,
+    0.6862
+   ]
+  },
+  {
+   "id": "shared-chaotic.64x32",
+   "note": "32 consumers over the same 64 sources, each its own random permutation per pass",
+   "ns": [
+    37830,
+    50050,
+    186000
+   ],
+   "reflex": [
+    0.7552,
+    0.752,
+    0.7684
+   ],
+   "alien": [
+    0.2054,
+    0.1981,
+    0.2079
+   ]
+  },
+  {
+   "id": "stable.wide-256",
+   "note": "computed re-reads the same 256 sources in order; one write per step",
+   "ns": [
+    976.8,
+    925.1,
+    2316
+   ],
+   "reflex": [
+    1.03,
+    1.019,
+    1.103
+   ],
+   "alien": [
+    0.4221,
+    0.4095,
+    0.4392
+   ]
+  },
+  {
+   "id": "stable.wide-8",
+   "note": "computed re-reads the same 8 sources in order; one write per step",
+   "ns": [
+    53.63,
+    46.57,
+    87.47
+   ],
+   "reflex": [
+    1.154,
+    0.9833,
+    1.189
+   ],
+   "alien": [
+    0.6131,
+    0.5241,
+    0.6392
+   ]
+  },
+  {
+   "id": "static.chain-100",
+   "note": "write -> 100-deep computed chain -> effect",
+   "ns": [
+    2032,
+    2206,
+    2468
+   ],
+   "reflex": [
+    0.9183,
+    0.9071,
+    0.9351
+   ],
+   "alien": [
+    0.8203,
+    0.772,
+    0.8356
+   ]
+  },
+  {
+   "id": "static.read-clean",
+   "note": "1000 reads of a clean computed outside tracking",
+   "ns": [
+    1187,
+    1193,
+    1455
+   ],
+   "reflex": [
+    0.9965,
+    0.9788,
+    0.9992
+   ],
+   "alien": [
+    0.8148,
+    0.8125,
+    0.8176
+   ]
+  },
+  {
+   "id": "value-sort.256x32",
+   "note": "32 consumers read 256 fixed-valued sources in precomputed rank orders; adjacent swaps, no sorting timed",
+   "ns": [
+    47740,
+    43610,
+    360100
+   ],
+   "reflex": [
+    0.9892,
+    0.9723,
+    1.111
+   ],
+   "alien": [
+    0.1341,
+    0.1122,
+    0.3157
+   ]
+  }
+ ],
+ "scaling": {
+  "branch-switch": {
+   "note": "16 computeds cond ? a_k : b_k under one effect; toggle cond (16 edge swaps)",
+   "points": [
+    [
+     16,
+     1057,
+     1311,
+     3171
+    ],
+    [
+     64,
+     4044,
+     4673,
+     12790
+    ],
+    [
+     256,
+     15880,
+     19020,
+     48560
+    ],
+    [
+     1024,
+     66580,
+     80360,
+     144400
+    ],
+    [
+     4096,
+     312600,
+     345300,
+     396500
+    ]
+   ]
+  },
+  "chain": {
+   "note": "write -> 16-deep computed chain -> effect (push + pull depth)",
+   "points": [
+    [
+     16,
+     376.5,
+     443.4,
+     417
+    ],
+    [
+     64,
+     1350,
+     1470,
+     1582
+    ],
+    [
+     256,
+     5283,
+     5712,
+     8432
+    ],
+    [
+     1024,
+     24840,
+     23880,
+     24690
+    ],
+    [
+     4096,
+     94020,
+     95800,
+     97550
+    ]
+   ]
+  },
+  "chain-cutoff": {
+   "note": "write marks an 16-deep chain; the head cuts off (push + validation, no recompute)",
+   "points": [
+    [
+     16,
+     175.4,
+     228.5,
+     181.8
+    ],
+    [
+     64,
+     584.3,
+     674,
+     669.9
+    ],
+    [
+     256,
+     3439,
+     4193,
+     3544
+    ],
+    [
+     1024,
+     14770,
+     14030,
+     15090
+    ],
+    [
+     4096,
+     61150,
+     62800,
+     68740
+    ]
+   ]
+  },
+  "diamond": {
+   "note": "one source -> 16 computeds -> one sink computed; write + read sink",
+   "points": [
+    [
+     16,
+     404.8,
+     484,
+     483.7
+    ],
+    [
+     64,
+     1601,
+     1861,
+     1875
+    ],
+    [
+     256,
+     6554,
+     7960,
+     8203
+    ],
+    [
+     1024,
+     25810,
+     31060,
+     33680
+    ],
+    [
+     4096,
+     109800,
+     128400,
+     145100
+    ]
+   ]
+  },
+  "diamonds": {
+   "note": "16 chained diamonds below a cut-off head; the effect validates the tail (two causes per join)",
+   "points": [
+    [
+     16,
+     751.3,
+     816.3,
+     795
+    ],
+    [
+     64,
+     3745,
+     3212,
+     3722
+    ],
+    [
+     256,
+     15970,
+     15660,
+     16310
+    ],
+    [
+     1024,
+     81330,
+     82150,
+     83920
+    ],
+    [
+     4096,
+     386700,
+     391300,
+     429400
+    ]
+   ]
+  },
+  "fan-in": {
+   "note": "one effect sums 16 signals; one write per step (re-tracking 16 stable edges)",
+   "points": [
+    [
+     16,
+     122.7,
+     198.6,
+     281.2
+    ],
+    [
+     64,
+     367.5,
+     471.3,
+     950
+    ],
+    [
+     256,
+     1440,
+     1618,
+     3821
+    ],
+    [
+     1024,
+     5577,
+     6119,
+     15280
+    ],
+    [
+     4096,
+     23690,
+     24800,
+     61100
+    ]
+   ]
+  },
+  "fan-out-effects": {
+   "note": "one write reaches 16 effects (push width, scheduling)",
+   "points": [
+    [
+     16,
+     407.8,
+     482.9,
+     386.7
+    ],
+    [
+     64,
+     1601,
+     1767,
+     1499
+    ],
+    [
+     256,
+     6443,
+     7001,
+     6434
+    ],
+    [
+     1024,
+     26860,
+     27580,
+     27050
+    ],
+    [
+     4096,
+     143300,
+     135800,
+     108700
+    ]
+   ]
+  },
+  "frontier": {
+   "note": "B with 16 subscribers of frontier width 16: all 16 demanded; B cuts off",
+   "points": [
+    [
+     16,
+     180.4,
+     549,
+     858.5
+    ],
+    [
+     64,
+     634.1,
+     4497,
+     4959
+    ],
+    [
+     256,
+     2884,
+     11170,
+     21620
+    ],
+    [
+     1024,
+     11200,
+     48800,
+     90040
+    ],
+    [
+     4096,
+     41880,
+     387500,
+     709200
+    ]
+   ]
+  },
+  "frontier-changed": {
+   "note": "B with 16 subscribers of frontier width 16: all 16 demanded; B changes (the cause is real)",
+   "points": [
+    [
+     16,
+     1895,
+     1872,
+     3822
+    ],
+    [
+     64,
+     7708,
+     7851,
+     15010
+    ],
+    [
+     256,
+     31390,
+     30980,
+     60010
+    ],
+    [
+     1024,
+     187400,
+     161600,
+     264100
+    ],
+    [
+     4096,
+     930600,
+     707000,
+     1210000
+    ]
+   ]
+  },
+  "frontier-narrow": {
+   "note": "B with 16 subscribers of frontier width 1: all 16 demanded, B their only source; B cuts off",
+   "points": [
+    [
+     16,
+     209.4,
+     189.7,
+     298.5
+    ],
+    [
+     64,
+     749.5,
+     639.2,
+     1069
+    ],
+    [
+     256,
+     3029,
+     2613,
+     4230
+    ],
+    [
+     1024,
+     12120,
+     9973,
+     17510
+    ],
+    [
+     4096,
+     49290,
+     39210,
+     67370
+    ]
+   ]
+  },
+  "frontier-one": {
+   "note": "B with 16 subscribers of frontier width 16: one of 16 demanded; B cuts off",
+   "points": [
+    [
+     16,
+     73.76,
+     100.8,
+     131.2
+    ],
+    [
+     64,
+     172.4,
+     199.4,
+     257.7
+    ],
+    [
+     256,
+     1302,
+     1374,
+     1061
+    ],
+    [
+     1024,
+     4670,
+     4345,
+     3972
+    ],
+    [
+     4096,
+     20170,
+     21160,
+     18680
+    ]
+   ]
+  },
+  "insert-one": {
+   "note": "16 sources; every other pass inserts one extra source in the middle (local edit)",
+   "points": [
+    [
+     16,
+     132.5,
+     161,
+     494.8
+    ],
+    [
+     64,
+     327.6,
+     484.3,
+     1821
+    ],
+    [
+     256,
+     1170,
+     1759,
+     6858
+    ],
+    [
+     1024,
+     4419,
+     7327,
+     22480
+    ],
+    [
+     4096,
+     17420,
+     26870,
+     87580
+    ]
+   ]
+  },
+  "mount-dispose": {
+   "note": "mount and dispose 16 effects over one signal (lifecycle)",
+   "points": [
+    [
+     16,
+     1032,
+     2222,
+     961.3
+    ],
+    [
+     64,
+     3976,
+     8943,
+     3760
+    ],
+    [
+     256,
+     15840,
+     36250,
+     14900
+    ],
+    [
+     1024,
+     63190,
+     146100,
+     61540
+    ],
+    [
+     4096,
+     256600,
+     579600,
+     266300
+    ]
+   ]
+  },
+  "replace-all": {
+   "note": "16 sources, then 16 other sources, alternately (every relation replaced; the pair of shuffle)",
+   "points": [
+    [
+     16,
+     348.3,
+     462.7,
+     531
+    ],
+    [
+     64,
+     1198,
+     1641,
+     1693
+    ],
+    [
+     256,
+     4584,
+     6405,
+     6302
+    ],
+    [
+     1024,
+     17930,
+     25730,
+     24970
+    ],
+    [
+     4096,
+     81150,
+     113600,
+     104900
+    ]
+   ]
+  },
+  "replace-all-shared": {
+   "note": "replace-all, but another computed also reads every source (no new relation is proven absent for free)",
+   "points": [
+    [
+     16,
+     535.2,
+     586.3,
+     683.8
+    ],
+    [
+     64,
+     2180,
+     2402,
+     2473
+    ],
+    [
+     256,
+     8259,
+     9736,
+     8946
+    ],
+    [
+     1024,
+     33760,
+     41430,
+     35870
+    ],
+    [
+     4096,
+     135300,
+     163300,
+     146800
+    ]
+   ]
+  },
+  "reverse": {
+   "note": "16 sources read forward, then reversed, alternately (reorder)",
+   "points": [
+    [
+     16,
+     298.2,
+     272.8,
+     2074
+    ],
+    [
+     64,
+     1165,
+     948.4,
+     8045
+    ],
+    [
+     256,
+     4465,
+     3676,
+     27590
+    ],
+    [
+     1024,
+     17480,
+     14510,
+     105100
+    ],
+    [
+     4096,
+     71060,
+     58870,
+     380000
+    ]
+   ]
+  },
+  "settled-cause": {
+   "note": "one demand over cut-off causes and 16 settled signals: its only cause was settled by another demand",
+   "points": [
+    [
+     16,
+     29.4,
+     46.27,
+     62.38
+    ],
+    [
+     64,
+     29.62,
+     143.7,
+     137.2
+    ],
+    [
+     256,
+     29.34,
+     584.4,
+     464.9
+    ],
+    [
+     1024,
+     29.22,
+     2564,
+     2338
+    ],
+    [
+     4096,
+     28.25,
+     9847,
+     9133
+    ]
+   ]
+  },
+  "shuffle": {
+   "note": "16 sources read in one of 4 fixed random permutations per pass (chaotic reorder)",
+   "points": [
+    [
+     16,
+     170.6,
+     153.9,
+     1248
+    ],
+    [
+     64,
+     609.3,
+     577,
+     5898
+    ],
+    [
+     256,
+     2520,
+     2340,
+     20240
+    ],
+    [
+     1024,
+     13270,
+     10680,
+     85910
+    ],
+    [
+     4096,
+     60100,
+     50440,
+     353400
+    ]
+   ]
+  },
+  "two-causes": {
+   "note": "one demand over cut-off causes and 16 settled signals: two causes, so no certificate",
+   "points": [
+    [
+     16,
+     62,
+     59.62,
+     99.66
+    ],
+    [
+     64,
+     153,
+     152.6,
+     186.6
+    ],
+    [
+     256,
+     639.2,
+     612.6,
+     611.7
+    ],
+    [
+     1024,
+     2514,
+     2509,
+     2480
+    ],
+    [
+     4096,
+     9056,
+     8957,
+     10670
+    ]
+   ]
+  },
+  "validate-wide": {
+   "note": "16 cut-off gates under one sink; one source changes; the sink validates 16 edges",
+   "points": [
+    [
+     16,
+     46.32,
+     72.42,
+     89.48
+    ],
+    [
+     64,
+     47.27,
+     170.8,
+     209.7
+    ],
+    [
+     256,
+     47.48,
+     1057,
+     1010
+    ],
+    [
+     1024,
+     46.9,
+     3697,
+     3395
+    ],
+    [
+     4096,
+     54.05,
+     21960,
+     19760
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,25 @@
+/* Dependency graphs (graphview.ts). Ink density is certainty: empty, sparse = STALE, dense = DIRTY, solid = running. */
+.gv{display:block;width:100%;height:auto;overflow:visible}
+.gv-base{fill:#000;stroke:#5a5f64;stroke-width:1.2;transition:stroke .25s,stroke-width .25s}
+.gv-ink{stroke:none;opacity:0;transition:opacity .28s}
+.gv-ink.sparse{fill:url(#gv-sparse)}.gv-ink.dense{fill:url(#gv-dense)}.gv-ink.solid{fill:#eee}
+.gv-n.stale .sparse,.gv-n.dirty .dense,.gv-n.running .solid,.gv-n.changed .solid{opacity:1}
+.gv-n:is(.stale,.dirty,.walk) .gv-base{stroke:#eee}.gv-n.stale .gv-base{stroke-dasharray:4 3}
+.gv-n.ran .gv-base{stroke:#eee;stroke-width:2.4}.gv-n.clean .gv-base{stroke:#9aa0a5}
+.gv text{font:600 13px var(--mono);fill:var(--fg);transition:fill .2s}
+.gv-n .gv-name{paint-order:stroke;stroke:#000;stroke-width:4px;stroke-linejoin:round}
+.gv-n:is(.running,.changed) .gv-name{fill:#000;stroke:#eee}
+.gv .gv-tag{font:600 10px var(--mono);letter-spacing:.06em;fill:var(--muted)}
+.gv-e{stroke:#4a4e53;stroke-width:1.3;transition:stroke .25s,stroke-width .25s}
+.gv-e.hot,.gv-e.cause{stroke:#eee;stroke-width:2.6}
+.gv-e.saved{stroke:#eee;stroke-width:2;stroke-dasharray:5 4;animation:gv-march .8s linear infinite}
+@keyframes gv-march{to{stroke-dashoffset:-9}}
+.gv-head{fill:#8b9096}.gv-pulse{fill:#fff}
+/* Legend chips for the same encoding */
+.ink{display:inline-flex;gap:16px;flex-wrap:wrap;font:12px var(--mono);color:var(--muted)}
+.ink span{display:inline-flex;align-items:center;gap:7px}
+.ink i{width:20px;height:12px;border:1px solid #8b9096;background:#000}
+.ink .stale{border:1px dashed #eee;background:radial-gradient(#eee 34%,transparent 36%) 0 0/4px 4px}
+.ink .dirty{border-color:#eee;background:conic-gradient(#eee 25%,#000 0 50%,#eee 0 75%,#000 0) 0 0/4px 4px}
+.ink .running{background:#eee;border-color:#eee}
+@media (prefers-reduced-motion:reduce){.gv *{animation:none!important;transition:none!important}}

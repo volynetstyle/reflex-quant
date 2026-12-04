@@ -1,0 +1,15 @@
+/* Charts: reveal once (fx.ts adds .seen), tooltip (tips.ts) */
+.chart .ci{stroke-width:2;opacity:.55}.c-reflex{stroke:var(--s-reflex)}.c-alien{stroke:var(--s-alien)}
+.chart .ring{stroke:#000;stroke-width:2}
+.chart .row:has(.hit:is(:hover,:focus)) .label{fill:#fff;font-weight:700}.chart .hit{outline:none}.chart .row .hit:is(:hover,:focus){fill:#ffffff0f}
+.fx .dots .mark{transform:translateX(var(--from));opacity:0;transition:transform .8s cubic-bezier(.2,.7,.2,1) var(--d),opacity .3s var(--d)}
+.fx .dots.seen .mark{transform:none;opacity:1}
+.grow-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px 34px}@media (max-width:760px){.grow-grid{grid-template-columns:1fr}}
+.grow h3{margin:0;font-size:16px}.grow p{margin:0 0 6px;font-size:14px;color:var(--muted)}.grow-grid svg{display:block;width:100%}
+.grow .ln{fill:none;stroke-width:2;stroke-linejoin:round}.l-quant{stroke:var(--s-quant)}.l-reflex{stroke:var(--s-reflex)}.l-alien{stroke:var(--s-alien)}
+.grow .ring{stroke-width:1.5}.grow .end{font:600 13px var(--mono);fill:var(--fg)}.grow .end.dim{fill:var(--muted);font-weight:400}
+.grow .hit:is(:hover,:focus){fill:#ffffff14}
+.fx .grow .ln{stroke-dasharray:1;stroke-dashoffset:1}.fx .grow.seen .ln{stroke-dashoffset:0;transition:stroke-dashoffset 1.1s ease}
+.tip{position:fixed;z-index:30;pointer-events:none;background:#eee;color:#000;padding:8px 11px;font:12px/1.55 var(--mono);max-width:320px;box-shadow:3px 3px 0 #555}
+.tip b,.tip span{display:block}
+@media (max-width:600px){.dots{overflow-x:auto}.dots>svg{min-width:620px}}

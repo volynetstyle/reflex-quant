@@ -68,8 +68,10 @@ const onRead = (where) => (c, s, ex, read) => {
   // An indexed pass (its cursor's source slot is the cursor) has every edge in its slot.
   let cur = c.firstDep;
   for (let k = 1; k < read.length; k++) cur = cur.nextDep;
-  if (cur && cur.from.slot === cur)
-    for (let u = c.firstDep; u; u = u.nextDep) if (u.from.slot !== u) { fail(`${where}: an indexed pass lost a slot cell`); break; }
+  // A slot is the source's witness while it points outwards, so the cursor being its source's
+  // witness means exactly that.
+  if (cur && cur.from.witness === cur)
+    for (let u = c.firstDep; u; u = u.nextDep) if (u.from.witness !== u) { fail(`${where}: an indexed pass lost a slot cell`); break; }
 };
 
 // ---- the scenarios the page shows

@@ -45,18 +45,20 @@ export const SOFTWARE = {
 };
 
 export const EXAMPLE = [
-  'import { computed, effect, get, set, signal } from "reflex-quant";',
+  'import { computed, effect, read, set, signal } from "reflex-quant";',
   "",
-  "const full = signal(false);",
-  'const first = signal("Ada");',
-  'const last = signal("Lovelace");',
-  "const name = computed(() => (get(full) ? `${get(first)} ${get(last)}` : get(first)));",
+  "const seats = signal(2);",
+  "const promo = signal(false);",
+  "const percent = signal(50);",
+  "const total = computed(() =>",
+  "  read(promo) ? read(seats) * 60 * (1 - read(percent) / 100) : read(seats) * 60);",
   "",
-  'effect(() => console.log(get(name))); // "Ada"        name reads full, first',
-  'set(last, "Byron");                   // nothing runs: last was not read',
-  'set(full, true);                      // "Ada Byron"  name now reads last too',
-  'set(full, false);                     // "Ada"        last is dropped again',
-  'set(last, "King");                    // nothing runs',
+  'effect(() => console.log("€" + read(total))); // €120',
+  "set(percent, 25);  // nothing runs: no code, so percent was never read",
+  "set(promo, true);  // €90   total now depends on percent too",
+  "set(percent, 50);  // €60",
+  "set(promo, false); // €120  and percent is dropped again",
+  "set(percent, 90);  // nothing runs",
 ].join("\n");
 
 export type Faq = [question: string, answer: string][];

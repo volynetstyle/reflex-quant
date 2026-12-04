@@ -1,26 +1,22 @@
 ---
-// Dot plot: each library's time relative to Quant (Quant = 1×), log scale, one row per scenario,
-// sorted by scenario name. Static SVG: hover via <title>, table view below.
-// Series: Quant blue ●, Reflex aqua ■, alien-signals orange ◆ (palette validated; shapes are the
-// secondary encoding, the table view covers aqua's 2.8:1 contrast in light mode).
+// Dot plot: each library's time relative to Quant (Quant = 1x), log scale, with the 95 % interval.
+// Quant blue ●, Reflex aqua ■, alien-signals orange ◆ (palette validated for the dark surface; shapes
+// are the second encoding, the table the third).
 import { AGG, ROWS, RUN } from "../bench";
+import "../styles/charts.css";
+const rows = ROWS.map((r) => ({ ...r, rx: r.reflex.map((v) => 1 / v), ax: r.alien.map((v) => 1 / v) })).sort((a, b) => a.best[0] - b.best[0]);
 
-const rows = ROWS.map(([name, best, qr, qa]) => ({ name, best, reflex: 1 / qr, alien: 1 / qa })).sort(
-  (a, b) => a.name.localeCompare(b.name),
-);
-const geo = (a: number[]) => Math.exp(a.reduce((t, v) => t + Math.log(v), 0) / a.length).toFixed(2);
-const gReflex = geo(rows.map((r) => r.reflex)), gAlien = geo(rows.map((r) => r.alien));
-
-const W = 720, LABEL = 190, RIGHT = 105, ROW = 26, TOP = 30;
-const upper = 2 ** Math.ceil(Math.log2(Math.max(2, ...rows.flatMap((r) => [r.reflex, r.alien]))));
-const lo = Math.log2(0.5), hi = Math.log2(upper);
+const W = 720, LABEL = 186, RIGHT = 60, ROW = 27, TOP = 30;
+const lo = Math.log2(0.5), hi = Math.log2(2 ** Math.ceil(Math.log2(Math.max(...rows.flatMap((r) => [...r.rx, ...r.ax])))));
 const x = (v: number) => LABEL + ((Math.log2(v) - lo) / (hi - lo)) * (W - LABEL - RIGHT);
 const H = TOP + rows.length * ROW + 6;
 const ticks = Array.from({ length: Math.round(hi - lo) + 1 }, (_, i) => 2 ** (lo + i));
 const f = (v: number) => (v >= 10 ? v.toFixed(0) : v.toFixed(2));
+const ci = (r: number[]) => `${r[0].toFixed(2)}× [${r[2].toFixed(2)}, ${r[1].toFixed(2)}]`;
 const diamond = (cx: number, cy: number, r = 5.5) => `M${cx},${cy - r}L${cx + r},${cy}L${cx},${cy + r}L${cx - r},${cy}Z`;
+const inv = (v: string) => (1 / Number(v)).toFixed(2);
 ---
-<figure class="chart dots">
+<figure class="chart dots" data-tips>
   <div class="legend" aria-hidden="true">
     <span><svg width="12" height="12"><circle cx="6" cy="6" r="5" class="s-quant" /></svg>Reflex Quant</span>
     <span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="1" class="s-reflex" /></svg>Reflex</span>
@@ -28,39 +24,38 @@ const diamond = (cx: number, cy: number, r = 5.5) => `M${cx},${cy - r}L${cx + r}
   </div>
   <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-labelledby="sc-title sc-desc">
     <title id="sc-title">Time of Reflex and alien-signals relative to Reflex Quant, per scenario</title>
-    <desc id="sc-desc">Quant is fixed at 1×. Points to the right are slower than Quant. Geometric means: Reflex {gReflex}×, alien-signals {gAlien}×.</desc>
-    <text class="axis" x={x(1) - 6} y="12" text-anchor="end">← faster than Quant</text>
-    <text class="axis" x={x(1) + 6} y="12">slower than Quant →</text>
+    <desc id="sc-desc">Quant is fixed at 1×. Points to the right are slower than Quant. Geometric means: Reflex {inv(AGG.reflex)}×, alien-signals {inv(AGG.alien)}×.</desc>
+    <text class="axis" x={x(1) - 8} y="12" text-anchor="end">faster than Quant</text>
+    <text class="axis" x={x(1) + 8} y="12">slower than Quant</text>
     {ticks.map((t) => <line class={t === 1 ? "base" : "grid"} x1={x(t)} x2={x(t)} y1={TOP - 6} y2={H} />)}
     {rows.map((r, i) => {
-      const cy = TOP + i * ROW + ROW / 2;
-      const xs = [1, r.reflex, r.alien].map(x);
+      const cy = TOP + i * ROW + ROW / 2, from = (v: number) => `--from:${(x(1) - x(v)).toFixed(1)}px;--d:${i * 30}ms`;
       return (
         <g class="row">
-          <title>{`${r.name}: Quant 1×, Reflex ${r.reflex.toFixed(2)}×, alien-signals ${r.alien.toFixed(2)}× (time relative to Quant)`}</title>
-          <rect class="hit" x="0" y={TOP + i * ROW} width={W} height={ROW} />
-          <text class="label" x={LABEL - 12} y={cy + 4} text-anchor="end">{r.name}</text>
-          <line class="span" x1={Math.min(...xs)} x2={Math.max(...xs)} y1={cy} y2={cy} />
-          <rect class="s-reflex ring" x={x(r.reflex) - 5} y={cy - 5} width="10" height="10" rx="1" />
-          <path class="s-alien ring" d={diamond(x(r.alien), cy)} />
+          <text class="label" x={LABEL - 12} y={cy + 4} text-anchor="end">{r.id}</text>
           <circle class="s-quant ring" cx={x(1)} cy={cy} r="5" />
-          <text class="value" x={Math.max(...xs) + 10} y={cy + 4}>{`alien ${f(r.alien)}×`}</text>
+          <g class="mark" style={from(r.rx[0])}><line class="ci c-reflex" x1={x(r.rx[2])} x2={x(r.rx[1])} y1={cy} y2={cy} /><rect class="s-reflex ring" x={x(r.rx[0]) - 5} y={cy - 5} width="10" height="10" rx="1" /></g>
+          <g class="mark" style={from(r.ax[0])}><line class="ci c-alien" x1={x(r.ax[2])} x2={x(r.ax[1])} y1={cy} y2={cy} /><path class="s-alien ring" d={diamond(x(r.ax[0]), cy)} /></g>
+          {r.ax[0] >= 2 && <text class="value" x={x(r.ax[1]) + 10} y={cy + 4}>{f(r.ax[0])}×</text>}
+          <rect class="hit" tabindex="0" x="0" y={TOP + i * ROW} width={W} height={ROW} data-tip={`${r.id}|${r.note}|Reflex ${ci(r.rx)}|alien-signals ${ci(r.ax)}`} aria-label={`${r.id}: Reflex ${ci(r.rx)}, alien-signals ${ci(r.ax)} of Quant's time`} />
         </g>
       );
     })}
     {ticks.map((t) => <text class="axis" x={x(t)} y={H + 14} text-anchor="middle">{t}×</text>)}
   </svg>
   <figcaption>
-    Time relative to Reflex Quant (Quant = 1×, log scale, lower is faster). Scenarios are shown alphabetically;
-    labels show alien-signals. Historical point estimates have no uncertainty intervals and apply to these workloads.
-    CI run <a href={RUN.url}>{RUN.id}</a>, {RUN.machine}.
+    Time relative to Reflex Quant, which is 1×; log scale, lines are 95 % intervals over {RUN.machine.match(/\d+ rounds/)![0]}.
+    Ordered by Quant's lead over the faster rival. CI run <a href={RUN.url}>{RUN.id}</a>, reflex-quant {RUN.version}.
   </figcaption>
   <details>
     <summary>Table view</summary>
     <table class="num">
-      <tr><th>Scenario</th><th>Quant</th><th>Reflex</th><th>alien-signals</th></tr>
-      {rows.map((r) => <tr><td><code>{r.name}</code></td><td>1.00</td><td>{r.reflex.toFixed(2)}</td><td>{r.alien.toFixed(2)}</td></tr>)}
-      <tr><th>Geometric mean</th><th>1.00</th><th>{gReflex}</th><th>{gAlien}</th></tr>
+      <tr><th>Scenario</th><th>Reflex</th><th>alien-signals</th></tr>
+      {rows.map((r) => <tr><td><code>{r.id}</code></td><td>{ci(r.rx)}</td><td>{ci(r.ax)}</td></tr>)}
+      <tr><th>Geometric mean</th><th>{inv(AGG.reflex)}×</th><th>{inv(AGG.alien)}×</th></tr>
     </table>
   </details>
 </figure>
+<script>
+  import "../scripts/tips";
+</script>

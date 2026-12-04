@@ -1,0 +1,29 @@
+---
+// One write through a live graph: the runtime's own flag bits, versions and causes (scripts/xray.ts).
+import "../styles/graph.css";
+import "../styles/anatomy.css";
+import { VERSION } from "../version";
+---
+<figure class="panel bleed" data-xray>
+  <div class="x-scroll"><div data-x-graph></div></div>
+  <p class="x-debt" data-x-debt></p>
+  <p class="panel-note" aria-live="polite" data-x-note></p>
+  <div class="x-cols">
+    <pre class="lines" data-x-code></pre>
+    <pre class="x-log" data-x-log></pre>
+  </div>
+  <div class="panel-bar">
+    <button type="button" data-x="play">▶ Play</button>
+    <button type="button" data-x="prev">Back</button>
+    <button type="button" data-x="next">Next</button>
+    <input type="range" min="0" value="0" aria-label="Moment" data-x-scrub />
+    <span data-x-pos></span>
+  </div>
+  <figcaption>
+    <span class="ink"><span><i></i>clean</span><span><i class="stale"></i>STALE: may have changed</span><span><i class="dirty"></i>DIRTY: must run</span><span><i class="running"></i>BUSY: running</span></span>
+    Nothing here is simulated. Each card shows a node of reflex-quant {VERSION} running in this page: its value, its version and the eight bits of its <code>flags</code> field, in the order of the table below. A bright edge is the one that made its reader STALE. The development build is used because it keeps field names; its CHECKING bit is a diagnostic the production build never sets.
+  </figcaption>
+</figure>
+<script>
+  import "../scripts/xray";
+</script>

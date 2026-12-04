@@ -1,0 +1,23 @@
+---
+// Homepage example: a real interface on reflex-quant next to its live dependency graph (scripts/booth.ts).
+import "../styles/graph.css";
+import "../styles/booth.css";
+---
+<figure class="booth bleed" data-booth>
+  <div class="booth-ui">
+    <div class="booth-stage" aria-hidden="true">stage</div>
+    <div class="booth-seats" role="group" aria-label="Seats" data-seats></div>
+    <p class="booth-line"><span data-line>no seats yet</span><b data-sum>€0</b></p>
+    <label class="booth-promo"><input type="checkbox" data-promo /> Promo code</label>
+    <label class="booth-off"><span>Discount</span><input type="range" min="0" max="90" step="10" value="20" data-percent /><output data-percent-out>20 %</output></label>
+    <button type="button" class="booth-pay" data-pay>Pick a seat</button>
+  </div>
+  <div class="booth-graph">
+    <div data-graph></div>
+    <p class="booth-said" aria-live="polite" data-said>Pick a seat. Four or more get the group price.</p>
+  </div>
+  <noscript><p class="note">This example runs reflex-quant in the browser and needs JavaScript.</p></noscript>
+</figure>
+<script>
+  import "../scripts/booth";
+</script>

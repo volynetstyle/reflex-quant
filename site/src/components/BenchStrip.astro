@@ -1,17 +1,16 @@
 ---
-// Headline benchmark figures as three ratios and a scenario-count strip. Source: src/bench.ts.
+// Headline benchmark figures: three ratios and how the scenarios split. Source: src/bench.ts.
 import { AGG, RUN } from "../bench";
-const slower = AGG.n - AGG.within25;
 const rows: [string, number, string][] = [
-  ["Faster than both rivals", AGG.faster, "win"],
-  ["Within 25 % of the faster rival", AGG.within25, "win"],
-  ["More than 25 % slower", slower, "lose"],
+  ["Faster than both", AGG.faster, "win"],
+  ["Too close to call", AGG.n - AGG.faster - AGG.slower, "even"],
+  ["Slower than at least one", AGG.slower, "lose"],
 ];
 ---
 <div class="stats">
-  <div class="stat"><b>{AGG.alien}×</b><span>of alien-signals' time (geomean)</span></div>
-  <div class="stat"><b>{AGG.reflex}×</b><span>of Reflex's time</span></div>
-  <div class="stat"><b>{AGG.best}×</b><span>{AGG.best >= 1 ? `only ${Math.round((AGG.best - 1) * 100)} % behind` : `${Math.round((1 - AGG.best) * 100)} % ahead of`} an oracle that picks the faster rival in every scenario (geomean)</span></div>
+  <div class="stat"><b>{AGG.alien}×</b><span>alien-signals' time (geometric mean)</span></div>
+  <div class="stat"><b>{AGG.reflex}×</b><span>Reflex's time</span></div>
+  <div class="stat"><b>{AGG.best}×</b><span>the time of whichever is faster in each scenario</span></div>
 </div>
 <figure class="strip" aria-label={`Out of ${AGG.n} scenarios`}>
   {rows.map(([label, v, cls]) => (
@@ -21,5 +20,5 @@ const rows: [string, number, string][] = [
       <b>{v} / {AGG.n}</b>
     </div>
   ))}
-  <figcaption>{AGG.n} scenarios, lower time is better. CI run <a href={RUN.url}>{RUN.id}</a>; the suite is this project's own.</figcaption>
+  <figcaption>Faster or slower means the whole 95 % interval lies on one side. reflex-quant {RUN.version}, CI run <a href={RUN.url}>{RUN.id}</a>; the {AGG.n} scenarios are this project's own.</figcaption>
 </figure>

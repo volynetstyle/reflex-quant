@@ -7,17 +7,17 @@ import Snippet from "../components/Snippet.astro";
 import { BLOB, href } from "../site";
 
 const CORE = `
-import { computed, effect, get, signal, update } from "reflex-quant";
+import { computed, effect, read, signal, update } from "reflex-quant";
 
 const tick = signal(0);
 const pulse = grid.map(() => signal(0));              // one inbox per firefly
 
 const firefly = grid.map((_, i) => computed((prev) => {
-  const t = get(tick);
+  const t = read(tick);
   let phase = prev.phase + (t - prev.tick) * 0.01;    // time advances once per tick
   let lit = prev.lit;
 
-  const incoming = get(pulse[i]);
+  const incoming = read(pulse[i]);
   if (incoming) {
     update(pulse[i], () => 0);                         // consume the inbox
     if (t - lit > 30) phase += incoming;               // refractory after a flash
@@ -30,7 +30,7 @@ const firefly = grid.map((_, i) => computed((prev) => {
   return { tick: t, phase, lit };
 }, { tick: 0, phase: Math.random(), lit: -Infinity }));
 
-effect(() => { for (const f of firefly) get(f); });   // the solver
+effect(() => { for (const f of firefly) read(f); });   // the solver
 
 const step = () => update(tick, (t) => t + 1);`;
 
@@ -135,7 +135,7 @@ const lit = grid.map(() => signal(-Infinity));
   <h2>One firefly: three edges in, zero out</h2>
   <figure class="dg">
     <svg viewBox="0 0 680 210" role="img" aria-label="A firefly reads tick, epoch and its inbox: three edges. It writes four neighbour inboxes: zero edges.">
-      <text x="20" y="22" class="dg-h">get(): becomes an edge</text>
+      <text x="20" y="22" class="dg-h">read(): becomes an edge</text>
       <text x="660" y="22" class="dg-h" text-anchor="end">update(): only a write</text>
       <rect x="40" y="48" width="100" height="26" class="dg-b" /><text x="90" y="66" text-anchor="middle">tick</text>
       <rect x="40" y="92" width="100" height="26" class="dg-b" /><text x="90" y="110" text-anchor="middle">epoch</text>
@@ -157,7 +157,7 @@ const lit = grid.map(() => signal(-Infinity));
     </svg>
   </figure>
   <ul class="fingers">
-    <li><strong>Reads are how causes get in.</strong> <code>get()</code> records an edge. A firefly reads the same three sources in the same order on every run, so after its first run each read is a <a href={href("/reactive-runtime-anatomy/")}>cursor hit</a>: no lookup, no relinking.</li>
+    <li><strong>Reads are how causes get in.</strong> <code>read()</code> records an edge. A firefly reads the same three sources in the same order on every run, so after its first run each read is a <a href={href("/reactive-runtime-anatomy/")}>cursor hit</a>: no lookup, no relinking.</li>
     <li><strong>Writes are how effects get out.</strong> <code>update()</code> is not a read: it runs untracked, so a firefly that can start an avalanche across the whole field still has three dependencies.</li>
   </ul>
 

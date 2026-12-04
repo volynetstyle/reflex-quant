@@ -1,0 +1,44 @@
+---
+// Every field of the runtime's two objects, and which path reads or writes it. Read off
+// src/kernel.ts and src/graph.ts, for the path on which nothing throws.
+import "../styles/anatomy.css";
+const PATHS = ["write", "mark", "validate", "read", "new edge", "commit"];
+// one letter per path: w writes, r reads, - leaves alone
+const NODE: [string, string, string][] = [
+  ["flags", "wwwrrw", "eight bits of state"],
+  ["value", "w--rrw", "last committed value; an effect keeps its cleanup here"],
+  ["ver", "w-rrrw", "moves on every visible change"],
+  ["fn", "--r--r", "the callback; null for a signal"],
+  ["firstDep", "--rrw-", "what it read, in read order"],
+  ["lastDep", "----w-", "the end of that list"],
+  ["firstSub", "rr--w-", "who reads it, oldest first"],
+  ["gen", "----rw", "successful runs so far"],
+  ["witness", "-wr--r", "the edge that made it STALE, or a tracking slot"],
+];
+const EDGE: [string, string, string][] = [
+  ["from", "--rrwr", "the source"],
+  ["to", "rrr-w-", "the reader"],
+  ["ver", "--rww-", "the source's version when the reader saw it"],
+  ["gen", "----w-", "the run that created it; tells a failed run's edges apart"],
+  ["nextDep", "--rrwr", "next in the reader's list"],
+  ["prevDep", "----w-", "previous, so a move is O(1)"],
+  ["nextSub", "rr--w-", "next in the source's list"],
+  ["prevSub", "----w-", "previous, so a cut is O(1)"],
+];
+const word: Record<string, string> = { w: "writes", r: "reads", "-": "" };
+---
+<figure class="fm-fig bleed">
+  <div class="fm-scroll">
+    <table class="fm">
+      {[["Node", "a signal, a computed or an effect", NODE], ["Edge", "one reader's dependency on one source", EDGE]].map(([title, sub, rows]) => (
+        <tbody>
+          <tr class="fm-h"><th scope="col"><b>{title}</b> {sub}</th>{PATHS.map((p) => <th scope="col">{p}</th>)}</tr>
+          {(rows as [string, string, string][]).map(([f, use, what], r) => (
+            <tr><th scope="row"><code>{f}</code><span>{what}</span></th>{[...use].map((u, c) => <td><i class={u === "-" ? "" : u} style={`--k:${r + c * 2}`}></i><span class="sr">{word[u]}</span></td>)}</tr>
+          ))}
+        </tbody>
+      ))}
+    </table>
+  </div>
+  <figcaption><span class="ink"><span><i class="stale"></i>reads the field</span><span><i class="running"></i>writes it</span></span><br />Look at the <em>read</em> column: a repeated read in the usual order touches seven fields, writes one number, and allocates nothing. Most of an edge exists for the rare moments when it moves or is cut.</figcaption>
+</figure>

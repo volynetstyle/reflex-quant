@@ -22,8 +22,8 @@ if (!still && fine) {
   }, { passive: true });
 }
 
-// Focus: blocks sit slightly back until they enter the reading band. Figures with drawings or
-// canvases also tilt with the camera while in view; text blocks never tilt, so they stay crisp.
+// Focus: blocks sit slightly back until they enter the reading band. Drawings (.dg) also tilt
+// with the camera while in view; text and interactive figures never tilt, so they stay crisp.
 if (!still && "IntersectionObserver" in window) {
   root.classList.add("fx");
   document.querySelectorAll<SVGGeometryElement>(".dg :is(line, path).dg-l").forEach((l, k) => {
@@ -38,10 +38,10 @@ if (!still && "IntersectionObserver" in window) {
       if (el.classList.contains("tilt")) e.isIntersecting ? camera.add(el) : camera.delete(el);
     }
   }, { rootMargin: "-10% 0px -6% 0px" });
-  document.querySelectorAll<HTMLElement>("article :is(figure, pre, .pg, .cols, .stats, .callout, table)").forEach((b) => {
+  document.querySelectorAll<HTMLElement>("article :is(figure, pre, .pg, .cols, .stats, .callout, .kept, table)").forEach((b) => {
     if (b.parentElement?.closest("figure, .pg")) return;
     b.classList.add("fxb");
-    if (b.matches("figure:not(.strip)") && !b.querySelector("pre, table")) b.classList.add("tilt");
+    if (b.matches(".dg")) b.classList.add("tilt");
     io.observe(b);
   });
 }

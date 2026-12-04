@@ -2,10 +2,11 @@
 import Base from "../layouts/Base.astro";
 import Install from "../components/Install.astro";
 import BenchmarkSummary from "../components/BenchmarkSummary.astro";
+import ScalingChart from "../components/ScalingChart.astro";
 import ReorderCallout from "../components/ReorderCallout.astro";
 import EvidenceLinks from "../components/EvidenceLinks.astro";
 import { BLOB, href, REPO } from "../site";
-import { AGG, BROAD, RUN } from "../bench";
+import { AGG, BROAD, RUN, reorders, x } from "../bench";
 import "../styles/incident.css";
 ---
 <Base
@@ -30,7 +31,7 @@ import "../styles/incident.css";
   <table>
     <tr><th></th><th>Reflex Quant</th><th>alien-signals 3.2.1</th></tr>
     <tr><td>Reactive primitives</td><td><code>signal</code>, <code>computed</code>, <code>effect</code></td><td><code>signal</code>, <code>computed</code>, <code>effect</code>, <code>effectScope</code></td></tr>
-    <tr><td>Reading and writing</td><td>functions over handles: <code>get</code>, <code>peek</code>, <code>set</code>, <code>update</code></td><td>the signal is a function: call it to read, call it with a value to write</td></tr>
+    <tr><td>Reading and writing</td><td>functions over handles: <code>read</code>, <code>peek</code>, <code>set</code>, <code>update</code></td><td>the signal is a function: call it to read, call it with a value to write</td></tr>
     <tr><td>Previous value in a computed</td><td><code>computed((prev) =&gt; …, initial)</code>: the last committed value</td><td>see its documentation</td></tr>
     <tr><td>Manual invalidation</td><td>none</td><td><code>trigger</code></td></tr>
     <tr><td>Reordered reads (256 sources)</td><td>0 relations created or removed per pass</td><td>255 relinked per pass</td></tr>
@@ -42,7 +43,7 @@ import "../styles/incident.css";
   <h2>The structural difference: a reorder</h2>
   <p>When a computation reads the same sources in a different order, something has to happen to its dependency list. alien-signals unlinks and relinks on every out-of-place read. Quant keeps the relation and moves it.</p>
   <ReorderCallout />
-  <p>This is counted, not timed, so it does not depend on a machine. It is also where the timing gap is widest: on the three reorder scenarios Quant takes 0.07 to 0.19 of alien-signals' time, and on a shared graph whose read order changes every pass, 0.24. How the old relation is found without a hash table: <a href={href("/dynamic-dependency-tracking/")}>dynamic dependency tracking</a>.</p>
+  <p>This is counted, not timed, so it does not depend on a machine. It is also where the timing gap is widest: on the pure reorder scenarios Quant takes {reorders("alien")} of alien-signals' time, and on a shared graph whose read order changes every pass, {x("shared-chaotic.64x32", "alien")}. How the old relation is found without a hash table: <a href={href("/dynamic-dependency-tracking/")}>dynamic dependency tracking</a>.</p>
 
   <h2>Writes inside an effect: two findings</h2>
   <p>The <a href={href("/fireflies/")}>Fireflies</a> model was ported to six runtimes on a fixed 64 × 40 grid and checked against a hand-written worklist after every tick. It is a hard model for a reactive runtime: a firefly that flashes writes into its neighbours' inboxes from inside its own transition, and some of those writes land on a computation that is still running. The code, the ports and the commands are in <a href={`${REPO}/tree/main/bench/fireflies`}>bench/fireflies</a>.</p>
@@ -67,8 +68,8 @@ import "../styles/incident.css";
         <li>A ends</li>
         <li class="end bad">0.2 left unread in A's inbox</li>
       </ol>
-      <ol class="inc-trace" aria-label="Reflex Quant 1.1.2">
-        <li class="inc-who">Reflex Quant 1.1.2</li>
+      <ol class="inc-trace" aria-label="Reflex Quant">
+        <li class="inc-who">Reflex Quant {RUN.version}</li>
         <li><b>A</b> runs</li>
         <li class="d1">A writes B's inbox: B is queued</li>
         <li class="d1">A's write returns</li>
@@ -92,10 +93,14 @@ import "../styles/incident.css";
     <tr><td>Vue reactivity</td><td>call stack overflow at tick 341</td></tr>
     <tr><td>alien-signals, repaired port</td><td>call stack overflow at tick 247</td></tr>
   </table>
-  <p class="note">One model, one machine (Node 25.2.0), each port one reasonable way to write it. This is a probe of semantics and stack behaviour, not a ranking; the timings are in the folder's README.</p>
+  <p class="note">One model, one machine (Node 25.2.0, Quant 1.1.2), each port one reasonable way to write it. This is a probe of semantics and stack behaviour, not a ranking; the timings are in the folder's README.</p>
 
   <h2>Where alien-signals is faster</h2>
-  <p>On the shortest paths. Reading a clean value (<code>static.read-clean</code>) costs Quant 1.22 of alien-signals' time, and mounting effects (<code>lifecycle.mount-100</code>) 1.10. A read that finds nothing to do is almost all call overhead, and alien-signals has less of it. The pattern across the suite is consistent: the more a scenario looks like a graph, with shared nodes, fan-in and changing read order, the further Quant pulls ahead; the more it looks like a single function call, the closer alien-signals gets, and on the two above it wins.</p>
+  <p>With many effects that each do very little. Waking 1,000 effects from one signal (<code>fan-out.effects-1000</code>) costs Quant {x("fan-out.effects-1000", "alien")} of alien-signals' time, and creating and disposing 100 of them (<code>lifecycle.mount-100</code>) {x("lifecycle.mount-100", "alien")}. On the other {AGG.n - 2} scenarios of this run Quant is ahead, and the gap grows as a program looks more like a graph: shared nodes, fan-in, changing read order.</p>
+
+  <h2>One source of thousands</h2>
+  <p>A computed reads N sources, one of them moves, and its result comes out the same. alien-signals checks the sources one by one, so the cost grows with N. Quant 1.4.0 goes to the edge that raised the question. The lower row shows where this does not help.</p>
+  <ScalingChart />
 
   <h2>Benchmarks</h2>
   <BenchmarkSummary />
@@ -109,7 +114,7 @@ import "../styles/incident.css";
   <p>What a computed depends on after it throws. Whether A → B → A is a change. What happens to a computation whose source is written while it runs. Whether an obligation to run survives a failure. Quant answers each of these in its <a href={`${BLOB}/CONTRACT.md`}>contract</a>, executes the answers against a specification on over 140,000 programs, and removes each mechanism in turn to check that a test notices. This page makes no claim about how alien-signals behaves in those cases; only that Quant's behaviour is specified and tested there.</p>
 
   <h2>When to choose which</h2>
-  <p>Choose alien-signals if you want effect scopes in the library, a large user base, or the faster clean-value read in this CI snapshot. Choose Reflex Quant if your graphs reorder and share, if you want behaviour under failure written down, or if you want a runtime small enough to read in an afternoon and argue with.</p>
+  <p>Choose alien-signals if you want effect scopes in the library, a large user base, or the cheapest way to create and wake a great many effects. Choose Reflex Quant if your graphs reorder and share, if you want behaviour under failure written down, or if you want a runtime small enough to read in an afternoon and argue with.</p>
 
   <h2>Try Quant</h2>
   <Install />

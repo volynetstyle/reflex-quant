@@ -83,7 +83,8 @@ svg.small{display:block;width:100%;max-width:440px;margin:0 auto}svg.mid{display
 .legend{display:flex;gap:18px;font-size:14px;margin-bottom:6px}.legend span{display:inline-flex;align-items:center;gap:6px}
 .strip{margin:8px 0 24px}.strip-row{display:grid;grid-template-columns:minmax(150px,240px) 1fr 56px;gap:12px;align-items:center;font-size:15px;padding:4px 0}
 .strip-track{height:12px;background:var(--surface2)}.strip-bar{display:block;height:100%;min-width:3px}
-.strip-bar.win{background:var(--win)}.strip-bar.lose{background:var(--lose)}.strip-row b{text-align:right;font-variant-numeric:tabular-nums}
+.fx .strip-bar{transform:scaleX(0);transform-origin:left}.fx .strip.seen .strip-bar{transform:none;transition:transform .9s cubic-bezier(.2,.7,.2,1)}
+.strip-bar.even{background:#5a5f64}.strip-bar.win{background:var(--win)}.strip-bar.lose{background:var(--lose)}.strip-row b{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:520px){.strip-row{grid-template-columns:1fr 56px}.strip-row .strip-track{grid-column:1/-1;grid-row:2}}
 
 /* Depth (fx.ts): blocks sit slightly back until they enter the reading band. --mx/--my are set
@@ -91,3 +92,18 @@ svg.small{display:block;width:100%;max-width:440px;margin:0 auto}svg.mid{display
 .fx .fxb{opacity:.82;transform:perspective(1200px) translateZ(-24px) scale(.992);transition:opacity .5s ease,transform .6s cubic-bezier(.2,.7,.2,1),box-shadow .5s}
 .fx .fxb.in{opacity:1;transform:none}
 .fx .fxb.tilt.in{transform:perspective(1200px) rotateX(calc(var(--my,0)*-.35deg)) rotateY(calc(var(--mx,0)*.45deg));box-shadow:calc(var(--mx,0)*-6px) calc(8px + var(--my,0)*-4px) 0 -2px #ffffff12}
+
+/* A figure wider than the text column */
+.bleed{margin-inline:calc((100% - min(1040px,100vw - 40px))/2)}
+
+/* Moving between pages: a short cross-fade where the browser supports it */
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
+
+/* 256 edges, rebuilt or kept */
+.relink{display:grid;grid-template-columns:1fr 1fr;gap:6px 28px}.relink h3,.relink figcaption{grid-column:1/-1}.relink h3{margin:0 0 6px;font-size:17px}
+.relink p{display:flex;justify-content:space-between;align-items:flex-end;margin:0 0 8px;font:13px var(--mono);color:var(--muted)}
+.relink b{font:400 52px/.85 var(--serif);letter-spacing:-.04em;color:var(--fg)}
+.relink-g{display:grid;grid-template-columns:repeat(32,1fr);gap:2px}.relink-g i{aspect-ratio:1;background:#1b1d20}
+.relink-g.all i:not(:last-child){background:#eee}
+.fx .relink-g.all i{background:#1b1d20}.fx .relink.seen .relink-g.all i:not(:last-child){background:#eee;transition:background .2s calc(var(--k)*5ms)}
+@media (max-width:560px){.relink{grid-template-columns:1fr}}

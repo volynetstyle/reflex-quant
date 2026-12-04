@@ -2,6 +2,8 @@
 // Brand + product intent. The "how signals work" intent belongs to /javascript-signals-runtime/.
 import Base from "../layouts/Base.astro";
 import Hero from "../components/Hero.astro";
+import Booth from "../components/Booth.astro";
+import CauseLab from "../components/CauseLab.astro";
 import StateNodes from "../components/StateNodes.astro";
 import Install from "../components/Install.astro";
 import Example from "../components/Example.astro";
@@ -22,39 +24,42 @@ import { BROAD } from "../bench";
   ]}
 >
   <Hero slot="hero" />
-  <p class="lede">Reflex Quant is a high-performance, framework-agnostic JavaScript and TypeScript signals library. Signals, computeds and effects fit in under 3 KB gzip, with exact dynamic dependency tracking, glitch-free propagation, stack-safe execution and defined failure semantics.</p>
-  <p>In the <a href={BROAD.snapshot}>published {BROAD.date} JS Reactivity Benchmark snapshot</a>, Quant {BROAD.quantVersion} ranked first on the family-balanced core score: {BROAD.quant}× versus {BROAD.alien}× for alien-signals {BROAD.alienVersion}. This is a result for those measured workloads, not a universal speed ranking. See the <a href={href("/benchmarks/")}>benchmarks</a> and <a href={href("/alien-signals-comparison/")}>comparison</a> for scope and newer version-specific CI results.</p>
+  <p class="lede">Reflex Quant is a signals library for JavaScript and TypeScript, under 3 KB gzip and tied to no framework. You write values and the formulas between them. It works out what to run again, and runs nothing else.</p>
   <div id="install"><Install /></div>
-  <p>Quant is a research-driven library: its runtime was derived from a fixed semantic contract and validated through differential testing. Each retained mechanism has a counterexample showing that this implementation breaks the contract or a structural bound without it. This is the smallest known set for the design, not a proven lower bound for all possible implementations.</p>
 
-  <h2>Fine-grained reactivity in one example</h2>
-  <p>A computation depends on exactly what its last run read, so dependencies change from run to run:</p>
+  <h2>Pick a seat, watch the graph</h2>
+  <p>A small ticket booth, and beside it the graph Reflex Quant built by watching the code read. Move the discount while there is no promo code: nothing runs. Then switch the code on and see the missing edge appear.</p>
+  <Booth />
+  <p>The formula behind the total, ready to run and edit:</p>
   <Example />
 
-  <h2>What makes Quant different</h2>
+  <h2>New in 1.4: one edge speaks for all</h2>
+  <p>256 sensors feed one alarm, and one of them moves by a degree. Checked in order, that takes 256 comparisons to learn that nothing happened. Quant remembers which edge raised the question and goes straight to it.</p>
+  <CauseLab />
+  <p>How the proof works and when it does not apply: <a href={href("/reactive-runtime-anatomy/")}>anatomy of the engine</a>.</p>
+
+  <h2>What you can rely on</h2>
   <ul>
-    <li><strong>Exact tracking.</strong> A computed observes exactly the sources it read; branches add and drop dependencies. <a href={href("/dynamic-dependency-tracking/")}>How dynamic dependency tracking works</a>.</li>
-    <li><strong>Glitch freedom.</strong> No computation sees a mix of old and new values, and a node runs at most once per wave, diamonds included. A write made during a run starts a new obligation (<a href={`${BLOB}/CONTRACT.md`}>P5</a>), which may run it again.</li>
-    <li><strong>Stack safety.</strong> Propagation and validation use one explicit work stack, so chain depth is bounded by memory, not by the JavaScript call stack.</li>
-    <li><strong>Defined failure semantics.</strong> A computed that throws commits nothing and runs again on its next demand.</li>
-    <li><strong>Executable specification.</strong> Equal to the reference spec on 27,061 bounded programs, 18,660 recovery programs and 100,000 generated ones, with graph integrity checked after every operation.</li>
+    <li><strong>Exact dependencies.</strong> A computed depends on what its last run read, and on nothing else. <a href={href("/dynamic-dependency-tracking/")}>How tracking works</a>.</li>
+    <li><strong>No glitches.</strong> No computation sees a mix of old and new values, and each runs at most once per change. A write made during a run counts as a new change (<a href={`${BLOB}/CONTRACT.md`}>P5</a>).</li>
+    <li><strong>No stack overflow in the graph.</strong> Its walks use their own stack, so a chain can be as deep as memory allows.</li>
+    <li><strong>Errors with rules.</strong> A computed that throws commits nothing and runs again on the next read.</li>
+    <li><strong>A written contract.</strong> The runtime matches an executable specification on more than 140,000 programs.</li>
   </ul>
 
-  <h2>A computed can own state, not just cache a derivation</h2>
-  <p><code>computed(fn, initial)</code> passes <code>fn</code> its last committed value. That turns a computed into a state transition: it keeps its own state in <code>prev</code>, takes causes in through reads, and sends consequences out through writes.</p>
+  <h2>A computed can hold state</h2>
+  <p><code>computed(fn, initial)</code> hands <code>fn</code> its own last value. So a computed can be a state machine: it remembers through <code>prev</code>, listens by reading, and speaks by writing.</p>
   <StateNodes />
 
   <h2>Performance</h2>
   <BenchStrip />
-  <p>On a rotated read order Quant takes 0.53× Reflex's time; Reflex remains faster on reversals, random permutations and sorts (Quant takes 1.13–1.20× its time there). Against alien-signals, the difference on reorders is structural:</p>
   <ReorderCallout />
-  <p>More: <a href={href("/benchmarks/")}>benchmarks and methodology</a>, <a href={href("/alien-signals-comparison/")}>alien-signals vs Reflex Quant</a>, <a href={href("/vue-reactivity-comparison/")}>Vue reactivity vs signals</a>.</p>
+  <p>In the separate <a href={BROAD.snapshot}>JS Reactivity Benchmark of {BROAD.date}</a>, maintained by Quant's author, Quant {BROAD.quantVersion} ranked first with a score of {BROAD.quant}× against {BROAD.alien}× for alien-signals {BROAD.alienVersion} (lower is better). It does not win every workload. <a href={href("/benchmarks/")}>All results and how they were measured</a>.</p>
 
   <h2>Read next</h2>
   <ul>
-    <li><a href={href("/javascript-signals-runtime/")}>JavaScript signals: what a reactive runtime actually needs</a></li>
-    <li><a href={href("/reactive-runtime-anatomy/")}>Anatomy of a reactive engine</a>: how Quant is built, with diagrams</li>
-    <li><a href={`${BLOB}/CONTRACT.md`}>The contract</a> (invariants and structural bounds)</li>
-    <li><a href={`${BLOB}/research/LOG.md`}>Design log</a>: one counterexample per mechanism</li>
+    <li><a href={href("/reactive-runtime-anatomy/")}>Anatomy of a reactive engine</a>, taken apart while it runs</li>
+    <li><a href={href("/javascript-signals-runtime/")}>What a signals runtime must guarantee</a></li>
+    <li>Comparisons: <a href={href("/alien-signals-comparison/")}>alien-signals</a>, <a href={href("/vue-reactivity-comparison/")}>Vue reactivity</a></li>
   </ul>
 </Base>

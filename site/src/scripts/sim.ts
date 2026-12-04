@@ -312,7 +312,7 @@ export function naive(sc: Scenario): Step[] {
     running.pop(); frames.pop();
   }
   function read(x: NNode) {
-    if (x.kind === "computed" && x.stale) { frames.push({ t: `get(${x.id}) → stale, run it inside`, get: true }); exec(x); frames.pop(); }
+    if (x.kind === "computed" && x.stale) { frames.push({ t: `read(${x.id}) → stale, run it inside`, get: true }); exec(x); frames.pop(); }
     const a = running[running.length - 1];
     if (a) { a.deps.add(x); x.subs.add(a); }
     return x.value;
@@ -364,12 +364,12 @@ export const SCENARIOS: Scenario[] = [
     blurb: "One write, two effects, a shared computed.",
     code: [
       ["L1", "const a = signal(1);"],
-      ["L2", "const b = computed(() => get(a) * 2);"],
-      ["L3", "const c = computed(() => get(b) + 1);"],
-      ["L4", "const d = computed(() => get(b) - 1);"],
-      ["L5", "const e = computed(() => get(c) * 10);"],
-      ["L6", 'effect(() => log("e =", get(e)));   // W1'],
-      ["L7", 'effect(() => log("d =", get(d)));   // W2'],
+      ["L2", "const b = computed(() => read(a) * 2);"],
+      ["L3", "const c = computed(() => read(b) + 1);"],
+      ["L4", "const d = computed(() => read(b) - 1);"],
+      ["L5", "const e = computed(() => read(c) * 10);"],
+      ["L6", 'effect(() => log("e =", read(e)));   // W1'],
+      ["L7", 'effect(() => log("d =", read(d)));   // W2'],
       ["L8", ""],
       ["L9", "set(a, 2);"],
     ],
@@ -395,8 +395,8 @@ export const SCENARIOS: Scenario[] = [
       ["L2", 'const first = signal("Ada");'],
       ["L3", 'const last = signal("Lovelace");'],
       ["L4", "const name = computed(() =>"],
-      ["L5", "  get(full) ? get(first) + ' ' + get(last) : get(first));"],
-      ["L6", "effect(() => log(get(name)));   // W"],
+      ["L5", "  read(full) ? read(first) + ' ' + read(last) : read(first));"],
+      ["L6", "effect(() => log(read(name)));   // W"],
       ["L7", ""],
       ["L8", 'set(last, "Byron");   // not read: nothing runs'],
       ["L9", "set(full, true);      // name now reads last"],
@@ -428,12 +428,12 @@ export const SCENARIOS: Scenario[] = [
     code: [
       ["L1", 'const mode = signal("list");'],
       ["L2", 'const items = signal(["a", "b"]);'],
-      ["L3", "const count = computed(() => get(items).length);"],
-      ["L4", 'const list = computed(() => get(items).join(", "));'],
-      ["L5", 'const summary = computed(() => get(count) + " items");'],
+      ["L3", "const count = computed(() => read(items).length);"],
+      ["L4", 'const list = computed(() => read(items).join(", "));'],
+      ["L5", 'const summary = computed(() => read(count) + " items");'],
       ["L6", "const view = computed(() =>"],
-      ["L7", '  get(mode) === "list" ? get(list) : get(summary));'],
-      ["L8", "effect(() => log(get(view)));   // W"],
+      ["L7", '  read(mode) === "list" ? read(list) : read(summary));'],
+      ["L8", "effect(() => log(read(view)));   // W"],
       ["L9", ""],
       ["L10", 'set(items, ["a", "b", "c"]);'],
       ["L11", 'set(mode, "summary");'],
@@ -462,16 +462,16 @@ export const SCENARIOS: Scenario[] = [
     blurb: "Fan-out, diamonds and cutoff in one write.",
     code: [
       ["L1", "const a = signal(1);"],
-      ["L2", "const b = computed(() => get(a) + 1);"],
-      ["L3", "const c = computed(() => get(a) * 2);"],
-      ["L4", "const p = computed(() => get(a) % 2);   // parity"],
-      ["L5", "const d = computed(() => get(b) + get(c));"],
-      ["L6", "const e = computed(() => get(b) * 10);"],
-      ["L7", "const f = computed(() => get(c) - 1);"],
-      ["L8", "const g = computed(() => get(d) + get(e) + get(f));"],
-      ["L9", 'effect(() => log("g =", get(g)));   // W1'],
-      ["L10", 'effect(() => log("f =", get(f)));   // W2'],
-      ["L11", 'effect(() => log("p =", get(p)));   // W3'],
+      ["L2", "const b = computed(() => read(a) + 1);"],
+      ["L3", "const c = computed(() => read(a) * 2);"],
+      ["L4", "const p = computed(() => read(a) % 2);   // parity"],
+      ["L5", "const d = computed(() => read(b) + read(c));"],
+      ["L6", "const e = computed(() => read(b) * 10);"],
+      ["L7", "const f = computed(() => read(c) - 1);"],
+      ["L8", "const g = computed(() => read(d) + read(e) + read(f));"],
+      ["L9", 'effect(() => log("g =", read(g)));   // W1'],
+      ["L10", 'effect(() => log("f =", read(f)));   // W2'],
+      ["L11", 'effect(() => log("p =", read(p)));   // W3'],
       ["L12", ""],
       ["L13", "set(a, 3);   // parity stays 1"],
     ],

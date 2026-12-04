@@ -7,11 +7,12 @@ import Snippet from "../components/Snippet.astro";
 import TrackingLab from "../components/TrackingLab.astro";
 import EvidenceLinks from "../components/EvidenceLinks.astro";
 import { BLOB, REPO, href } from "../site";
+import { reorders, x } from "../bench";
 import "../styles/tracking.css";
 
 const PROOFS = `
-// "this run is indexed": the cursor's source holds the cursor in its slot
-cursor !== null && cursor.from.slot === cursor
+// "this run is indexed": the cursor's source points back at the cursor
+cursor !== null && cursor.from.witness === cursor
 // "this run is marked": its unread edges form one contiguous suffix
 next !== null && next.ver === UNREAD`;
 
@@ -32,7 +33,7 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   <p class="lede">A computation's dependencies are whatever its last run read. Keeping that exact is easy if you rebuild the list every time. Keeping it exact while allocating nothing, searching almost nothing, and never guessing is the actual problem. This page shows how Reflex Quant does it, on the real runtime, one read at a time.</p>
 
   <h2>The problem</h2>
-  <p>In <code>computed(() =&gt; get(flag) ? get(a) : get(b))</code> the dependency set depends on data. After every run the runtime must hold exactly what was read: drop <code>a</code> when the branch moves to <code>b</code>, never hold two relations to one source, and keep the right ones when the computation throws. Each run is a pass over the list of the last one, and the runtime must decide, for every read, whether the relation exists, where it is, and whether it was read already in this run.</p>
+  <p>In <code>computed(() =&gt; read(flag) ? read(a) : read(b))</code> the dependency set depends on data. After every run the runtime must hold exactly what was read: drop <code>a</code> when the branch moves to <code>b</code>, never hold two relations to one source, and keep the right ones when the computation throws. Each run is a pass over the list of the last one, and the runtime must decide, for every read, whether the relation exists, where it is, and whether it was read already in this run.</p>
   <Example />
 
   <h2>What it must guarantee</h2>
@@ -91,7 +92,7 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   </figure>
   <div class="cols">
     <div class="card"><h3>An edge</h3><code>from</code>, <code>to</code>; <code>ver</code>, the source's version when this run first read it (or a marker: <code>UNREAD</code>, <code>SKIPPED</code>); <code>gen</code>, the consumer's run in which it was born; four list links. Eight fields, nothing else.</div>
-    <div class="card"><h3>A node, for tracking</h3><code>firstDep</code>, <code>lastDep</code>, <code>firstSub</code>; <code>gen</code>, its count of successful runs; <code>slot</code>, a single cell used only while a run that reads it is indexed. No set, no map, no array per node.</div>
+    <div class="card"><h3>A node, for tracking</h3><code>firstDep</code>, <code>lastDep</code>, <code>firstSub</code>; <code>gen</code>, its count of successful runs; <code>witness</code>, one cell that serves as a <em>slot</em> while a run that reads the node is indexed. No set, no map, no array per node.</div>
   </div>
 
   <h2>A run, read by read</h2>
@@ -145,7 +146,7 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
 
   <h2>Marking and indexing: once per run</h2>
   <p>A read the scans cannot settle asks the source's subscribers. A matching edge with <code>SKIPPED</code> already proves it is unread and moves directly to the cursor. For other matches, if this consumer's edge is the source's <em>first</em> subscriber, that lookup cost nothing beyond the read itself, and it is likely to be as cheap for the run's other sources. The run then <strong>marks</strong> its unread edges (one walk over the rest of its list, setting <code>ver</code> to <code>UNREAD</code>), and every later out-of-place read is one lookup through the source's subscribers: an unread edge moves to the cursor, a read one is a repeat. In the <a href="#lab" data-lab="shuffle">Shuffle</a> scenario, sixteen sources in a new order cost one mark walk, then hits and moves only.</p>
-  <p>If the edge is deeper, or the source has more than 8 subscribers before it, a subscriber lookup would walk other consumers' edges on every read. The run <strong>indexes</strong> instead: one walk over its own list puts each edge into its source's <code>slot</code>, and every later miss in the run is one load. The slot is not a persistent structure. It holds this consumer's edge only while this run is indexed and is cleared when the run ends; a new edge born in an indexed run is claimed into its slot at once.</p>
+  <p>If the edge is deeper, or the source has more than 8 subscribers before it, a subscriber lookup would walk other consumers' edges on every read. The run <strong>indexes</strong> instead: one walk over its own list puts each edge into its source's slot (the <code>witness</code> field), and every later miss in the run is one load. The slot is not a persistent structure. It holds this consumer's edge only while this run is indexed and is cleared when the run ends; a new edge born in an indexed run is claimed into its slot at once.</p>
   <p>No mode flag says which of the two a run is in. The structure proves it: an indexed run's cursor is in its source's slot, and a marked run's unread edges form one suffix starting right after the cursor.</p>
   <Snippet code={PROOFS} />
   <p><strong>Nesting.</strong> A computed read in the middle of a run may run itself, and index the same sources. Its <code>claim</code> finds the outer run's edge in a slot and pushes it onto the kernel's shared work stack before taking the slot; when the inner run ends, <code>unindex</code> clears its own slots and pops the outer cells back. The outer run's next read finds every cell where it left it. Nothing is rebuilt, and the stack is the same one propagation uses, kept between walks. The <a href="#lab" data-lab="nesting">Nesting</a> scenario shows all twelve of an outer run's cells taken and given back. Even a first run can index: once its list holds nine edges, the scan behind the cursor no longer reaches the start of the list, so it cannot prove a new source absent, and a source with more than 8 readers sends the run to its slots.</p>
@@ -177,6 +178,6 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   <p>Read the last two columns together. Quant allocates an edge only when one is genuinely new: replacing half the sources creates 128, exactly as many as changed, and no reorder creates any. The other columns are what that costs. Edits and sorts are settled by the list's own scans; only a run whose reads are scattered past every scan pays a walk, one per run, and then one lookup per read. <code>long-reorder.256</code>, a uniform random permutation of 256 sources, is the hostile case: one mark walk and 250 lookups and moves per run, still linear.</p>
 
   <h2>What it costs, honestly</h2>
-  <p>Against a runtime that relinks on every out-of-place read, moving is a large win: Quant takes 0.07 to 0.19 of alien-signals' time on the reorder scenarios. Against Reflex, whose tracking is specialized for permutations, it depends on the permutation: a rotation, two out-of-place reads per run, takes Quant 0.53 of Reflex's time, while a reversal and a uniform random permutation take 1.13 and 1.20. The general machinery is cheaper to state and to check; it is not the fastest possible answer to a pure permutation. Numbers and method: <a href={href("/benchmarks/")}>benchmarks</a>. The rest of the runtime, propagation and validation: <a href={href("/reactive-runtime-anatomy/")}>anatomy</a>. The tracking code itself is <code>read</code> and everything from <code>index</code> to <code>take</code> in <a href={`${REPO}/blob/main/src/kernel.ts`}>src/kernel.ts</a>.</p>
+  <p>Against a runtime that relinks on every out-of-place read, moving is a large win: Quant takes {reorders("alien")} of alien-signals' time on the reorder scenarios. Against Reflex, whose tracking is specialized for permutations, it depends on the permutation: a rotation, two out-of-place reads per run, takes Quant {x("reorder.rotate-256", "reflex")} of Reflex's time, while a reversal and a uniform random permutation take {x("reorder.reverse-8", "reflex")} and {x("long-reorder.256", "reflex")}. The general machinery is cheaper to state and to check; it is not the fastest possible answer to a pure permutation. Numbers and method: <a href={href("/benchmarks/")}>benchmarks</a>. The rest of the runtime, propagation and validation: <a href={href("/reactive-runtime-anatomy/")}>anatomy</a>. The tracking code itself is <code>read</code> and everything from <code>index</code> to <code>take</code> in <a href={`${REPO}/blob/main/src/kernel.ts`}>src/kernel.ts</a>.</p>
   <EvidenceLinks items={["source", "contract", "log", "churn", "bench"]} />
 </Base>

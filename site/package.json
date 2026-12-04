@@ -12,7 +12,8 @@
     "check:viz": "node scripts/validate-sim.mjs",
     "check:reorder": "node scripts/validate-reorder.mjs",
     "check:tracking": "node scripts/validate-tracking.mjs",
-    "check": "npm run check:viz && npm run check:reorder && npm run check:tracking && npm run build && node scripts/check-build.mjs"
+    "check:anatomy": "node scripts/validate-anatomy.mjs",
+    "check": "npm run check:viz && npm run check:reorder && npm run check:tracking && npm run check:anatomy && npm run build && node scripts/check-build.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",

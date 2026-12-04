@@ -22,7 +22,7 @@ import { BLOB, href, REPO } from "../site";
   <p>Solid, Preact Signals, Angular, Vue and the TC39 proposal all offer the same three things: a writable <em>signal</em>, a derived <em>computed</em>, a side-effecting <em>effect</em>. What differs is everything you cannot see from the API: what counts as a change, what a failed computation leaves behind, how deep a chain may go, whether a reordered read allocates. Most runtimes answer those questions in their implementation. <a href={REPO}>Reflex Quant</a> answers them in a contract, then derives the implementation from it.</p>
 
   <h2>1. The guarantees</h2>
-  <p>The <a href={`${BLOB}/CONTRACT.md`}>contract</a> has eighteen semantic invariants in four groups, three recorded decisions, one precondition and eight structural bounds. The ones you meet first:</p>
+  <p>The <a href={`${BLOB}/CONTRACT.md`}>contract</a> has eighteen semantic invariants in four groups, five recorded decisions, one precondition and eight structural bounds. The ones you meet first:</p>
   <table>
     <tr><th>Guarantee</th><th>Meaning</th></tr>
     <tr><td>Exact tracking (T1)</td><td>A computation depends on exactly the sources its last run read. Branches add and drop relations.</td></tr>
@@ -37,7 +37,7 @@ import { BLOB, href, REPO } from "../site";
 
   <h2>2. Push dirty, pull values</h2>
   <p>A write cannot recompute everything downstream: that wastes work on branches nobody reads, and in a diamond it shows a consumer one new input and one old. A read cannot re-run everything upstream either. So a write <strong>pushes invalidation</strong> and a read <strong>pulls values</strong>.</p>
-  <p>The push knows less than it seems. For a direct subscriber of the written signal it knows "must run". For everything further down it knows only "may have changed", because a computed in between might recompute to the same value. Those are two different facts, and Quant keeps them as two states: DIRTY and STALE. A read of a STALE node validates its sources in the order it read them and runs only if one really changed. The first changed source is enough to decide. Cutoff is not an extra feature: it is what happens when validation finds nothing.</p>
+  <p>The push knows less than it seems. For a direct subscriber of the written signal it knows "must run". For everything further down it knows only "may have changed", because a computed in between might recompute to the same value. Those are two different facts, and Quant keeps them as two states: DIRTY and STALE. A read of a STALE node validates its sources in the order it read them and runs only if one really changed. The first changed source is enough to decide. And if exactly one relation made the node STALE, that relation answers for all the others, so a node with thousands of sources does not check them one by one. Cutoff is not an extra feature: it is what happens when validation finds nothing.</p>
 
   <h2>3. A change is a version, not a flag</h2>
   <p>Many runtimes record "this changed" as a bit and clear the bit when they have dealt with it. Quant puts a version counter on every node and remembers, on every relation, which version the consumer saw. Two things follow.</p>
@@ -57,7 +57,7 @@ import { BLOB, href, REPO } from "../site";
   <p>The host has a bound of its own: its queue holds storage proportional to the watchers queued at once, not to the deliveries ever made.</p>
 
   <h2>8. How to know it is correct</h2>
-  <p>A runtime this small is only interesting if it is right. Quant runs differentially against an executable specification on 27,061 bounded programs, 18,660 recovery programs and 100,000 generated ones, checking graph integrity after every operation. Then each mechanism was removed in turn. All 34 ablations fail a test: 25 a semantic test, 8 a structural bound or representation test, 1 a test of sibling order, which is a convention.</p>
+  <p>A runtime this small is only interesting if it is right. Quant runs differentially against an executable specification on 27,061 bounded programs, 18,660 recovery programs and 100,000 generated ones, checking graph integrity after every operation. Then each mechanism was removed in turn. Of 67 recorded ablations 64 fail a test. The other three only reorder internal stores, which the contract leaves free.</p>
   <p>That is a claim about this implementation, and the project says so: an ablation shows that this runtime, minus this mechanism, breaks a named obligation. It does not show that every correct runtime must contain the same mechanism. The <a href={`${BLOB}/research/REPORT.md`}>research report</a> keeps the two claims apart.</p>
 
   <h2>9. What it costs</h2>
