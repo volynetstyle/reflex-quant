@@ -376,7 +376,15 @@ function verify(root: Node, f: Flags): void {
 
           if (__STATS__) stats.checks++;
 
-          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) !== 0) {
+          // A settled, unchanged source loops back on its own edge and skips
+          // `past`: sharing the comparison after `exec` measured 20-40%
+          // slower on wide scans without a certificate (two-causes).
+          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
+            if (s.ver === e.ver) {
+              e = e.nextDep;
+              continue;
+            }
+          } else {
             if (__DEV__ && (sf & Flag.Active) !== 0)
               throw new Error("Cycle detected");
 
@@ -390,11 +398,11 @@ function verify(root: Node, f: Flags): void {
               continue;
             }
             exec(s);
-          }
 
-          if (s.ver === e.ver) {
-            e = past(n, e);
-            continue;
+            if (s.ver === e.ver) {
+              e = past(n, e);
+              continue;
+            }
           }
           if (n.fn !== null) exec(n);
           break settled;

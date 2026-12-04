@@ -186,7 +186,7 @@ export const mutants = [
   ["checking-kept-on-failure", "C1 (development diagnostic): a failed validation clears CHECKING along its walk",
     [K, "        const flags = n.flags & ~(Flag.Validate | Flag.Checking);", "        const flags = n.flags & ~Flag.Validate;"]],
   ["verify-busy-blind", "C1 (development diagnostic): validation fails on a source on the stack even when no push marked it again",
-    [K, "          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) !== 0) {", "          if ((sf & Flag.Pending) !== 0) {"]],
+    [K, "          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {", "          if ((sf & Flag.Pending) === 0) {"]],
   ["check-busy-blind", "C1 (development diagnostic): watcher validation pulls a source on the stack, so it fails before the cleanup (P4)",
     [K, "        if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {", "        if ((s.flags & Flag.Pending) === 0) {"],
     [K, "        (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||", "        (s.flags & Flag.Pending) === 0 ||"]],
