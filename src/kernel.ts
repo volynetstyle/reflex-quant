@@ -619,7 +619,7 @@ function start(n: Node, f: Flags): Edge | null {
 function past(n: Node, e: Edge): Edge | null {
   const next = e.nextDep;
 
-  if (next !== null && e === n.witness && (n.flags & Flag.Pending) === 0) {
+  if (e === n.witness && (n.flags & Flag.Pending) === 0) {
     if (__STATS__) stats.causalExits++;
     return null;
   }
