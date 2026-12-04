@@ -1,8 +1,17 @@
 /* Homepage hero: always black, full bleed, live dithered canvas behind split type. */
-.hero{position:relative;background:#000;color:#eee;min-height:min(86vh,760px);margin:18px 0 8px;overflow:hidden;display:flex;align-items:flex-end;cursor:crosshair;isolation:isolate}
-.hero-cv{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:-1}
-.hero::after{content:"";position:absolute;inset:auto 0 0 0;height:55%;background:linear-gradient(transparent,#000 85%);z-index:-1;pointer-events:none}
-.hero-in{max-width:760px;width:100%;margin:0 auto;padding:0 20px 92px;box-sizing:border-box}
+.hero{--first:min(86vh,760px);--run:0px;position:relative;color:#eee;margin:18px 0 8px;overflow:clip;cursor:crosshair;min-height:calc(var(--first) + var(--run))}
+/* Without scripts or with reduced motion the canvas is one still picture inside the hero.
+   Otherwise it is fixed behind the whole page, --run is the scroll the burst takes, and the
+   headline appears after the picture (hero-late is the fallback if the script never runs). */
+.hero-cv{position:absolute;left:0;top:0;z-index:-1;image-rendering:pixelated;pointer-events:none}
+.hero-stage{position:sticky;top:0;height:0;z-index:1}
+@media (scripting:enabled) and (prefers-reduced-motion:no-preference){.hero{--run:85vh}.hero-cv{position:fixed}.hero-in>:is(h1,p){animation:hero-late .6s 3.5s both}}
+@keyframes hero-late{from{opacity:0}}
+.space .hero-in>:is(h1,p){animation:none}.space .bg{display:none}
+.space.fx .fxb{opacity:1;transform:none;transition:none}
+@media print{.hero-cv{display:none}article>*{opacity:1!important}}
+.hero-in{position:relative;box-sizing:border-box;min-height:var(--first);padding:0 max(20px,calc(50vw - 360px)) 92px;display:flex;flex-direction:column;justify-content:flex-end}
+.hero-in>:is(h1,p){text-shadow:0 0 3px #000,0 0 9px #000}.hero-btn{text-shadow:none}
 .hero h1{margin:0;font-weight:400;line-height:1;letter-spacing:-.02em}
 .hero-k{display:block;font:600 13px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#9aa;margin-bottom:22px}
 .hero-k::before{content:"";display:inline-block;width:8px;height:8px;background:#eee;margin-right:10px;vertical-align:1px;animation:hero-blink 1.2s steps(2) infinite}
@@ -20,11 +29,10 @@
 .hero-hint{position:absolute;right:20px;bottom:30px;font:12px var(--mono);color:#8a8f94;letter-spacing:.06em}
 @keyframes hero-blink{50%{opacity:0}}
 @keyframes hero-step{0%{opacity:1}33%{opacity:.35}66%{opacity:1}}
-@media (max-width:640px){.hero{min-height:88vh}.hero-hint{display:none}.hero-in{padding-bottom:80px}}
+@media (max-width:640px){.hero{--first:max(88vh,600px)}.hero-hint{display:none}.hero-in{padding-bottom:80px}}
 @media (prefers-reduced-motion:reduce){.hero-k::before,.hero-mark i{animation:none}}
 .hero h1{transform:none;width:auto}
 /* layers: far cloud, near type, nearest HUD */
-.hero-cv{transform:translate3d(calc(var(--mx,0)*-9px),calc(var(--my,0)*-6px),0) scale(1.03)}
 .hero-in{transform:translate3d(calc(var(--mx,0)*3px),calc(var(--my,0)*2px),0)}
 .hero-hud{position:absolute;right:20px;top:18px;margin:0;padding:8px 10px 8px 14px;background:#000c;border:0;border-left:1px solid #777;font:11px/1.55 var(--mono);letter-spacing:.08em;color:#9aa;white-space:pre;pointer-events:none;transform:translate3d(calc(var(--mx,0)*10px),calc(var(--my,0)*7px),0)}
-@media (max-width:640px){.hero-hud{font-size:10px;right:12px;top:10px}}
+@media (max-width:640px),(max-height:500px){.hero-hud{display:none}}
