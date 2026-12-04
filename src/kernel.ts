@@ -386,15 +386,7 @@ function verify(root: Node, f: Flags): void {
 
           if (__STATS__) stats.checks++;
 
-          // A settled, unchanged source loops back on its own edge: had it
-          // shared the comparison after `exec`, V8 would reload the walk's
-          // edge from a stack slot on every source.
-          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
-            if (s.ver === e.ver) {
-              e = e.nextDep;
-              continue;
-            }
-          } else {
+          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) !== 0) {
             if (__DEV__ && (sf & Flag.Active) !== 0)
               throw new Error("Cycle detected");
 
@@ -408,11 +400,11 @@ function verify(root: Node, f: Flags): void {
               continue;
             }
             exec(s);
+          }
 
-            if (s.ver === e.ver) {
-              e = past(n, e);
-              continue;
-            }
+          if (s.ver === e.ver) {
+            e = past(n, e);
+            continue;
           }
           if (n.fn !== null) exec(n);
           break settled;
