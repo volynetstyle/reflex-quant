@@ -133,7 +133,10 @@ export function write(s: Node, value: unknown): boolean {
       // Running: it may not have read s yet, so versions decide. The write
       // is an obligation of its own (P5), independent of any marked cause.
       if (__STATS__ && (f & Flag.Watch) === 0) stats.ambiguous++;
-      n.cause = null;
+
+      const w: Edge | null = n.witness;
+
+      if (w !== null && w.to === n) n.witness = null;
       if ((f & Flag.Stale) === 0) {
         n.flags = f | Flag.Stale;
 
@@ -198,9 +201,13 @@ function mark(first: Edge): void {
       } else if ((f & Flag.Stale) === 0) {
         if (__STATS__) stats.firstCauses++;
         n.flags = f | Flag.Stale;
-        n.cause = e;
 
-        const subs = n.firstSub;
+        // A slot (an indexing reader's edge) keeps its place.
+        const w: Edge | null = n.witness;
+
+        if (w !== e && (w === null || w.to === n)) n.witness = e;
+
+        const subs: Edge | null = n.firstSub;
 
         if (subs !== null) {
           const next = e.nextSub;
@@ -213,12 +220,12 @@ function mark(first: Edge): void {
       } else {
         // A second cause drops the certificate once; later visits of a node
         // already without one store nothing.
-        const cause = n.cause;
+        const w: Edge | null = n.witness;
 
-        if (cause !== e) {
-          if (cause !== null) {
+        if (w !== e) {
+          if (w !== null && w.to === n) {
             if (__STATS__) stats.ambiguous++;
-            n.cause = null;
+            n.witness = null;
           }
         } else if (__STATS__) stats.sameCause++;
       }
@@ -577,7 +584,7 @@ export function exec(n: Node): void {
   cursor = prevCursor;
   const f = n.flags;
 
-  if (last !== null && last.from.slot === last) unindex(n, base);
+  if (last !== null && last.from.witness === last) unindex(n, base);
 
   n.flags = f & ~Flag.Busy;
 
@@ -606,13 +613,15 @@ export function exec(n: Node): void {
  * end it there.
  */
 function start(n: Node, f: Flags): Edge | null {
-  const cause = n.cause;
+  const w = n.witness;
 
-  if (cause !== null && (f & (Flag.Stale | Flag.Unverified)) === Flag.Stale) {
-    if (__STATS__) stats.causalStarts++;
-    return cause;
+  if (w !== null && w.to === n) {
+    if ((f & (Flag.Stale | Flag.Unverified)) === Flag.Stale) {
+      if (__STATS__) stats.causalStarts++;
+      return w;
+    }
+    n.witness = null;
   }
-  if (cause !== null) n.cause = null;
   return n.firstDep;
 }
 
@@ -627,7 +636,7 @@ function start(n: Node, f: Flags): Edge | null {
 function past(n: Node, e: Edge): Edge | null {
   const next = e.nextDep;
 
-  if (next !== null && e === n.cause && (n.flags & Flag.Pending) === 0) {
+  if (next !== null && e === n.witness && (n.flags & Flag.Pending) === 0) {
     if (__STATS__) stats.causalExits++;
     return null;
   }
@@ -657,7 +666,7 @@ function disposed(n: Node, value: unknown): void {
  * edges earlier failed runs left behind.
  */
 function fail(n: Node, base: number, last: Edge | null): void {
-  if (last !== null && last.from.slot === last) unindex(n, base);
+  if (last !== null && last.from.witness === last) unindex(n, base);
 
   if (n.fn === null) return detach(n);
 
@@ -739,20 +748,24 @@ export function index(c: Node, next: Edge | null): void {
  * A cell's immutable `from` is its source, so the cell alone is enough.
  */
 export function claim(s: Node, e: Edge): void {
-  const cell = s.slot;
+  const cell = s.witness;
 
-  if (cell !== null) stack[top++] = cell;
-  s.slot = e;
+  // A displaced slot is given back; a displaced cause is dropped.
+  if (cell !== null) {
+    if (cell.from === s) stack[top++] = cell;
+    else if (__STATS__ && (s.flags & Flag.Stale) !== 0) stats.causesClaimed++;
+  }
+  s.witness = e;
 }
 
 /** Clear the run's slots, give back the cells it displaced. */
 function unindex(n: Node, base: number): void {
-  for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.slot = null;
+  for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.witness = null;
 
   while (top > base) {
     const cell = stack[--top] as Edge;
     stack[top] = null;
-    cell.from.slot = cell;
+    cell.from.witness = cell;
   }
   trim();
 }
@@ -811,7 +824,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   // An indexed pass owns its cursor's source slot. Nested passes restore it.
-  if (last !== null && last.from.slot === last) return slot(c, s, last, next);
+  if (last !== null && last.from.witness === last)
+    return slot(c, s, last, next);
   const first = s.firstSub;
 
   // Absent, whatever the unread suffix mode: a source nobody reads, or one
@@ -962,7 +976,7 @@ function settle(
 function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (__STATS__) stats.lookups++;
 
-  const cell = s.slot;
+  const cell = s.witness;
 
   if (cell !== null && cell.to === c) return take(c, cell, s, last, next);
   attach(c, s, last, next);

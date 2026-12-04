@@ -24,7 +24,7 @@ export const VERSION_MASK: number = CounterLimit.Mask;
  */
 export function clearIndex(c: Node): void {
   for (let e = c.firstDep; e !== null; e = e.nextDep) {
-    e.from.slot = null;
+    e.from.witness = null;
     e.ver = e.from.ver;
   }
 }

@@ -29,4 +29,6 @@ export const stats = {
   causalStarts: 0,
   /** Validations a cause proved unchanged ended before later dependencies. */
   causalExits: 0,
+  /** Causes an indexing reader's slot displaced while STALE (lost, not wrong). */
+  causesClaimed: 0,
 };
