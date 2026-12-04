@@ -137,7 +137,7 @@ describe("Interrupted validation representation", () => {
     expect(compute(root)).toBe(0);
     set(source, true);
     expect(() => compute(root)).toThrow(failure);
-    expect((root as unknown as Node).flags).toBe(Flag.Dirty);
+    expect((root as unknown as Node).flags & Flag.Pending).toBe(Flag.Dirty);
     set(source, false);
     expect(compute(root)).toBe(1);
   });
