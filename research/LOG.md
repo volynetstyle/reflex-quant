@@ -2796,3 +2796,177 @@ calls, by measuring what the evidence costs.
 - **Next.** Detached/unobserved computeds as two quantities first: retained
   bytes M_Q(d) − M_A(d), and Alien's revalidation cost C_A(d) per unrelated
   write. Then H6 → V4 → V5 → V6.
+
+## Causal certificate: validation from the cause (2026-12-03/04)
+
+This reopens V2/V3. Their closure was right about a mark witness taken as
+provenance. It was wrong in assuming that the exact certificate must be
+the validation of the prefix. An exact singleton certificate exists, and
+its persistent state is one Node field. Measured alone, that field is free.
+
+- **Statement.** Causal evidence is not merely provenance. It is a
+  certificate that narrows the ordered validation interval. Independent
+  earlier obligations invalidate it.
+- **Mechanism** (`Node.cause`):
+  - **`mark`.** The first mark of a computed records the edge it came
+    through. A mark through another edge drops it, and a repeat through the
+    same edge keeps it.
+  - **Busy write.** A direct write to a running computed drops it, because
+    the write is an obligation of its own (P5).
+  - **`unlinkSub`.** Unlinking the edge drops it, so nothing is retained.
+  - **`start`.** A validation starts at the cause when the node is STALE
+    and not UNVERIFIED. Otherwise it starts at `firstDep` and drops the
+    cause.
+  - **`past`.** When the cause resolves unchanged, the walk of its node
+    ends, unless the resolution marked the node again. At the last
+    dependency the walk ends anyway.
+- **Why it is exact.** While the certificate holds, every other dependency
+  is settled at its observed version:
+  - another mark would have dropped it;
+  - a write to a direct signal source marks the node DIRTY, so `pull` runs
+    it without a walk;
+  - a write while the node runs drops it;
+  - an interrupted validation leaves UNVERIFIED, which `start` refuses.
+- **Asymptotics.**
+  - A cut-off cause among d settled sources turns from Θ(d) into O(1).
+  - validate-wide@4096: 0.514 with the start only, 0.002 with the exit.
+  - pull.validate-wide-256: 0.027.
+  - frontier@4096: 0.068. Each of N subscribers skips its 15 settled
+    sources.
+- **Retract.** A push-side clearing of STALE below a node proved
+  unchanged; it is not in the candidate.
+  - **Naive version.** It froze nodes (ABA of the STALE bit across a write
+    during a walk), and all 229 production tests passed anyway.
+  - **Bit variant.** It needed CHECKING in production and a busy-write
+    ambiguity.
+  - **Pointer variant.** It needs identity and `e.ver === e.from.ver`.
+  - **Cost and value.** It cost frontier-one 2.2× and chain-cutoff up to
+    +45%. With causal validation it is nearly redundant: frontier@4096 is
+    0.063 with retract against 0.068 without. It is postponed.
+  - **Contract question.** Retract also lets later marks reach watchers
+    whose validation failed: 9 of 30k fuzz programs ran extra D7 retries.
+    D7 retry precision is a contract decision, not an optimization, and it
+    is not decided.
+- **Pins** (test/evidence-lifetime.test.ts, 8). Each passes on main
+  before the certificate existed. Each is killed only by its own mutant,
+  in both modes:
+  - `retract-foreign-cause`, `retract-same-cause-moved` and
+    `confirm-as-dirty` are additive gates for any future push-side use;
+  - `busy-write-keeps-cause`, `exit-ignores-mark` (run and climb paths)
+    and `exit-keeps-old-cause` are ablations of the mechanism.
+  - **The suite missed the busy write.** The pin with a source read before
+    the cause came from the fuzzer. Without the busy write's null, a lazy
+    start skips that source: 2041 of 60k programs diverge. The older P5 pin
+    put the source after the cause, where any walk reaches it.
+- **Fuzz.** A differential fuzz against main ran 60k programs: dynamic
+  reads, cutoffs, writes inside computeds, failures, effects. The candidate
+  diverges in none.
+- **Measurement contamination.** Every variant run before 2026-12-04
+  (CI 47176279553 through 47215074431) measured code shape, not the
+  mechanism.
+  - **Cause.** esbuild keeps research knobs declared as
+    `const RETRACT: number = 0` (also LAZY, EXIT) as variables. The retract
+    hooks and the LAZY ternaries stayed in the bundle, and `verify` grew to
+    533–607 bytes of bytecode, past V8's `--max-inlined-bytecode-size`
+    (460; main 383). V8 stopped inlining it.
+  - **Taxes that came from this.** chain-cutoff 1.1–1.45,
+    frontier-narrow 1.3–1.5, stable.wide-256 1.13, and the "write
+    barrier" and "ascent-edge" hypotheses. None of them is the mechanism's.
+  - **Clean runs.** With the dead code physically removed:
+
+    | run | geomean | frontier-narrow | chain-cutoff | validate-wide@4096 |
+    | --- | --- | --- | --- | --- |
+    | `research/cs-lazy-clean` (start only, CI 47217553041) | 0.925 | 1.13–1.16 | 1.05–1.13 | 0.519 |
+    | `research/cs-exit-clean` (start and exit, CI 47217547003) | 0.808 | 1.04–1.07 | 0.97–1.11 | 0.002 |
+
+  - **Field alone.** `research/cs-field-only` (CI 47215150915) carries the
+    field and never writes it. Geomean 1.009, frontier-narrow 0.99–1.02.
+  - **Noise.** A rerun of the same variant moved frontier-narrow by 0.1.
+    diamonds@4096 is bimodal even with field-only (1.45), so it is not
+    evidence.
+  - **Rule.** Research knobs must be compile-time defines or removed
+    before timing.
+- **Code-shape guard.** `bench/inlining.test.mjs`, run by `test:bench`,
+  fails when `verify` exceeds 420 bytes of bytecode or V8 refuses to
+  consider it for inlining. The candidate's `verify` is 399 bytes: the
+  exit lives in `past` and the start in `start`, both inlined into
+  `verify`.
+- **Candidate.** Branch `perf/causal-validation`.
+- **Candidate runs.** CI 47224010530 is green on Node 22.23.4 and 24 on
+  three operating systems, including the bytecode guard. The paired
+  benchmarks against main are 47224005079 and 47227472976 for
+  `perf/causal-validation`, and 47217547003 and 47227477750 for
+  `research/cs-exit-clean`:
+
+  | | candidate | exit-clean |
+  | --- | --- | --- |
+  | geomean | 0.829, 0.823 | 0.808, 0.826 |
+  | old suite only | 0.839, 0.842 | 0.825, 0.831 |
+  | validate-wide@4096 | 0.003, 0.003 | 0.002, 0.002 |
+  | pull.validate-wide-256 | 0.027, 0.035 | 0.027, 0.041 |
+  | frontier-changed@4096 | 0.78, 0.76 | 0.76, 0.88 |
+  | frontier@4096 | 0.151, 0.074 | 0.068, 0.153 |
+  | frontier-narrow | 1.14–1.17, 1.05–1.09 | 1.04–1.07, 1.16–1.18 |
+
+  - **The two shapes are one.** The candidate (`start`/`past` helpers,
+    verify 399) and exit-clean (verify 457) swap places between runs. The
+    lower frontier-narrow of the first exit-clean run was a lucky run.
+    frontier@4096 is bimodal at 0.07 or 0.15.
+- **Price on the controls.** It appears in all four runs.
+  - **Negative control.** frontier-narrow, one edge and nothing to skip:
+    1.05–1.18, about +12%.
+  - **Ambiguity control.** diamonds@16–256, a second cause per join:
+    1.08–1.16.
+  - **Single-dependency chains.** push.chain-cutoff-100 1.10–1.14,
+    chain-cutoff@64 1.09–1.12.
+  - **Allocation.** mount-dispose@4096 1.05–1.12, diamond.8x8 1.05.
+    diamonds@4096 (1.27–1.45) is excluded: it is just as high with the
+    unwritten field.
+  - **Source.** The work on these paths is the store `n.cause = e` per
+    first mark, the compare and drop per second mark, and the check in
+    `start`, against nodes whose whole validation is one edge. The field
+    itself costs no time (field-only geomean 1.009). It does cost 8 bytes
+    per Node, 96 → 104 on x64 without pointer compression, and every Node
+    pays it, though only a computed is ever given a cause.
+- **Representation.** `firstDep.prevDep` was checked as a field-free place
+  for the cause and rejected.
+  - **During a run.** `mark` reaches a computed during its own run (P5).
+    There `near`'s backward prefix scan would follow the borrowed pointer
+    and treat an unread edge as a repeat. `cutDeps` would then cut that
+    edge, a lost dependency. `fail` finds the head by `prevDep === null`,
+    so it would splice the cause's list.
+  - **Between runs.** A clean validation and every `exec` would also have
+    to clear the pointer, which the field never needs.
+  - **No other free pointer.** `slot` is in use while an indexing reader
+    demands a STALE source. `lastDep.nextDep` ends every walk, and
+    `firstSub.prevSub` is the subscriber tail.
+  - **The real question.** Not where to hide the pointer, but the 8 bytes
+    every signal and watcher carries for nothing.
+- **Slot and cause in one field** (`research/cs-witness`, on top of the
+  candidate). Node.slot and Node.cause are both exact edge certificates,
+  with opposite orientation:
+  - a slot is an indexing reader's outward edge (`from === node`);
+  - a cause is the inward edge whose mark alone made the node STALE
+    (`to === node`).
+
+  The immutable ends tell them apart, so one field, `Node.witness`, holds
+  either.
+  - **Priority.** A slot is tracking state, a cause an optimization. A
+    mark, a busy write or `start` never overwrites a slot, and `claim`
+    drops a cause instead of giving it back.
+  - **Overlap.** The bench corpus never makes them overlap: no cause is
+    displaced, because its only indexed workload reads signals. A wide
+    fuzz does: readers over 12–40 computed sources, read order driven by
+    values, writes inside computeds. Per 1000 programs it indexes 5809
+    times and displaces 18030 STALE causes. It diverges from main in none
+    of 3000 programs, and each of the five new mutants makes it diverge.
+  - **Pins.** test/witness.test.ts, one per mutant, killed in both modes.
+  - **Memory and code.** Node is main's size again (102.4 against
+    110.4 B/node measured on x64). verify stays 399 bytes.
+  - **Bench and CI.** Bench 47234365169: geomean 0.829, old suite 0.839,
+    the same as the candidate.
+    - The candidate's allocation tax is gone: mount-dispose@4096 1.00
+      (candidate 1.06/1.12), replace-all@1024 1.01 (1.05).
+    - The negative controls are unchanged: frontier-narrow 1.11–1.15,
+      diamonds@16–256 1.10–1.16, push.chain-cutoff-100 1.15.
+    - CI 47234359671 is green (macOS dropped from the matrix).
