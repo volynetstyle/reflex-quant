@@ -38,7 +38,7 @@ export interface Node {
    * - `witness.to === this` (cause), meaningful only while STALE: the one
    *   edge whose mark made this node STALE. Every other source is then
    *   settled at its observed version, so a validation may start at this
-   *   edge and end once it resolves unchanged. It holds unless UNVERIFIED.
+   *   edge and end once it resolves unchanged. It holds unless AMBIGUOUS.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked: it retains nothing.
    */
@@ -75,12 +75,7 @@ export const enum Flag {
   Dirty = 1 << 1,
   /** Its run is on the stack. */
   Busy = 1 << 2,
-  /**
-   * A computed whose `witness` does not certify its validation, which then
-   * starts at the first dependency. With STALE: a second cause, or a direct
-   * write while it ran (P5). Alone: an interrupted validation (D8); a demand
-   * rechecks it and a push passes through.
-   */
+  /** Interrupted computed validation. A demand rechecks it and a push passes through. */
   Unverified = 1 << 3,
   /** A watcher: handed to the host, never read. */
   Watch = 1 << 4,
@@ -96,6 +91,12 @@ export const enum Flag {
   Checking = 1 << 5,
   /** Host policy: scheduled by the reference host. */
   Auto = 1 << 6,
+  /**
+   * A computed's `witness` is not its only cause: a second edge marked it, or
+   * a direct write reached it while it ran (P5). The next first mark clears
+   * it; at rest it means nothing. AUTO's bit, which is a watcher's.
+   */
+  Ambiguous = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
   // Pull masks. Computed push suppression tests STALE alone.

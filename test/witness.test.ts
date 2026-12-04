@@ -108,7 +108,9 @@ it("a direct write to a running source keeps its reader's slot (P5)", () => {
 it("a source holding its reader's slot is validated from its first dependency", () => {
   const s = signal(0);
   const p = computed(() => read(s));
-  const m = computed(() => (read(p) as number) + 1);
+  const pad = signal(0);
+  // A settled source first: after it m's validation looks for its cause.
+  const m = computed(() => (read(pad) as number) + (read(p) as number) + 1);
   const others = pads(8);
   let armed = false;
   const c: Node = computed(() => {

@@ -138,7 +138,7 @@ export function write(s: Node, value: unknown): boolean {
           wake(n);
         }
       } else {
-        n.flags = f | Flag.Validate;
+        n.flags = f | Flag.Stale | Flag.Ambiguous;
 
         if ((f & Flag.Stale) === 0) {
           const subs = n.firstSub;
@@ -198,12 +198,18 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = f | Flag.Stale;
+        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
 
-        // A slot (an indexing reader's edge) keeps its place.
+        // Its cause. An interrupted validation has none (D8), and a slot (an
+        // indexing reader's edge) keeps its place.
         const w: Edge | null = n.witness;
 
-        if (w !== e && (w === null || w.to === n)) n.witness = e;
+        if (
+          w !== e &&
+          (f & Flag.Unverified) === 0 &&
+          (w === null || w.to === n)
+        )
+          n.witness = e;
 
         const subs: Edge | null = n.firstSub;
 
@@ -215,9 +221,9 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if ((f & Flag.Unverified) === 0 && n.witness !== e) {
-        // A second cause: the first no longer certifies (see `start`).
-        n.flags = f | Flag.Unverified;
+      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
+        // A second cause: the first no longer certifies (see `advance`).
+        n.flags = f | Flag.Ambiguous;
       }
       e = e.nextSub;
     }
@@ -355,9 +361,8 @@ function pull(root: Node): void {
  * The store that consumes the validation flags sets CHECKING. `exec` clears
  * CHECKING as it sets BUSY. Production builds omit this active marker.
  *
- * A node with a causal certificate is validated from its cause and is clean
- * once the cause resolves unchanged (`start`, `past`): the certificate
- * narrows the ordered interval D1 has to check to that one edge.
+ * A run of settled sources is crossed by `advance`, which a causal certificate
+ * reduces to one edge: it narrows the ordered interval D1 has to check.
  */
 function verify(root: Node, f: Flags): void {
   root.flags = __DEV__
@@ -365,7 +370,7 @@ function verify(root: Node, f: Flags): void {
     : f & ~Flag.Validate;
   const base = top;
   let n = root;
-  let e = start(root, f);
+  let e = root.firstDep;
 
   try {
     for (;;) {
@@ -376,12 +381,14 @@ function verify(root: Node, f: Flags): void {
 
           if (__STATS__) stats.checks++;
 
-          // A settled, unchanged source loops back on its own edge and skips
-          // `past`: sharing the comparison after `exec` measured 20-40%
-          // slower on wide scans without a certificate (two-causes).
+          // A settled, unchanged source: only here, with more sources after
+          // it, can a certificate save work. Every other path is the plain
+          // ordered walk.
           if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
             if (s.ver === e.ver) {
               e = e.nextDep;
+
+              if (e !== null) e = advance(n, e);
               continue;
             }
           } else {
@@ -394,13 +401,13 @@ function verify(root: Node, f: Flags): void {
                 : sf & ~Flag.Validate;
               stack[top++] = e;
               n = s;
-              e = start(s, sf);
+              e = s.firstDep;
               continue;
             }
             exec(s);
 
             if (s.ver === e.ver) {
-              e = past(n, e);
+              e = e.nextDep;
               continue;
             }
           }
@@ -424,7 +431,7 @@ function verify(root: Node, f: Flags): void {
         n = up.to;
 
         if (up.from.ver === up.ver) {
-          e = past(n, up);
+          e = up.nextDep;
           break;
         }
 
@@ -433,12 +440,7 @@ function verify(root: Node, f: Flags): void {
     }
   } catch (error) {
     for (;;) {
-      // D8: reopen this path to a later push. A direct write during
-      // validation or a failed execution can already have established DIRTY.
-      if (n.fn !== null) {
-        const flags = n.flags & ~(Flag.Validate | Flag.Checking);
-        n.flags = (flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;
-      }
+      if (n.fn !== null) reopen(n);
       if (top === base) break;
       n = (stack[--top] as Edge).to;
       stack[top] = null;
@@ -446,6 +448,20 @@ function verify(root: Node, f: Flags): void {
     trim();
     throw error;
   }
+}
+
+/**
+ * An interrupted validation of `n` (D8): reopen its path to a later push,
+ * with no cause to start from. A direct write during the validation or a
+ * failed execution can already have established DIRTY.
+ */
+function reopen(n: Node): void {
+  const w = n.witness;
+
+  if (w !== null && w.to === n) n.witness = null;
+
+  const flags = n.flags & ~(Flag.Validate | Flag.Checking);
+  n.flags = (flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;
 }
 
 /**
@@ -595,50 +611,43 @@ export function exec(n: Node): void {
 }
 
 /**
- * Where a validation of `n` (flags `f`, before the walk consumed them)
- * starts: at its cause when that certifies it (not UNVERIFIED), so the
- * settled prefix before it is not compared. Otherwise the walk starts at the
- * first dependency and drops the cause, so `past` cannot end it there.
+ * Where the validation of `n` goes on at `e`, after a settled, unchanged
+ * source: at its cause, or nowhere once that is settled and unchanged too,
+ * because the certificate covers every other source. Certificate: one edge
+ * made `n` STALE, and nothing marked `n` since this walk took it up (P5).
+ * Without one, at the next source that is pending or changed. This loop runs
+ * no user code.
  */
-function start(n: Node, f: Flags): Edge | null {
+function advance(n: Node, e: Edge): Edge | null {
   const w = n.witness;
 
-  if (w !== null && w.to === n) {
-    if ((f & Flag.Unverified) === 0) {
-      const s = w.from;
+  if (
+    w !== null &&
+    w.to === n &&
+    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0
+  ) {
+    if (!settled(w)) return w;
+    if (__STATS__) stats.checks++;
 
-      // Another demand may have settled it already: unchanged, all are.
-      if (
-        (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 &&
-        s.ver === w.ver
-      ) {
-        if (__STATS__) stats.checks++;
-
-        return null;
-      }
-      return w;
-    }
-
-    n.witness = null;
+    return null;
   }
-  return n.firstDep;
+  let next: Edge | null = e;
+
+  while (next !== null && settled(next)) {
+    if (__STATS__) stats.checks++;
+
+    next = next.nextDep;
+  }
+  return next;
 }
 
-/**
- * The edge after `e`, an unchanged source of `n` in its validation. When `e`
- * is `n`'s certified cause the rest is settled and the walk
- * of `n` ends, unless the resolution marked `n` again: a mark or a write
- * there is an obligation the certificate does not cover (P5). At the last
- * dependency the walk ends anyway. Kept out of `verify` for its inlining
- * budget.
- */
-function past(n: Node, e: Edge): Edge | null {
-  const next = e.nextDep;
+/** The edge's source is up to date, at the version the edge observed. */
+function settled(e: Edge): boolean {
+  const s = e.from;
 
-  if (next !== null && e === n.witness && (n.flags & Flag.Pending) === 0)
-    return null;
-
-  return next;
+  return (
+    (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 && s.ver === e.ver
+  );
 }
 
 /**
