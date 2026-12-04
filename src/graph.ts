@@ -97,6 +97,12 @@ export const enum Flag {
    * it; at rest it means nothing. AUTO's bit, which is a watcher's.
    */
   Ambiguous = 1 << 6,
+  /**
+   * A computed whose validation once passed a settled source, so a
+   * certificate can save it work: `mark` records causes only for these.
+   * QUEUED's bit, which is a watcher's.
+   */
+  Causal = 1 << 7,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
   // Pull masks. Computed push suppression tests STALE alone.

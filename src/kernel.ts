@@ -200,16 +200,13 @@ function mark(first: Edge): void {
       } else if ((f & Flag.Stale) === 0) {
         n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
 
-        // Its cause. An interrupted validation has none (D8), and a slot (an
-        // indexing reader's edge) keeps its place.
-        const w: Edge | null = n.witness;
+        // Its cause, where one can save work. An interrupted validation has
+        // none (D8), and a slot (an indexing reader's edge) keeps its place.
+        if ((f & (Flag.Causal | Flag.Unverified)) === Flag.Causal) {
+          const w: Edge | null = n.witness;
 
-        if (
-          w !== e &&
-          (f & Flag.Unverified) === 0 &&
-          (w === null || w.to === n)
-        )
-          n.witness = e;
+          if (w !== e && (w === null || w.to === n)) n.witness = e;
+        }
 
         const subs: Edge | null = n.firstSub;
 
@@ -221,7 +218,10 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
+      } else if (
+        (f & (Flag.Causal | Flag.Ambiguous)) === Flag.Causal &&
+        n.witness !== e
+      ) {
         // A second cause: the first no longer certifies (see `advance`).
         n.flags = f | Flag.Ambiguous;
       }
@@ -631,6 +631,8 @@ function advance(n: Node, e: Edge): Edge | null {
 
     return null;
   }
+  if ((n.flags & Flag.Causal) === 0) n.flags |= Flag.Causal;
+
   let next: Edge | null = e;
 
   while (next !== null && settled(next)) {
