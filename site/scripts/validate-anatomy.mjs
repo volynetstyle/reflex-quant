@@ -9,6 +9,8 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { fan } from "../src/scripts/cause.ts";
+import { alienPass } from "../src/scripts/reorder.ts";
+import { alienBoard, climb, quantBoard, rebuilt } from "../src/scripts/standings.ts";
 import { record } from "../src/scripts/tracking.ts";
 import { SCENARIOS } from "../src/scripts/tracking-scenarios.ts";
 import { trace } from "../src/scripts/xray-trace.ts";
@@ -56,5 +58,25 @@ for (const file of readdirSync(scripts)) {
   const text = readFileSync(path.join(scripts, file), "utf8");
   if (/\b(firstDep|witness|firstSub)\b/.test(text.replace(/^\s*\/\/.*$/gm, ""))) assert.doesNotMatch(text, /from "reflex-quant";/, `${file} reads graph fields from the mangled build`);
 }
-for (const file of ["tracking-lab.ts", "xray.ts", "cause-lab.ts", "booth.ts"]) assert.match(readFileSync(path.join(scripts, file), "utf8"), /from "reflex-quant\/inspect"/, file);
+for (const file of ["tracking-lab.ts", "xray.ts", "cause-lab.ts", "booth.ts", "chat.ts", "standings-lab.ts"]) assert.match(readFileSync(path.join(scripts, file), "utf8"), /from "reflex-quant\/inspect"/, file);
 console.log(`${demands} validations match the kernel's counter (at most ${most} checks for one cause of 256); x-ray and labs run on the shipped build`);
+
+// The leaderboard of the tracking page: both libraries agree, Quant rebuilds nothing, and
+// alien-signals rebuilds what the model of the reorder stand says.
+const alien = await import(pathToFileURL(path.join(site, "node_modules/alien-signals/esm/index.mjs")).href);
+const start = Array.from({ length: 10 }, (_, i) => 900 - i * 10);
+const qb = quantBoard(dev, start), ab = alienBoard(alien, start);
+qb.total(); ab.total();
+let seed = 5, order = start.map((_, i) => i), list = ["order", ...order.map(String)], relinked = 0;
+const int = (n) => (seed = (seed * 16807) % 2147483647) % n;
+for (let k = 0; k < 2000; k++) {
+  const next = k % 10 ? climb(order, int(10), int(10)) : [...order].sort(() => int(3) - 1);
+  const who = int(10), pts = int(1000), count = (b) => rebuilt(b, () => b.play(who, pts, next)).filter(Boolean).length;
+  assert.equal(count(qb), 0, `quant rebuilt an edge for ${next}`);
+  const model = alienPass(list, ["order", ...next.map(String)]);
+  const n = count(ab);
+  assert.equal(n, model.created, `alien-signals, ${order} -> ${next}`);
+  assert.equal(qb.total(), ab.total());
+  list = model.list; order = next; relinked += n;
+}
+console.log(`2000 leaderboard changes: quant rebuilt 0 connections, alien-signals ${relinked}; same results`);

@@ -53,6 +53,7 @@ import { AGG, BROAD, RUN, reorders, x } from "../bench";
     <li><strong>Same answers first.</strong> Before timing, at least 512 steps of every runtime's numeric results and callback counts are hashed and compared. A mismatch stops the comparison.</li>
     <li><strong>Ratios inside one runner.</strong> Hosted machines differ, so times are never compared across jobs. Each round runs the runtimes of a scenario one after another, in balanced order, each in a fresh process.</li>
     <li><strong>Intervals.</strong> Each ratio pairs measurements of the same round. The lines in the chart are 95 % bootstrap intervals over whole rounds, and a result counts as faster or slower only if its whole interval does.</li>
+    <li><strong>Garbage collection counts.</strong> A full collection runs before the timing starts, as if the graph had lived for a while. That makes rebuilt edges expensive, so it widens the gap on reorders. In a local check of <code>reorder.rotate-256</code> Quant took 0.05 of alien-signals' time with that collection and 0.22 without it.</li>
     <li><strong>Fixed rivals.</strong> Reflex is a frozen production bundle with its adapter's synchronous queue, and Quant uses its own. Both queues are included in the time.</li>
   </ul>
   <p><a href={`${BLOB}/bench/README.md`}>Reproduce it, and the statistical limits</a>.</p>

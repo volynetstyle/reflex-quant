@@ -1,7 +1,11 @@
 ---
+// Two readers: first anyone who uses signals (what it does, what it saves, live), then, folded below,
+// the full reference for people who build runtimes. Every live figure runs the real libraries.
 import Base from "../layouts/Base.astro";
-import Example from "../components/Example.astro";
-import ReorderCallout from "../components/ReorderCallout.astro";
+import MutedChat from "../components/MutedChat.astro";
+import Standings from "../components/Standings.astro";
+import Playground from "../components/Playground.astro";
+import Install from "../components/Install.astro";
 import ReorderStand from "../components/ReorderStand.astro";
 import Snippet from "../components/Snippet.astro";
 import TrackingLab from "../components/TrackingLab.astro";
@@ -9,6 +13,20 @@ import EvidenceLinks from "../components/EvidenceLinks.astro";
 import { BLOB, REPO, href } from "../site";
 import { reorders, x } from "../bench";
 import "../styles/tracking.css";
+
+const CHAT = `
+import { computed, effect, read, set, signal } from "reflex-quant";
+
+const muted = signal(false);
+const unread = signal(1);
+const badge = computed(() => (read(muted) ? "muted" : read(unread) + " new"));
+
+effect(() => console.log(read(badge))); // 1 new
+set(unread, 2);    // 2 new
+set(muted, true);  // muted
+set(unread, 3);    // nothing runs
+set(unread, 4);    // nothing runs
+set(muted, false); // 4 new`;
 
 const PROOFS = `
 // "this run is indexed": the cursor's source points back at the cursor
@@ -23,21 +41,62 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   path="/dynamic-dependency-tracking/"
   title="Dynamic Dependency Tracking in JavaScript Signals"
   headline="Dynamic Dependency Tracking Without Rebuilding the Graph"
-  description="How Reflex Quant tracks dependencies that change between runs: one edge in two lists, a read cursor, bounded scans, marking and indexing once per run, failures and nesting. Every step shown live on the real runtime."
+  description="How signals know what your code depends on, shown live: no dependency lists to write, no wasted runs, and no connections rebuilt when a list is sorted."
   faq={[
-    ["What is dynamic dependency tracking?", "Recording, on each execution of a computed or effect, exactly which reactive sources it read, so that dependencies follow the code's branches instead of being declared up front."],
-    ["How does Reflex Quant find an existing dependency without a hash map?", "Reads usually arrive in the last run's order, so a cursor over the dependency list answers most of them with one comparison. The rest are settled by bounded scans of the list (one past the cursor, the last two edges, eight ahead, eight behind), by the source's own subscribers, and, once per run at most, by marking the unread edges or indexing them into a slot on each source."],
-    ["Does reordering reads allocate in Reflex Quant?", "No. An edge that exists is moved, never recreated: rotating 256 dependencies every run creates and removes none, where alien-signals 3.2.1 relinks 255."],
+    ["What is dynamic dependency tracking?", "The library watches which values your code reads while it runs, and runs it again only when one of those changes. If the code takes another branch, its dependencies change with it. You never write a dependency list."],
+    ["Does reading values in a different order cost anything in Reflex Quant?", "It creates nothing. Quant finds the connection it already has and moves it. Rotating 256 values creates no connections in Quant and 255 in alien-signals 3.2.1."],
+    ["How does Reflex Quant find an existing dependency without a hash map?", "Reads usually come in the same order as last time, so the next connection in the list is nearly always the right one. If it is not, Quant looks at its neighbours, then asks the value who reads it. At worst it walks the list once per run."],
   ]}
 >
-  <p class="lede">A computation's dependencies are whatever its last run read. Keeping that exact is easy if you rebuild the list every time. Keeping it exact while allocating nothing, searching almost nothing, and never guessing is the actual problem. This page shows how Reflex Quant does it, on the real runtime, one read at a time.</p>
+  <p class="lede">You write ordinary code. Reflex Quant notices which values it reads and runs it again only when one of those changes. And when your data moves around, it keeps the connections it has.</p>
 
-  <h2>The problem</h2>
-  <p>In <code>computed(() =&gt; read(flag) ? read(a) : read(b))</code> the dependency set depends on data. After every run the runtime must hold exactly what was read: drop <code>a</code> when the branch moves to <code>b</code>, never hold two relations to one source, and keep the right ones when the computation throws. Each run is a pass over the list of the last one, and the runtime must decide, for every read, whether the relation exists, where it is, and whether it was read already in this run.</p>
-  <Example />
+  <h2>It listens only to what you use</h2>
+  <p>A muted chat does not care about new messages. The badge below checks <code>muted</code> first, and looks at <code>unread</code> only if the sound is on. Mute the chat and watch the line disappear. Messages keep coming, and nothing runs.</p>
+  <MutedChat />
+  <p>A dependency list written by hand names both values, so it runs for every message. Here there is no list to write, and none to forget to update:</p>
+  <Playground code={CHAT} />
 
-  <h2>What it must guarantee</h2>
-  <p>The <a href={`${BLOB}/CONTRACT.md`}>contract</a> fixes what tracking may and may not do. Each line links to the lab scenario below that shows it.</p>
+  <h2>A player moves up. What has to be rebuilt?</h2>
+  <p>Most signals libraries can do the trick above. They differ in what it costs to keep the connections right. Take a leaderboard, which reads its scores from first place to last. One player moves up, and the same scores are now read in a new order. Nothing was added and nothing was removed.</p>
+  <Standings />
+  <p>alien-signals, one of the fastest signals libraries, reuses a connection only when it is the next one in line. Once the order shifts, it throws connections away and creates them again. Quant finds the connection it already has and moves it.</p>
+  <p>The result on the page is the same. The difference is work: every rebuilt connection is an object to create now and to clean up later. With 256 players, one move took Quant 1.4 µs and alien-signals 6.1 µs in Chrome on our desktop. The button above measures it on yours.</p>
+
+  <h2>When you will notice</h2>
+  <p>Connections created per update, when your code reads 256 values:</p>
+  <table class="num">
+    <tr><th>What changed</th><th>Reflex Quant</th><th>alien-signals</th></tr>
+    <tr><td>A value, in the same order</td><td>0</td><td>0</td></tr>
+    <tr><td>The first item moved to the end</td><td><strong>0</strong></td><td>255</td></tr>
+    <tr><td>The whole list was shuffled</td><td><strong>0</strong></td><td>255</td></tr>
+    <tr><td>Half of the values were replaced</td><td>128</td><td>128</td></tr>
+  </table>
+  <p>So it matters for sorted tables, leaderboards, price lists and drag-and-drop, especially when they update many times a second. It does not matter for a form with ten fields, or for a list that never changes order. And when values really are new, every library has to connect them.</p>
+  <p>How we measure, and where Quant is slower: <a href={href("/benchmarks/")}>benchmarks</a>.</p>
+
+  <h2>How it works</h2>
+  <ol class="how">
+    <li><span><strong>Remember the order.</strong> Quant keeps the connections in the order your code read them, with a bookmark. The next read is nearly always the next connection, so one comparison is enough.</span></li>
+    <li><span><strong>If it is not next, look for it.</strong> First nearby, then by asking the value who reads it. A connection that is found moves to the bookmark. Only a value that is really new gets a new one.</span></li>
+    <li><span><strong>Drop the rest.</strong> When the code finishes, whatever is left after the bookmark was not read this time. It is disconnected.</span></li>
+  </ol>
+  <div class="pass" role="img" aria-label="A run in progress: read so far, then the bookmark, then not read yet">
+    <span class="tl-e read"><b>order</b></span><span class="tl-e read"><b>a</b></span><span class="tl-e read"><b>c</b></span>
+    <i class="tl-cur">▸</i>
+    <span class="tl-e ahead"><b>b</b></span><span class="tl-e ahead"><b>d</b></span><span class="tl-e ahead"><b>e</b></span>
+    <span class="brace">read this time │ bookmark │ not read yet, dropped if it stays unread</span>
+  </div>
+  <p>Step through it on the real library. Each chip is one connection, and its number never changes while it is reused. Press <strong>Next</strong>.</p>
+  <TrackingLab start="reorder" />
+
+  <h2>Try it</h2>
+  <Install />
+
+  <h2>For the curious: every detail</h2>
+  <p>The rest is for people who build such things, or want to check the claims. It calls a connection an <em>edge</em>, a value a <em>source</em>, and the code that reads it a <em>consumer</em>.</p>
+  <details class="deep">
+  <summary>The rules <span>what tracking must guarantee</span></summary>
+  <p>The <a href={`${BLOB}/CONTRACT.md`}>contract</a> fixes what tracking may and may not do. Each line links to the lab scenario above that shows it.</p>
   <table>
     <tr><th>Contract</th><th>What it means for tracking</th><th>Shown in</th></tr>
     <tr><td>T1 exact tracking</td><td>After a successful run, the edges are exactly the sources it read.</td><td set:html={`${lab("branch", "Branch switch")}, ${lab("edits", "Insert and delete")}`} /></tr>
@@ -51,8 +110,9 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
     <tr><td>S5</td><td>Repeated failures do not accumulate edges.</td><td set:html={lab("failure", "Failure")} /></tr>
     <tr><td>S6</td><td>Nesting does not rebuild global state.</td><td set:html={lab("nesting", "Nesting")} /></tr>
   </table>
-
-  <h2>One edge, two lists</h2>
+  </details>
+  <details class="deep">
+  <summary>One edge, two lists <span>the data structure</span></summary>
   <p>A dependency is one object, the edge, and the only thing tracking ever allocates. It sits in two doubly linked lists at once: the consumer's dependency list, in read order, and the source's subscriber list, in birth order. Unlinking it from either side is a few stores; finding it is the whole problem.</p>
   <figure class="dg">
     <svg class="fig-edge" viewBox="0 0 680 320" role="img" aria-label="Two consumers C1 and C2 and three sources a, b, c. C1 reads a, b, c; C2 reads c then a. Each edge is one box, linked horizontally into its consumer's dependency list and vertically into its source's subscriber list.">
@@ -79,7 +139,7 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
       <path class="dep" d="M120 120H208" marker-end="url(#md)" /><text class="lbl k-dep" x="132" y="113">firstDep</text>
       <path class="dep" d="M290 120H348" marker-end="url(#md)" /><text class="lbl k-dep" x="294" y="113">nextDep</text>
       <path class="dep" d="M430 120H488" marker-end="url(#md)" />
-      <path class="dep" d="M120 228C220 300 430 300 508 238" marker-end="url(#md)" /><text class="lbl k-dep" x="300" y="290">firstDep</text>
+      <path class="dep" d="M120 228C220 300 430 300 508 238" marker-end="url(#md)" /><text class="lbl k-dep" x="300" y="304">firstDep</text>
       <path class="dep" d="M490 214H292" marker-end="url(#md)" /><text class="lbl k-dep" x="360" y="207">nextDep</text>
 
       <rect class="edge hl" x="210" y="104" width="80" height="32" /><text x="250" y="125" text-anchor="middle">a→C1</text>
@@ -94,19 +154,9 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
     <div class="card"><h3>An edge</h3><code>from</code>, <code>to</code>; <code>ver</code>, the source's version when this run first read it (or a marker: <code>UNREAD</code>, <code>SKIPPED</code>); <code>gen</code>, the consumer's run in which it was born; four list links. Eight fields, nothing else.</div>
     <div class="card"><h3>A node, for tracking</h3><code>firstDep</code>, <code>lastDep</code>, <code>firstSub</code>; <code>gen</code>, its count of successful runs; <code>witness</code>, one cell that serves as a <em>slot</em> while a run that reads the node is indexed. No set, no map, no array per node.</div>
   </div>
-
-  <h2>A run, read by read</h2>
-  <p>A run walks its old list with a cursor. Everything before the cursor has been read in this run, in read order; everything after it is what the last successful run read and this one has not read yet. A read that finds its source right after the cursor is a <strong>hit</strong>: one comparison, the cursor moves on. When the run succeeds, whatever is still after the cursor was not read, and is cut.</p>
-  <div class="pass" aria-label="A run in progress: read so far, then the cursor, then not read yet">
-    <span class="tl-e read"><b>order</b></span><span class="tl-e read"><b>a</b></span><span class="tl-e read"><b>c</b></span>
-    <i class="tl-cur">▸</i>
-    <span class="tl-e ahead"><b>b</b></span><span class="tl-e ahead"><b>d</b></span><span class="tl-e ahead"><b>e</b></span>
-    <span class="brace">read in this run │ cursor │ from the last run, not read yet: cut on success</span>
-  </div>
-  <p>Every other read is a <em>miss</em>, and the runtime has to answer three questions exactly: does an edge to this source exist, where is it, and was it read already in this run. The lab below runs real programs on the reflex-quant the site ships and draws the consumer's actual list after every read. Pick a scenario and press <strong>Next</strong>.</p>
-  <TrackingLab />
-
-  <h2>Which proof settles a read</h2>
+  </details>
+  <details class="deep">
+  <summary>Which proof settles a read <span>all thirteen, cheapest first</span></summary>
   <p>The kernel tries the proofs in order of cost and stops at the first that answers. Each one is exact: when a bounded search runs out, the answer is "unknown", never "absent", and the next proof takes over.</p>
   <table class="proofs">
     <tr><th>#</th><th>Proof</th><th>Cost</th><th>Shown in</th></tr>
@@ -130,8 +180,9 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   </table>
   <p>The order is the design. The source's side comes before the list's because it costs a load or two and proves absence, the one answer a bounded scan of the list cannot give. The list's own shapes come next because they are what real edits produce: a swap is one past the cursor, a rotation or a deletion leaves a skipped edge, and a move to the front lands among the last two. Only a read none of these settle pays a lookup, and only the first such read of a run pays a walk.</p>
   <p>"Not found within 8" never means "absent". The scan limit is a price limit, not a precision limit, which is why tracking stays linear when hundreds of reads are shuffled, and why nothing here is a heuristic.</p>
-
-  <h2>Skip, defer, tail: an edit costs what it changes</h2>
+  </details>
+  <details class="deep">
+  <summary>Skip, defer, tail <span>an edit costs what it changes; drag your own order</span></summary>
   <p>A read that finds its edge past the cursor's one moves it to the cursor and has to decide what to do with the edge it skipped. The first time, the skipped edge is most likely the next read (a swap, a source moved earlier), so it stays and is marked. Skipped a second time, it is read later or never (a rotation, a deletion), and left in place it would stand in front of every following read, so it goes to the end of the list. The last two edges are scanned on a miss, so if it is read after all, it is found there.</p>
   <ul class="fingers">
     <li><strong>Swap two</strong> (<code>acbdef</code> after <code>abcdef</code>): one skip, then hits. One out-of-place read.</li>
@@ -143,25 +194,27 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   </ul>
   <p>Try your own order. Drag the sources of the next run; the left lane is Quant, the right one is alien-signals 3.2.1, which keeps a link only when it is exactly the next one.</p>
   <ReorderStand />
-
-  <h2>Marking and indexing: once per run</h2>
+  </details>
+  <details class="deep">
+  <summary>Marking and indexing <span>the worst case stays linear</span></summary>
   <p>A read the scans cannot settle asks the source's subscribers. A matching edge with <code>SKIPPED</code> already proves it is unread and moves directly to the cursor. For other matches, if this consumer's edge is the source's <em>first</em> subscriber, that lookup cost nothing beyond the read itself, and it is likely to be as cheap for the run's other sources. The run then <strong>marks</strong> its unread edges (one walk over the rest of its list, setting <code>ver</code> to <code>UNREAD</code>), and every later out-of-place read is one lookup through the source's subscribers: an unread edge moves to the cursor, a read one is a repeat. In the <a href="#lab" data-lab="shuffle">Shuffle</a> scenario, sixteen sources in a new order cost one mark walk, then hits and moves only.</p>
   <p>If the edge is deeper, or the source has more than 8 subscribers before it, a subscriber lookup would walk other consumers' edges on every read. The run <strong>indexes</strong> instead: one walk over its own list puts each edge into its source's slot (the <code>witness</code> field), and every later miss in the run is one load. The slot is not a persistent structure. It holds this consumer's edge only while this run is indexed and is cleared when the run ends; a new edge born in an indexed run is claimed into its slot at once.</p>
   <p>No mode flag says which of the two a run is in. The structure proves it: an indexed run's cursor is in its source's slot, and a marked run's unread edges form one suffix starting right after the cursor.</p>
   <Snippet code={PROOFS} />
   <p><strong>Nesting.</strong> A computed read in the middle of a run may run itself, and index the same sources. Its <code>claim</code> finds the outer run's edge in a slot and pushes it onto the kernel's shared work stack before taking the slot; when the inner run ends, <code>unindex</code> clears its own slots and pops the outer cells back. The outer run's next read finds every cell where it left it. Nothing is rebuilt, and the stack is the same one propagation uses, kept between walks. The <a href="#lab" data-lab="nesting">Nesting</a> scenario shows all twelve of an outer run's cells taken and given back. Even a first run can index: once its list holds nine edges, the scan behind the cursor no longer reaches the start of the list, so it cannot prove a new source absent, and a source with more than 8 readers sends the run to its slots.</p>
-
-  <h2 id="end">End of a run</h2>
-  <ul class="fingers">
+  </details>
+  <details class="deep">
+  <summary>The end of a run <span>success, failure, disposal</span></summary>
+  <ul id="end" class="fingers">
     <li><strong>Success.</strong> The unread suffix is cut: each edge leaves its source's subscriber list, and its own links are cleared. A cut edge that kept pointing into live lists would tie old garbage to newer garbage across collections; that is the retention bug the same invariant exposed in Vue 3.6 (<a href="https://github.com/vuejs/core/issues/16176">vuejs/core#16176</a>). The consumer's <code>gen</code> advances, which commits every edge born in the run. The graph holds live edges only (S4).</li>
     <li><strong>Failure.</strong> Nothing is committed and the node owes a run. Every edge stays: those the attempt read, and those of the last success it did not reach, since they are still real dependencies and must still wake it. Edges born in the failed attempt are tentative (their <code>gen</code> is one ahead): they wake the node, and since they exist only while a run is owed, a watcher's check never pulls through them. A failed attempt drops the tentative edges an earlier one left beyond its cursor, so repeated failures do not pile up (S5).</li>
     <li><strong>Disposal</strong> cuts every edge. A computed disposed during its own run keeps its list until that run ends.</li>
     <li><strong>Untracked reads</strong> (<code>peek</code>, <code>untracked</code>, the function passed to <code>update</code>) bring the value up to date and record nothing.</li>
     <li><strong>Generations wrap</strong> at 2<sup>30</sup>. Twice a cycle a successful run restamps its edges with its own generation, so no committed edge can ever look tentative.</li>
   </ul>
-
-  <h2>What the counters show</h2>
-  <ReorderCallout />
+  </details>
+  <details class="deep">
+  <summary>What the counters show <span>work per update, counted</span></summary>
   <p>Structural work per step of the benchmark scenarios, counted, not timed (<code>node bench/structure.mjs</code>; the same on any machine). Skips, defers and tails are settled by the list's own scans; lookups go through the source's subscribers or its slot, and moves are the edges they move.</p>
   <table class="num">
     <tr><th>scenario</th><th>reads</th><th>cursor hits</th><th>skips + defers</th><th>tails</th><th>lookups</th><th>index + mark walks</th><th>moves</th><th>new / removed</th><th>alien-signals new / removed</th></tr>
@@ -176,8 +229,10 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
     <tr><td>long-reorder.256</td><td>257</td><td>6.6</td><td>0.06</td><td>0</td><td>250</td><td>0 + 1</td><td>250</td><td>0 / 0</td><td>255 / 255</td></tr>
   </table>
   <p>Read the last two columns together. Quant allocates an edge only when one is genuinely new: replacing half the sources creates 128, exactly as many as changed, and no reorder creates any. The other columns are what that costs. Edits and sorts are settled by the list's own scans; only a run whose reads are scattered past every scan pays a walk, one per run, and then one lookup per read. <code>long-reorder.256</code>, a uniform random permutation of 256 sources, is the hostile case: one mark walk and 250 lookups and moves per run, still linear.</p>
-
-  <h2>What it costs, honestly</h2>
+  </details>
+  <details class="deep">
+  <summary>What it costs <span>against alien-signals and Reflex</span></summary>
   <p>Against a runtime that relinks on every out-of-place read, moving is a large win: Quant takes {reorders("alien")} of alien-signals' time on the reorder scenarios. Against Reflex, whose tracking is specialized for permutations, it depends on the permutation: a rotation, two out-of-place reads per run, takes Quant {x("reorder.rotate-256", "reflex")} of Reflex's time, while a reversal and a uniform random permutation take {x("reorder.reverse-8", "reflex")} and {x("long-reorder.256", "reflex")}. The general machinery is cheaper to state and to check; it is not the fastest possible answer to a pure permutation. Numbers and method: <a href={href("/benchmarks/")}>benchmarks</a>. The rest of the runtime, propagation and validation: <a href={href("/reactive-runtime-anatomy/")}>anatomy</a>. The tracking code itself is <code>read</code> and everything from <code>index</code> to <code>take</code> in <a href={`${REPO}/blob/main/src/kernel.ts`}>src/kernel.ts</a>.</p>
+  </details>
   <EvidenceLinks items={["source", "contract", "log", "churn", "bench"]} />
 </Base>

@@ -1,0 +1,25 @@
+---
+// A computed listens only to what it read (scripts/chat.ts).
+import "../styles/anatomy.css";
+import "../styles/graph.css";
+import "../styles/story.css";
+---
+<figure class="panel ch" data-chat>
+  <div class="ch-top">
+    <div class="ch-phone">
+      <span>Book club</span><b data-ch-badge>0 new</b>
+      <label><input type="checkbox" data-ch-mute /> Mute</label>
+      <button type="button" data-ch-send>Send a message</button>
+    </div>
+    <div data-ch-graph></div>
+  </div>
+  <p class="panel-note" aria-live="polite" data-ch-said>Messages keep coming. Mute the chat.</p>
+  <div class="ch-n">
+    <div><b data-ch-runs>0</b><span>runs with Quant</span></div>
+    <div><b data-ch-listed>0</b><span>runs with a hand-written list: [muted, unread]</span></div>
+  </div>
+  <noscript><p class="note">This example runs reflex-quant in the browser and needs JavaScript.</p></noscript>
+</figure>
+<script>
+  import "../scripts/chat";
+</script>
