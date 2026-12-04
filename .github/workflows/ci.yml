@@ -2,6 +2,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # pages.yml checks the site before deploying it.
+    paths-ignore: ["site/**"]
   pull_request:
   workflow_dispatch:
 permissions:
