@@ -19,7 +19,9 @@ const pads = (n: number) => Array.from({ length: n }, (_, i) => signal(i));
 it("a first mark during an indexed run leaves the reader's slot in place", () => {
   const s = signal(0);
   const p = computed(() => read(s));
-  const m = computed(() => (read(p) as number) + 1);
+  // A second source: a node with one dependency records no cause (T1).
+  const q = signal(0);
+  const m = computed(() => (read(p) as number) + (read(q) as number) + 1);
   const others = pads(8);
   let armed = false;
   const c: Node = computed(() => {
@@ -137,7 +139,9 @@ it("a source holding its reader's slot is validated from its first dependency", 
 it("an indexed run drops a cause it displaces instead of giving it back", () => {
   const s = signal(0);
   const p = computed(() => read(s));
-  const m = computed(() => (read(p) as number) + 1);
+  // A second source: a node with one dependency records no cause (T1).
+  const q = signal(0);
+  const m = computed(() => (read(p) as number) + (read(q) as number) + 1);
   const t = signal(0);
   const others = pads(8);
   const c: Node = computed(() => {
