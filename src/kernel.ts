@@ -138,7 +138,7 @@ export function write(s: Node, value: unknown): boolean {
           wake(n);
         }
       } else {
-        n.flags = f | Flag.Stale | Flag.Ambiguous;
+        n.flags = f | Flag.Stale | Flag.Uncertified;
 
         if ((f & Flag.Stale) === 0) {
           const subs = n.firstSub;
@@ -198,7 +198,7 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+        n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
         // indexing reader's edge) keeps its place. A node with one dependency
@@ -228,9 +228,9 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
+      } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
         // A second cause: the first no longer certifies (see `advance`).
-        n.flags = f | Flag.Ambiguous;
+        n.flags = f | Flag.Uncertified;
       }
       e = e.nextSub;
     }
@@ -631,7 +631,7 @@ function advance(n: Node, e: Edge): Edge | null {
   if (
     w !== null &&
     w.to === n &&
-    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0
+    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
   ) {
     if (!settled(w)) return w;
     if (__STATS__) stats.checks++;

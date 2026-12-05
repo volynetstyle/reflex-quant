@@ -35,12 +35,17 @@ export interface Node {
    * An exact edge certificate; its immutable ends tell which.
    * - `witness.from === this` (slot): while a reader indexes, this node's
    *   edge into that reader. Tracking depends on it.
-   * - `witness.to === this` (cause), meaningful only while STALE: the one
-   *   edge whose mark made this node STALE. Every other source is then
-   *   settled at its observed version, so a validation may start at this
-   *   edge and end once it resolves unchanged. It holds unless AMBIGUOUS.
+   * - `witness.to === this` (cause): the last edge kept as this node's
+   *   cause, a retained identity. It certifies only while STALE and not
+   *   UNCERTIFIED: then it is the one edge whose mark made this node STALE,
+   *   every other source is settled at its observed version, and a
+   *   validation may start at this edge and end once it resolves unchanged.
+   *   It is kept across waves, so a later wave through the same edge stores
+   *   nothing.
    * A slot displaces a cause, never the reverse: the cause is only an
-   * optimization. Dropped when the edge is unlinked: it retains nothing.
+   * optimization. Dropped when the edge is unlinked, so that it retains
+   * nothing (S4). The certificate's soundness does not rest on that:
+   * UNCERTIFIED and `advance` decide whether a cause is trusted.
    */
   witness: Edge | null;
 }
@@ -92,11 +97,14 @@ export const enum Flag {
   /** Host policy: scheduled by the reference host. */
   Auto = 1 << 6,
   /**
-   * A computed's `witness` is not its only cause: a second edge marked it, or
-   * a direct write reached it while it ran (P5). The next first mark clears
-   * it; at rest it means nothing. AUTO's bit, which is a watcher's.
+   * A computed's `witness` has no authority over this wave: a second edge
+   * marked it, or a direct write reached it while it ran (P5). One bit, not
+   * a null `witness`, so that the cause's identity outlives the wave; a node
+   * that drops it instead stores it again on every wave (research/LOG.md,
+   * "Cause bookkeeping after T1"). The next first mark clears it; at rest
+   * it means nothing. AUTO's bit, which is a watcher's.
    */
-  Ambiguous = 1 << 6,
+  Uncertified = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
   // Pull masks. Computed push suppression tests STALE alone.
