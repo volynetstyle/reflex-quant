@@ -18,9 +18,9 @@ it("guards name-based mangling against unrelated fields and opaque graph access"
       "export interface Node { value: number; firstDep: Edge | null }",
       "export interface Edge { from: Node; nextDep: Edge | null }",
     ].join("\n"));
-    writeFileSync(path.join(fixture, "src/index.ts"), "export interface Signal<T> { readonly brand: T }\n");
+    writeFileSync(path.join(fixture, "src/core.ts"), "export interface Signal<T> { readonly brand: T }\n");
     const source = path.join(fixture, "src/use.ts");
-    const writeSource = (body: string) => writeFileSync(source, `import type { Node } from './graph';\nimport type { Signal } from './index';\n${body}\n`);
+    const writeSource = (body: string) => writeFileSync(source, `import type { Node } from './graph';\nimport type { Signal } from './core';\n${body}\n`);
 
     writeSource('export const make = (): Node => ({ value: 1, firstDep: null });\nexport const read = (n: Node) => n.value;\nexport const data = { "value": 1 };');
     expect(graphFields(fixture).fields).toEqual(["value", "firstDep", "from", "nextDep"]);

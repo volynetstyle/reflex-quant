@@ -1,6 +1,6 @@
 // Level 1: observable semantics through the public API.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, dispose, effect as watch, read, peek, set, signal, untracked, type Computed, type Effect } from "../src/index";
+import { compute, batch, computed, dispose, effect as watch, read, peek, set, signal, untracked, type Computed, type Effect } from "../src/core";
 import { idle } from "../src/kernel";
 import { Flag, type Node } from "../src/graph";
 import { checkGraph } from "./support/graph";

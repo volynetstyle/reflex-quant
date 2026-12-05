@@ -81,21 +81,48 @@ function smoke(api, format) {
   if (compute(branch) !== 20) fail(`${format}: new dependency did not propagate`);
 }
 
-const esm = await import(pathToFileURL(path.join(root, pkg.exports["."].import.default)).href);
-smoke(esm, "esm");
-const cjs = createRequire(import.meta.url)(path.join(root, pkg.exports["."].require.default));
-smoke(cjs, "cjs");
-if (Object.keys(esm).sort().join() !== Object.keys(cjs).sort().join()) fail("esm and cjs export different names");
-const esmDev = await import(pathToFileURL(path.join(root, pkg.exports["."].import.development)).href);
-smoke(esmDev, "esm development");
-const cjsDev = createRequire(import.meta.url)(path.join(root, pkg.exports["."].require.development));
-smoke(cjsDev, "cjs development");
-for (const [api, format] of [[esmDev, "esm development"], [cjsDev, "cjs development"]]) {
-  if (Object.keys(api).sort().join() !== Object.keys(esm).sort().join()) fail(`${format} exports different names`);
+// Callable handles (reflex-quant): calling a handle reads it, and the entry
+// shares core's graph: a core computed tracks a callable signal. With a
+// kernel of its own, the core computed would keep its first value.
+function smokeCallable(api, coreApi, format) {
+  const a = api.signal(1);
+  const b = api.computed(() => a() * 2);
+  if (typeof a !== "function" || b() !== 2) fail(`${format}: a handle call did not read`);
+  api.set(a, 3);
+  if (b() !== 6 || api.read(b) !== 6) fail(`${format}: a handle call did not track`);
+  const viaCore = coreApi.computed(() => api.read(a) + 1);
+  if (coreApi.compute(viaCore) !== 4) fail(`${format}: core did not read a callable signal`);
+  api.set(a, 4);
+  if (coreApi.compute(viaCore) !== 5) fail(`${format}: reflex-quant and reflex-quant/core do not share one graph`);
 }
+
+const load = {
+  esm: async (file) => import(pathToFileURL(path.join(root, file)).href),
+  cjs: async (file) => createRequire(import.meta.url)(path.join(root, file)),
+};
+const builds = [];
+for (const entry of [".", "./core"]) {
+  for (const [format, condition, label] of [["esm", "import", "esm"], ["cjs", "require", "cjs"]]) {
+    for (const [build, suffix] of [["default", ""], ["development", " development"]]) {
+      const file = pkg.exports[entry][condition][build];
+      builds.push({ entry, format, build, file, label: `${entry} ${label}${suffix}`, api: await load[format](file) });
+    }
+  }
+}
+const buildOf = (entry, format, build) => builds.find((b) => b.entry === entry && b.format === format && b.build === build);
+for (const b of builds) {
+  smoke(b.api, b.label);
+  if (Object.keys(b.api).sort().join() !== Object.keys(buildOf(b.entry, "esm", "default").api).sort().join()) fail(`${b.label} exports different names`);
+  if (b.entry === ".") smokeCallable(b.api, buildOf("./core", b.format, b.build).api, b.label);
+}
+if (Object.keys(buildOf(".", "esm", "default").api).sort().join() !== Object.keys(buildOf("./core", "esm", "default").api).sort().join()) {
+  fail("reflex-quant and reflex-quant/core export different names");
+}
+const esm = buildOf("./core", "esm", "default").api;
+const callableEsm = buildOf(".", "esm", "default").api;
 // CommonJS exports are data properties under the interop marker, in strict
 // mode like the ESM build (scripts/build.mjs).
-for (const [api, format, file] of [[cjs, "cjs", pkg.exports["."].require.default], [cjsDev, "cjs development", pkg.exports["."].require.development]]) {
+for (const { api, label: format, file } of builds.filter((b) => b.format === "cjs")) {
   for (const name of Object.keys(api)) {
     if (!("value" in Object.getOwnPropertyDescriptor(api, name))) fail(`${format}: export ${name} is an accessor`);
   }
@@ -125,7 +152,7 @@ function cycleThroughValidation({ signal, computed, read, compute, set }) {
   set(cyclic, true);
   return () => compute(holder.b);
 }
-for (const [api, format] of [[esmDev, "esm development"], [cjsDev, "cjs development"]]) {
+for (const { api, label: format } of builds.filter((b) => b.build === "development")) {
   for (const operation of ["compute", "peek"]) {
     const cyclic = api.signal(false);
     let c;
@@ -136,7 +163,7 @@ for (const [api, format] of [[esmDev, "esm development"], [cjsDev, "cjs developm
   }
   expectCycle(cycleThroughValidation(api), `${format}: cycle through a validating node`);
 }
-for (const [format, file] of [["esm", pkg.exports["."].import.default], ["cjs", pkg.exports["."].require.default]]) {
+for (const { label: format, file } of builds.filter((b) => b.build === "default")) {
   if (readFileSync(path.join(root, file), "utf8").includes(cycleError)) fail(`${format}: production artifact carries the cycle diagnostic`);
 }
 console.log("build split: development diagnoses C1; production artifacts omit the cycle diagnostic");
@@ -147,16 +174,20 @@ console.log("build split: development diagnoses C1; production artifacts omit th
   const plain = await import(pathToFileURL(path.join(root, ".cache/release/plain.js")).href);
   const { scenarios } = await import(pathToFileURL(path.join(root, "bench/scenarios.mjs")).href);
   let steps = 0;
+  // The callable entry runs the same scenarios through its handles.
   for (const s of scenarios) {
     const a = s.setup(esm);
     const b = s.setup(plain);
+    const c = s.setup(callableEsm);
     for (let i = 1; i <= 300; i++, steps++) {
       const x = a(i);
       const y = b(i);
+      const z = c(i);
       if (!Object.is(x, y)) fail(`minified build differs on ${s.id} step ${i}: ${x} vs ${y}`);
+      if (!Object.is(x, z)) fail(`callable entry differs on ${s.id} step ${i}: ${z} vs ${x}`);
     }
   }
-  console.log(`minified = unminified on ${scenarios.length} scenarios, ${steps} steps`);
+  console.log(`minified = unminified = callable on ${scenarios.length} scenarios, ${steps} steps`);
 }
 
 // Counter names are distinct from graph fields, so they remain recognizable
@@ -167,8 +198,15 @@ if (!counterDeclaration || !counterDeclaration.initializer || !ts.isObjectLitera
 const counterNames = new Set(counterDeclaration.initializer.properties.map((property) => property.name?.getText(counterSource)));
 
 // Parse the artifacts: no static or dynamic imports, CommonJS require, or
-// re-exports from another module.
-function checkStandalone(file, rejectCounters = false) {
+// re-exports from another module. The callable entry may reference only the
+// core file of its own format and build, through a static import or require.
+function checkStandalone(file, rejectCounters = false, core = null) {
+  const allowed = (node) => {
+    if (core === null) return false;
+    if (ts.isImportDeclaration(node)) return ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === core;
+    return ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require" &&
+      node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === core;
+  };
   const code = readFileSync(path.join(root, file), "utf8");
   const tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   if (tree.parseDiagnostics.length) fail(`${file} is not valid JavaScript`);
@@ -177,7 +215,7 @@ function checkStandalone(file, rejectCounters = false) {
         (ts.isExportDeclaration(node) && node.moduleSpecifier) ||
         (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
           (ts.isIdentifier(node.expression) && node.expression.text === "require")))) {
-      fail(`${file} references another module`);
+      if (!allowed(node)) fail(`${file} references another module`);
     }
     if (ts.isIdentifier(node) && (node.text === "__STATS__" || (rejectCounters && node.text === "stats"))) {
       fail(`${file} still carries research instrumentation`);
@@ -193,14 +231,17 @@ function checkStandalone(file, rejectCounters = false) {
   }
   visit(tree);
 }
-const expected = [
-  "index.cjs", "index.cjs.map", "index.d.cts", "index.d.ts",
-  "index.development.cjs", "index.development.cjs.map", "index.development.js", "index.development.js.map",
-  "index.js", "index.js.map",
-];
+const expected = ["core", "index"].flatMap((entry) => [
+  "cjs", "cjs.map", "d.cts", "d.ts",
+  "development.cjs", "development.cjs.map", "development.js", "development.js.map",
+  "js", "js.map",
+].map((extension) => `${entry}.${extension}`)).sort();
 if (readdirSync(path.join(root, "dist")).sort().join() !== expected.join()) fail("unexpected files in dist");
-for (const file of ["dist/index.js", "dist/index.cjs", "dist/index.development.js", "dist/index.development.cjs", ".cache/release/inspect.js"]) {
+for (const file of ["dist/core.js", "dist/core.cjs", "dist/core.development.js", "dist/core.development.cjs", ".cache/release/inspect.js"]) {
   checkStandalone(file, file.endsWith("inspect.js"));
+}
+for (const extension of ["js", "cjs", "development.js", "development.cjs"]) {
+  checkStandalone(`dist/index.${extension}`, true, `./core.${extension}`);
 }
 
 // Check the actual shapes in both formats, using the exact mapping produced by
@@ -215,7 +256,7 @@ if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new
 
 // No identity function (a type assertion leaked into runtime as a call), and
 // one allocation site per shape, so V8 sees one Node map and one Edge map.
-function checkShape(file, names = {}) {
+function checkShape(file, names = {}, expected = 1) {
   const tree = ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const sites = { node: 0, edge: 0 };
   const returned = (body) => {
@@ -237,23 +278,28 @@ function checkShape(file, names = {}) {
     ts.forEachChild(node, visit);
   }
   visit(tree);
-  if (sites.node !== 1 || sites.edge !== 1) fail(`${file}: ${sites.node} Node and ${sites.edge} Edge allocation sites, expected one each`);
+  if (sites.node !== expected || sites.edge !== expected) fail(`${file}: ${sites.node} Node and ${sites.edge} Edge allocation sites, expected ${expected} each`);
 }
-for (const file of ["dist/index.js", "dist/index.cjs"]) checkShape(file, fieldManifest.mangled);
-for (const file of ["dist/index.development.js", "dist/index.development.cjs", ".cache/release/inspect.js"]) checkShape(file);
-console.log(`release shape: ${fields.length} single-character graph fields, one Node and one Edge allocation site`);
-for (const file of ["index.d.ts", "index.d.cts"]) {
+for (const file of ["dist/core.js", "dist/core.cjs"]) checkShape(file, fieldManifest.mangled);
+for (const file of ["dist/core.development.js", "dist/core.development.cjs", ".cache/release/inspect.js"]) checkShape(file);
+// The callable entry carries no kernel: no Node or Edge is allocated there.
+for (const file of ["dist/index.js", "dist/index.cjs"]) checkShape(file, fieldManifest.mangled, 0);
+for (const file of ["dist/index.development.js", "dist/index.development.cjs"]) checkShape(file, {}, 0);
+console.log(`release shape: ${fields.length} single-character graph fields, one Node and one Edge allocation site, none in the callable entry`);
+for (const file of ["core.d.ts", "core.d.cts", "index.d.ts", "index.d.cts"]) {
   const tree = ts.createSourceFile(file, readFileSync(path.join(root, "dist", file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   if (tree.statements.some((node) => ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier))) fail(`${file} references another module`);
 }
-console.log(`standalone bundles: ${gzipSync(readFileSync(path.join(root, "dist/index.js"))).length} bytes gzip (development build ${gzipSync(readFileSync(path.join(root, "dist/index.development.js"))).length})`);
+const gzip = (file) => gzipSync(readFileSync(path.join(root, "dist", file))).length;
+console.log(`bundles, gzip: core ${gzip("core.js")} bytes (development ${gzip("core.development.js")}), callable layer ${gzip("index.js")} (development ${gzip("index.development.js")})`);
 
 // A consumer project in strict mode, against the shipped declarations.
 const tmp = mkdtempSync(path.join(tmpdir(), "reflex-quant-types-"));
 try {
   const consumers = [];
-  for (const [extension, entry] of [["mts", "index.js"], ["cts", "index.cjs"]]) {
-    const consumer = path.join(tmp, `use.${extension}`);
+  // The function API is shared by both entries.
+  for (const [extension, entry] of [["mts", "core.js"], ["cts", "core.cjs"], ["mts", "index.js"], ["cts", "index.cjs"]]) {
+    const consumer = path.join(tmp, `use-${entry.replace(".", "-")}.${extension}`);
     consumers.push(consumer);
     writeFileSync(consumer, [
       `import { signal, computed, effect, read, get, readSignal, compute, peek, set, update, dispose, typeOf, type Signal, type Computed, type Effect, type Readable } from ${JSON.stringify(path.join(root, "dist", entry).replaceAll("\\", "/"))};`,
@@ -298,6 +344,41 @@ try {
       "computed((prev: number) => prev + 1);",
       "export { p };",
       "export { s };",
+    ].join("\n"));
+  }
+  // Callable handles: calls are typed, and the two kinds of handles do not mix.
+  for (const [extension, format] of [["mts", "js"], ["cts", "cjs"]]) {
+    const consumer = path.join(tmp, `callable.${extension}`);
+    consumers.push(consumer);
+    const from = (entry) => JSON.stringify(path.join(root, "dist", `${entry}.${format}`).replaceAll("\\", "/"));
+    writeFileSync(consumer, [
+      `import { signal, computed, effect, read, set, peek, dispose, typeOf, batch, untracked, type Signal, type Computed, type Readable } from ${from("index")};`,
+      `import { signal as coreSignal } from ${from("core")};`,
+      "const a: Signal<number> = signal(1);",
+      "const b: Computed<string> = computed(() => String(a()));",
+      "const n: number = a();",
+      "const s: string = b();",
+      "const viaRead: string = read(b);",
+      "const viaPeek: number = peek(a);",
+      "const fromHandle: Computed<number> = computed(a);",
+      "const inBatch: number = batch(() => untracked(() => a()));",
+      "export { n, s, viaRead, viaPeek, fromHandle, inBatch };",
+      "const signalKind: 'signal' = typeOf(a);",
+      "const effectKind: 'effect' = typeOf(effect(() => void b()));",
+      "export { signalKind, effectKind };",
+      "dispose(b);",
+      "const r: Readable<number | string> = a;",
+      "// @ts-expect-error a signal is written, so it is invariant",
+      "const w: Signal<number | string> = a;",
+      "export { r, w };",
+      "// @ts-expect-error a computed cannot be set",
+      "set(b, 'x');",
+      "// @ts-expect-error a plain function is not a handle",
+      "read(() => 1);",
+      "// @ts-expect-error a core handle is not a callable handle",
+      "set(coreSignal(1), 2);",
+      "// @ts-expect-error a handle call takes no argument",
+      "a(2);",
     ].join("\n"));
   }
   const tsc = createRequire(path.join(root, "package.json")).resolve("typescript/bin/tsc");

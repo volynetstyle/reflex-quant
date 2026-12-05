@@ -2,7 +2,7 @@
 // queue under failure and disposal, nested failure inside a computation, and
 // failure across a full reorder.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, dispose, effect, read, peek, set, signal, type Computed } from "../src/index";
+import { compute, batch, computed, dispose, effect, read, peek, set, signal, type Computed } from "../src/core";
 import { idle, stats } from "../src/kernel";
 import type { Edge, Node } from "../src/graph";
 import { checkGraph, deps, resetStats } from "./support/graph";

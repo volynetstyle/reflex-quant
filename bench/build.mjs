@@ -2,7 +2,7 @@
 //
 //   node bench/build.mjs [--main <checkout-directory>]
 //
-// quant         src/index.ts, counters compiled out, esbuild-minified
+// quant         src/core.ts, counters compiled out, esbuild-minified
 // quant-stats   the same with research counters (structure runs only)
 // quant-readable  the quant bundle with original identifiers (shape traces)
 // quant-main    optional main checkout, built with the same Quant adapter
@@ -11,7 +11,7 @@
 //               constants, minified like dist) behind bench/adapters/reflex.mjs
 // alien         alien-signals 3.2.1, esbuild-minified
 // alien-stats   alien with link counters (the lab's instrumentation)
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -76,8 +76,9 @@ if (args.length !== 0) {
   const sources = {
     name: "quant-main-sources",
     setup(builder) {
-      builder.onResolve({ filter: /^\.\.\/\.\.\/src\/index\.ts$/ }, ({ importer }) => {
-        if (importer === quantAdapter) return { path: path.join(main, "src/index.ts") };
+      // Before callable handles, a revision's src/index.ts was its core API.
+      builder.onResolve({ filter: /^\.\.\/\.\.\/src\/core\.ts$/ }, ({ importer }) => {
+        if (importer === quantAdapter) return { path: path.join(main, existsSync(path.join(main, "src/core.ts")) ? "src/core.ts" : "src/index.ts") };
       });
     },
   };

@@ -38,6 +38,18 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./core": {
+      "import": {
+        "types": "./dist/core.d.ts",
+        "development": "./dist/core.development.js",
+        "default": "./dist/core.js"
+      },
+      "require": {
+        "types": "./dist/core.d.cts",
+        "development": "./dist/core.development.cjs",
+        "default": "./dist/core.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

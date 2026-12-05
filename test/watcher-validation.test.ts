@@ -9,7 +9,7 @@ import { compute,
   read,
   set,
   signal,
-} from "../src/index";
+} from "../src/core";
 import { ContractSpecRuntime } from "./support/contract-spec";
 
 describe("established execution in the contract model", () => {

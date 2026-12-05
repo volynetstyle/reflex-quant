@@ -62,7 +62,8 @@ const alienEsm = path.join(alienEntry.slice(0, alienEntry.lastIndexOf(path.sep +
 const sourceRedirect = {
   name: "current-quant-source",
   setup(build) {
-    build.onResolve({ filter: /^\.\.\/\.\.\/src\/index\.ts$/ }, () => ({ path: path.join(root, "src/index.ts") }));
+    // Legacy adapters predate callable handles: their src/index.ts is today's core.
+    build.onResolve({ filter: /^\.\.\/\.\.\/src\/index\.ts$/ }, () => ({ path: path.join(root, "src/core.ts") }));
   },
 };
 async function bundleLegacy(name, extra) {

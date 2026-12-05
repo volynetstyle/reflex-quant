@@ -1,34 +1,40 @@
-// Public API: signal, computed, effect, read (get), readSignal, compute, peek,
-// set, update, dispose, batch, untracked, typeOf. A handle is the node itself: nothing is allocated besides
-// the node, and handle <-> node conversions are type assertions only (no
-// runtime wrapper). Every operation here exposes existing kernel and host
-// semantics; none adds state.
-import { Flag } from "./graph";
-import { drainNow, hold, size, start, stop, watcher } from "./host";
+// Public API with callable handles: signal, computed, effect, read (get),
+// readSignal, compute, peek, set, update, dispose, batch, untracked, typeOf.
+// A signal or computed handle is a function that reads its node: `count()`
+// is `readSignal(count)`, `total()` is `compute(total)`. An effect handle is
+// the node itself.
+//
+// This layer is built only on the public API of ./core, whose handles are the
+// nodes; in dist it imports core at runtime and carries no kernel, so a
+// program importing both entries has one graph. Its cost is a second heap
+// object per signal and computed (src/handle.ts; README, "Handle cost").
+// Named imports: a namespace import would make each CommonJS access a getter call.
 import {
-  dispose as detach,
-  createNode,
-  peek as refresh,
-  read as readNode,
-  track,
-  untrackedCall,
-  write,
-} from "./kernel";
-import type { Node, NodeFn } from "./graph";
+  computed as coreComputed,
+  dispose as coreDispose,
+  effect as coreEffect,
+  peek as corePeek,
+  read as coreRead,
+  readSignal as coreReadSignal,
+  set as coreSet,
+  signal as coreSignal,
+  typeOf as coreTypeOf,
+  update as coreUpdate,
+} from "./core";
+import { NODE, nodeOf, type Handle } from "./handle";
 
-export { batch } from "./host";
-export { untracked } from "./kernel";
+export { batch, untracked } from "./core";
 
-// Public handles: compile-time brands over the node, which is the runtime
-// handle. Variance is explicit: reading is covariant, a signal is also
-// written, so it is invariant.
+// Compile-time brands, distinct from core's: a core handle is not callable,
+// so the two kinds of handles do not mix.
 declare const READ: unique symbol;
 declare const WRITE: unique symbol;
 declare const COMPUTED: unique symbol;
 declare const EFFECT: unique symbol;
 
-/** Anything `read` and `peek` accept: a signal or a computed. */
+/** A signal or a computed: calling it reads it and, inside a computed or effect, depends on it. */
 export interface Readable<out T> {
+  (): T;
   readonly [READ]: T;
 }
 
@@ -44,6 +50,10 @@ export interface Effect {
   readonly [EFFECT]: true;
 }
 
+/** A core node behind a handle: a handle's node, or an effect itself. */
+const targetOf = (target: unknown): never =>
+  (typeof target === "function" ? nodeOf(target) : target) as never;
+
 /**
  * Identify a live handle without evaluating it. A disposed computed is no
  * longer distinguishable from a signal; passing one is invalid.
@@ -55,14 +65,17 @@ export function typeOf(
   target: Readable<unknown> | Effect,
 ): "signal" | "computed" | "effect";
 export function typeOf(target: unknown): "signal" | "computed" | "effect" {
-  const node = target as Node;
-
-  if ((node.flags & Flag.Watch) !== 0) return "effect";
-  return node.fn === null ? "signal" : "computed";
+  return coreTypeOf(targetOf(target));
 }
 
 export function signal<T>(value: T): Signal<T> {
-  return createNode(null, value, 0) as unknown as Signal<T>;
+  const node = coreSignal(value);
+  // Named, so the handle reaches itself without a context per handle.
+  const handle = function readSignal(): unknown {
+    return coreReadSignal(nodeOf(readSignal));
+  } as Handle;
+  handle[NODE] = node;
+  return handle as unknown as Signal<T>;
 }
 
 /**
@@ -77,81 +90,43 @@ export function computed<T>(
   fn: (prev: T | undefined) => T,
   initial?: T,
 ): Computed<T> {
-  return createNode(
-    fn as NodeFn,
-    initial,
-    Flag.Dirty,
-  ) as unknown as Computed<T>;
+  const node = coreComputed(fn, initial);
+  const handle = function compute(): unknown {
+    return coreRead(nodeOf(compute));
+  } as Handle;
+  handle[NODE] = node;
+  return handle as unknown as Computed<T>;
 }
 
 /** Runs now (or when the enclosing batch or drain ends), then on every change it read. */
 export function effect(fn: () => void | (() => void)): Effect {
-  const effectNode = watcher(fn, true);
-
-  try {
-    start(effectNode);
-  } catch (error) {
-    // W5: roll the unpublished watcher back. The rollback detaches before it
-    // runs the cleanup, so a throwing cleanup still leaves nothing live, and
-    // its error does not replace the run's (F5).
-    try {
-      stop(effectNode);
-    } catch {
-      /** F5 */
-    }
-    throw error;
-  }
-
-  return effectNode as unknown as Effect;
+  return coreEffect(fn) as unknown as Effect;
 }
 
-/**
- * Read a signal or a computed and, inside a computed or effect, depend on
- * it; a stale computed is brought up to date first. Kernel `read` itself
- * under the public type: one entry serves both kinds, as `get` has since
- * 1.0, and no surface function stands in front of it.
- */
-export const read: <T>(source: Readable<T>) => T = readNode as never;
+/** Read a signal or a computed, as calling it does. `get` is the same function. */
+export function read<T>(source: Readable<T>): T {
+  return coreRead(nodeOf(source));
+}
 
 /** The 1.x name of `read`: the same function. */
 export const get: <T>(source: Readable<T>) => T = read;
 
-/**
- * `read` for a signal only, without the computed path: kernel `track` (a
- * copy of `read`'s tracking body, without its pull) under the public type.
- * A signal never needs a pull, so this entry has no path into user code,
- * and a caller that inlines it keeps its own loop values in registers
- * (through `read`, the computed path's call spilled them:
- * track.duplicate-64). The type admits signals only. A computed passed past
- * the types would not be brought up to date: development builds throw,
- * production builds return its last value.
- */
-export const readSignal: <T>(source: Signal<T>) => T = (
-  __DEV__ ? checkedReadSignal : track
-) as never;
-
-function checkedReadSignal(n: Node): unknown {
-  if (n.fn !== null)
-    throw new TypeError(
-      "readSignal() takes a signal; read a computed with read() or compute()",
-    );
-  return track(n);
+/** `read` for a signal only, as calling a signal does. Development builds reject a computed. */
+export function readSignal<T>(source: Signal<T>): T {
+  return coreReadSignal(nodeOf(source));
 }
 
 /** `read` for a computed only: the same function, narrowed by type. */
 export const compute: <T>(source: Computed<T>) => T = read;
 
 /** A read without observation: up to date, but the running consumer does not depend on it. */
-export const peek: <T>(source: Readable<T>) => T = refresh as never;
+export function peek<T>(source: Readable<T>): T {
+  return corePeek(nodeOf(source));
+}
 
-/**
- * Writes, then runs what the write scheduled. A write that reached no
- * subscriber scheduled nothing, and outside a batch or drain the queue is
- * already empty (every drain runs until it is), so it skips the host test.
- */
+/** Writes, then runs what the write scheduled. */
 export function set<T>(source: Signal<T>, value: T): void {
-  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)
-    drainNow();
+  coreSet(nodeOf(source), value);
 }
 
 /**
@@ -160,12 +135,9 @@ export function set<T>(source: Signal<T>, value: T): void {
  * dependency of the running consumer. If `fn` throws, nothing is written.
  */
 export function update<T>(source: Signal<T>, fn: (value: T) => T): void {
-  set(source, untrackedCall(fn, (source as unknown as Node).value as T));
+  coreUpdate(nodeOf(source), fn);
 }
 
 export function dispose(target: Computed<unknown> | Effect): void {
-  const targetNode = target as unknown as Node;
-
-  if ((targetNode.flags & Flag.Watch) !== 0) stop(targetNode);
-  else detach(targetNode);
+  coreDispose(targetOf(target));
 }
