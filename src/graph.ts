@@ -38,7 +38,9 @@ export interface Node {
    * - `witness.to === this` (cause), meaningful only while STALE: the one
    *   edge whose mark made this node STALE. Every other source is then
    *   settled at its observed version, so a validation may start at this
-   *   edge and end once it resolves unchanged. It holds unless AMBIGUOUS.
+   *   edge and end once it resolves unchanged. A second cause, or a direct
+   *   write while the node runs (P5), drops it: there is then no one cause,
+   *   and no cause is the encoding of that.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked: it retains nothing.
    */
@@ -91,12 +93,6 @@ export const enum Flag {
   Checking = 1 << 5,
   /** Host policy: scheduled by the reference host. */
   Auto = 1 << 6,
-  /**
-   * A computed's `witness` is not its only cause: a second edge marked it, or
-   * a direct write reached it while it ran (P5). The next first mark clears
-   * it; at rest it means nothing. AUTO's bit, which is a watcher's.
-   */
-  Ambiguous = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
   // Pull masks. Computed push suppression tests STALE alone.

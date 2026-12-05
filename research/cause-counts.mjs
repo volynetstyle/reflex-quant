@@ -1,5 +1,6 @@
 // Cause bookkeeping in `mark`, counted on every bench suite with stats
-// builds: witness looks, cause stores and AMBIGUOUS stores. A change to that
+// builds: witness looks, cause stores and AMBIGUOUS stores (or, where a
+// second cause drops the first, those drops). A change to that
 // bookkeeping may move these, never results, runs, marks, checks or reads.
 //
 //   node research/t1-counts.mjs <name>=<src dir> ...   (first is the reference)
@@ -39,8 +40,10 @@ async function build(name, src) {
           const body = t
             .slice(i, j)
             .replaceAll("n.witness = e;", "@STORE@")
+            .replaceAll("n.witness = null;", "@DROP@")
             .replaceAll("n.witness", `(${bump("looks")}, n.witness)`)
             .replaceAll("@STORE@", `{ ${bump("stores")}; n.witness = e; }`)
+            .replaceAll("@DROP@", `{ ${bump("ambiguous")}; n.witness = null; }`)
             .replaceAll("n.flags = f | Flag.Ambiguous;", `{ ${bump("ambiguous")}; n.flags = f | Flag.Ambiguous; }`);
           return { contents: t.slice(0, i) + body + t.slice(j), loader: "ts" };
         });

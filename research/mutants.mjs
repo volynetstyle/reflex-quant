@@ -38,7 +38,7 @@ function retract(first: Edge): void {
     while (e !== null) {
       const m: Node = e.to;
       const f = m.flags;
-      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) {
+      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy)) === 0) {
         m.flags = f & ~Flag.Stale;
         const subs = m.firstSub;
         if (subs !== null) {
@@ -61,7 +61,7 @@ const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Fl
       for (let e = n.firstSub; e !== null; e = e.nextSub) {
         const m = e.to;
         const f = m.flags;
-        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) m.flags = f | Flag.Dirty;
+        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy)) === 0) m.flags = f | Flag.Dirty;
       }
     }
   }
@@ -76,17 +76,17 @@ export const mutants = [
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
     confirmAsDirty],
   ["busy-write-keeps-cause", "causal certificate: a direct write to a running computed is an obligation of its own (P5), so no certificate survives it",
-    [K, "        n.flags = f | Flag.Stale | Flag.Ambiguous;", "        n.flags = f | Flag.Stale;"]],
+    [K, "        // A computed drops the cause it holds (see `advance`).\n        const w: Edge | null = n.witness;\n        if (w !== null && w.to === n) n.witness = null;\n", ""]],
   ["second-cause-keeps-certificate", "causal certificate: a mark through a second edge leaves no single cause",
-    [K, "w.to === n) n.flags = f | Flag.Ambiguous;", "w.to === n) {}"]],
+    [K, "if (w !== e && w !== null && w.to === n) n.witness = null;", ""]],
   ["exit-ignores-mark", "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
-    [K, "    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0\n  ) {", "    (n.flags & Flag.Ambiguous) === 0\n  ) {"]],
+    [K, "w.to === n && (n.flags & Flag.Pending) === 0) {", "w.to === n) {"]],
   ["exit-keeps-old-cause", "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
     [K, "  if (w !== null && w.to === n) n.witness = null;\n  const flags", "  const flags"]],
   ["cause-displaces-slot", "witness: a first mark leaves an indexing reader's slot in place (tracking needs it; the cause is an optimization)",
     [K, "if (w !== e && (w === null || w.to === n)) n.witness = e;", "if (w !== e) n.witness = e;"]],
   ["start-takes-slot", "witness: only an inward edge certifies a validation start; a slot is another reader's",
-    [K, "    w !== null &&\n    w.to === n &&\n", "    w !== null &&\n"]],
+    [K, "  if (w !== null && w.to === n && (n.flags", "  if (w !== null && (n.flags"]],
   ["settled-cause-unversioned", "causal certificate: a settled cause ends a validation only at its observed version (P1)",
     [K, "    if (!settled(w)) return w;", "    if ((w.from.flags & Flag.Pending) !== 0) return w;"]],
   ["interrupted-mark-keeps-cause", "causal certificate: a mark of an interrupted node is not its only open question (D8)",
@@ -95,7 +95,7 @@ export const mutants = [
     [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", "  if (cell !== null) stack[top++] = cell;"]],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
     [K, "          n.flags = f | Flag.Stale;\n          wake(n);", "          n.flags = f | Flag.Stale | Flag.Dirty;\n          wake(n);"],
-    [K, "        n.flags = f | Flag.Stale | Flag.Ambiguous;", "        n.flags = f | Flag.Stale | Flag.Dirty;"]],
+    [K, "        n.flags = f | Flag.Stale;\n        // A computed drops", "        n.flags = f | Flag.Stale | Flag.Dirty;\n        // A computed drops"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
     [K, "      n.flags = f | Flag.Dirty;\n    } else {\n      n.flags = f | Flag.Dirty | Flag.Stale;", "      n.flags = f;\n    } else {\n      n.flags = f | Flag.Stale;"]],
   ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",

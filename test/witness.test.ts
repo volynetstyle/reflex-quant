@@ -4,8 +4,7 @@
 // every write of a cause must leave a slot in place, and a slot may displace
 // a cause for good. Each pin builds the overlap inside an indexed run.
 // Mutants: cause-displaces-slot, start-takes-slot, claim-keeps-cause. A
-// second cause and a busy write set AMBIGUOUS and do not touch the field;
-// their pins stay as the gate for any change that would. A node with one
+// second cause and a busy write drop a cause and leave a slot in place. A node with one
 // dependency records no cause (T1), so the pins give their nodes two.
 import { expect, it } from "vitest";
 import { Flag } from "../src/graph";

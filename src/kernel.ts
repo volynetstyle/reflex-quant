@@ -138,7 +138,12 @@ export function write(s: Node, value: unknown): boolean {
           wake(n);
         }
       } else {
-        n.flags = f | Flag.Stale | Flag.Ambiguous;
+        n.flags = f | Flag.Stale;
+
+        // A computed drops the cause it holds (see `advance`).
+        const w: Edge | null = n.witness;
+
+        if (w !== null && w.to === n) n.witness = null;
 
         if ((f & Flag.Stale) === 0) {
           const subs = n.firstSub;
@@ -198,7 +203,7 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+        n.flags = f | Flag.Stale;
 
         // Its cause, kept only for a node that can validate from it. A DIRTY
         // node runs without a validation, and an interrupted one has no
@@ -227,16 +232,14 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if (
-        (f & Flag.Ambiguous) === 0 &&
-        (e.nextDep !== null || e.prevDep !== null)
-      ) {
-        // A second cause: the first no longer certifies (see `advance`). With
-        // no cause held (none recorded, or a slot in its place) there is
-        // nothing to revoke, and with one dependency there is no second.
+      } else if (e.nextDep !== null || e.prevDep !== null) {
+        // A second cause: the first no longer certifies (see `advance`), so
+        // it is dropped. With no cause held (none recorded, or a slot in its
+        // place) there is nothing to drop, and with one dependency there is
+        // no second.
         const w: Edge | null = n.witness;
 
-        if (w !== e && w !== null && w.to === n) n.flags = f | Flag.Ambiguous;
+        if (w !== e && w !== null && w.to === n) n.witness = null;
       }
       e = e.nextSub;
     }
@@ -634,11 +637,7 @@ export function exec(n: Node): void {
 function advance(n: Node, e: Edge): Edge | null {
   const w = n.witness;
 
-  if (
-    w !== null &&
-    w.to === n &&
-    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0
-  ) {
+  if (w !== null && w.to === n && (n.flags & Flag.Pending) === 0) {
     if (!settled(w)) return w;
     if (__STATS__) stats.checks++;
 
