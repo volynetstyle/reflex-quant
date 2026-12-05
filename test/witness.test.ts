@@ -6,7 +6,8 @@
 // Mutants: cause-displaces-slot, start-takes-slot, claim-keeps-cause. A
 // second cause and a busy write set AMBIGUOUS and do not touch the field;
 // their pins stay as the gate for any change that would. A node with one
-// dependency records no cause (T1), so the pins give their nodes two.
+// dependency records no cause (T1), nor one with two (T1c), so the pins
+// give their nodes three.
 import { expect, it } from "vitest";
 import { Flag } from "../src/graph";
 import type { Node } from "../src/graph";
@@ -20,9 +21,10 @@ const pads = (n: number) => Array.from({ length: n }, (_, i) => signal(i));
 it("a first mark during an indexed run leaves the reader's slot in place", () => {
   const s = signal(0);
   const p = computed(() => read(s));
-  // A second source: a node with one dependency records no cause (T1).
+  // More sources: a node with fewer than three records no cause (T1, T1c).
   const q = signal(0);
-  const m = computed(() => (read(p) as number) + (read(q) as number) + 1);
+  const r = signal(0);
+  const m = computed(() => (read(p) as number) + (read(q) as number) + (read(r) as number) + 1);
   const others = pads(8);
   let armed = false;
   const c: Node = computed(() => {
@@ -112,8 +114,10 @@ it("a source holding its reader's slot is validated from its first dependency", 
   const s = signal(0);
   const p = computed(() => read(s));
   const pad = signal(0);
+  const tail = signal(0);
   // A settled source first: after it m's validation looks for its cause.
-  const m = computed(() => (read(pad) as number) + (read(p) as number) + 1);
+  // A third source: a node with two records no cause (T1c).
+  const m = computed(() => (read(pad) as number) + (read(p) as number) + (read(tail) as number) + 1);
   const others = pads(8);
   let armed = false;
   const c: Node = computed(() => {
@@ -140,9 +144,10 @@ it("a source holding its reader's slot is validated from its first dependency", 
 it("an indexed run drops a cause it displaces instead of giving it back", () => {
   const s = signal(0);
   const p = computed(() => read(s));
-  // A second source: a node with one dependency records no cause (T1).
+  // More sources: a node with fewer than three records no cause (T1, T1c).
   const q = signal(0);
-  const m = computed(() => (read(p) as number) + (read(q) as number) + 1);
+  const r = signal(0);
+  const m = computed(() => (read(p) as number) + (read(q) as number) + (read(r) as number) + 1);
   const t = signal(0);
   const others = pads(8);
   const c: Node = computed(() => {

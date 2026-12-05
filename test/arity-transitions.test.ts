@@ -120,4 +120,28 @@ describe("arity transitions", () => {
     expect(idle()).toBe(true);
     checkGraph([n]);
   });
+
+  it("a cause from a wider wave does not certify a node with two dependencies", () => {
+    // n's cause is a's edge, from a wave at d = 3. n narrows to [a, b],
+    // keeping a's edge, and b changes. A first mark at d = 2 keeps no cause,
+    // and must not leave a's: the walk would end at a, settled, without b.
+    const s = signal(0);
+    const a = cut(s);
+    const t = signal(0);
+    const b = cut(t);
+    const c = signal(0);
+    let narrow = false;
+    const n = computed(() => {
+      const v = (read(a) as number) + (read(b) as number);
+      return narrow ? v : v + (read(c) as number);
+    });
+    expect(read(n)).toBe(0);
+    narrow = true;
+    write(s, 5); // cause: a's edge at d = 3; the run cuts c's
+    expect(read(n)).toBe(1);
+    write(t, 5); // b changes; n has two dependencies
+    expect(read(n)).toBe(2);
+    expect(idle()).toBe(true);
+    checkGraph([n]);
+  });
 });

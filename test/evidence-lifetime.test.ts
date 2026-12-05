@@ -23,7 +23,9 @@ it("a mark made during a validation is not discharged by a source that validatio
     if (read(x) === 1) set(y, 1);
     return 0;
   });
-  const n = computed(() => compute(q) * 10 + compute(p));
+  // A third source: a node with two records no cause (T1c).
+  const tail = signal(0);
+  const n = computed(() => compute(q) * 10 + compute(p) + read(tail));
   expect(compute(n)).toBe(0);
   set(x, 1);
   // The walk of n checks q (equal), then runs p: q marks n during the walk.
@@ -60,6 +62,7 @@ it("an earlier source that now throws interrupts validation after a later one ch
     return read(s0);
   });
   const b = computed(() => read(s1));
+  const tail = signal(0);
   const n = computed(() => {
     let head: unknown;
     try {
@@ -67,6 +70,8 @@ it("an earlier source that now throws interrupts validation after a later one ch
     } catch {
       head = "caught";
     }
+    // A third source: a node with two records no cause (T1c).
+    read(tail);
     return `${head}:${compute(b)}`;
   });
   const sibling = computed(() => compute(b));
@@ -86,9 +91,10 @@ it("an earlier source that now throws interrupts validation after a later one ch
 it("a cause proved unchanged since its last change does not clear an observation from before that change (P1)", () => {
   const s = signal(0);
   const b = computed(() => Math.min(read(s), 1));
-  // A second source: a node with one dependency records no cause (T1).
+  // More sources: a node with fewer than three records no cause (T1, T1c).
   const pad = signal(0);
-  const n = computed(() => compute(b) + read(pad));
+  const tail = signal(0);
+  const n = computed(() => compute(b) + read(pad) + read(tail));
   const sibling = computed(() => compute(b));
   expect(compute(n)).toBe(0);
   expect(compute(sibling)).toBe(0);

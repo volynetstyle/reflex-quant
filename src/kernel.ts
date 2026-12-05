@@ -198,23 +198,31 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+        // Its cause, kept only where it can save a check. A DIRTY node runs
+        // without a validation and an interrupted one has none (D8), so
+        // neither keeps one. With fewer than three dependencies the
+        // certificate checks as many edges as the ordered walk
+        // (research/LOG.md, "T1c"): such a mark declares that there is no
+        // cause, so `advance` trusts none left from an earlier wave and
+        // further marks look at nothing. A slot (an indexing reader's edge)
+        // keeps its place.
+        const before = e.prevDep;
+        const after = e.nextDep;
 
-        // Its cause, kept only for a node that can validate from it. A DIRTY
-        // node runs without a validation, and an interrupted one has no
-        // cause (D8). A node with one dependency never consults a cause
-        // (`advance` runs only with sources after a settled one), so the cause
-        // is not even looked at. Sound: `e` is in its dependency list, so a
-        // cause left from earlier is `e` itself (an unlinked edge leaves
-        // `witness`), and dependencies added later by a run in progress find
-        // it null or `e`. A slot (an indexing reader's edge) keeps its place.
-        if (
-          (f & Flag.Pending) === 0 &&
-          (e.nextDep !== null || e.prevDep !== null)
+        if ((f & Flag.Pending) !== 0) {
+          n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+        } else if (
+          before !== null
+            ? after !== null || before.prevDep !== null
+            : after !== null && after.nextDep !== null
         ) {
+          n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+
           const w: Edge | null = n.witness;
 
           if (w !== e && (w === null || w.to === n)) n.witness = e;
+        } else {
+          n.flags = f | Flag.Stale | Flag.Ambiguous;
         }
 
         const subs: Edge | null = n.firstSub;
@@ -227,16 +235,9 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if (
-        (f & Flag.Ambiguous) === 0 &&
-        (e.nextDep !== null || e.prevDep !== null)
-      ) {
-        // A second cause: the first no longer certifies (see `advance`). With
-        // no cause held (none recorded, or a slot in its place) there is
-        // nothing to revoke, and with one dependency there is no second.
-        const w: Edge | null = n.witness;
-
-        if (w !== e && w !== null && w.to === n) n.flags = f | Flag.Ambiguous;
+      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
+        // A second cause: the first no longer certifies (see `advance`).
+        n.flags = f | Flag.Ambiguous;
       }
       e = e.nextSub;
     }
@@ -473,7 +474,7 @@ function reopen(n: Node): void {
 
   if (w !== null && w.to === n) n.witness = null;
 
-  const flags = n.flags & ~(Flag.Validate | Flag.Checking);
+  const flags = n.flags & ~(Flag.Validate | Flag.Checking | Flag.Ambiguous);
   n.flags = (flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;
 }
 
