@@ -1,0 +1,1484 @@
+[
+  {
+    "id": "kd.cutoff d=256 k=1 spread",
+    "meta": {
+      "d": 256,
+      "k": 1,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 5,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 1,
+      "second": 0
+    },
+    "base": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 257,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=1 tail",
+    "meta": {
+      "d": 256,
+      "k": 1,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 3,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 1,
+      "second": 0
+    },
+    "base": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 257,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=2 spread",
+    "meta": {
+      "d": 256,
+      "k": 2,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 257,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 257,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=2 tail",
+    "meta": {
+      "d": 256,
+      "k": 2,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 257,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 257,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=4 spread",
+    "meta": {
+      "d": 256,
+      "k": 4,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 257,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 257,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=4 tail",
+    "meta": {
+      "d": 256,
+      "k": 4,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 257,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 257,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=16 spread",
+    "meta": {
+      "d": 256,
+      "k": 16,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 257,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 257,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=16 tail",
+    "meta": {
+      "d": 256,
+      "k": 16,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 257,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 257,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=64 spread",
+    "meta": {
+      "d": 256,
+      "k": 64,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 257,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 257,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=64 tail",
+    "meta": {
+      "d": 256,
+      "k": 64,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 257,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 257,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=256 k=256 spread",
+    "meta": {
+      "d": 256,
+      "k": 256,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 256,
+      "marks": 513,
+      "checks": 257,
+      "reads": 256,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 256,
+      "marks": 513,
+      "checks": 257,
+      "reads": 256,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=1 spread",
+    "meta": {
+      "d": 4096,
+      "k": 1,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 5,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 1,
+      "second": 0
+    },
+    "base": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 4097,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=1 tail",
+    "meta": {
+      "d": 4096,
+      "k": 1,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 3,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 1,
+      "second": 0
+    },
+    "base": {
+      "runs": 1,
+      "marks": 3,
+      "checks": 4097,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=2 spread",
+    "meta": {
+      "d": 4096,
+      "k": 2,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 4097,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 4097,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=2 tail",
+    "meta": {
+      "d": 4096,
+      "k": 2,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 4097,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 4097,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=4 spread",
+    "meta": {
+      "d": 4096,
+      "k": 4,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 4097,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 4097,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=4 tail",
+    "meta": {
+      "d": 4096,
+      "k": 4,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 4097,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 4097,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=16 spread",
+    "meta": {
+      "d": 4096,
+      "k": 16,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 4097,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 4097,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=16 tail",
+    "meta": {
+      "d": 4096,
+      "k": 16,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 4097,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 16,
+      "marks": 33,
+      "checks": 4097,
+      "reads": 16,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=64 spread",
+    "meta": {
+      "d": 4096,
+      "k": 64,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 4097,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 4097,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=64 tail",
+    "meta": {
+      "d": 4096,
+      "k": 64,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 4097,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 4097,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=256 spread",
+    "meta": {
+      "d": 4096,
+      "k": 256,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 256,
+      "marks": 513,
+      "checks": 4097,
+      "reads": 256,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 256,
+      "marks": 513,
+      "checks": 4097,
+      "reads": 256,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=256 tail",
+    "meta": {
+      "d": 4096,
+      "k": 256,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 256,
+      "marks": 513,
+      "checks": 4097,
+      "reads": 256,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 256,
+      "marks": 513,
+      "checks": 4097,
+      "reads": 256,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=1024 spread",
+    "meta": {
+      "d": 4096,
+      "k": 1024,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 1024,
+      "marks": 2049,
+      "checks": 4097,
+      "reads": 1024,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 1024,
+      "marks": 2049,
+      "checks": 4097,
+      "reads": 1024,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=1024 tail",
+    "meta": {
+      "d": 4096,
+      "k": 1024,
+      "where": "tail"
+    },
+    "cert": {
+      "runs": 1024,
+      "marks": 2049,
+      "checks": 4097,
+      "reads": 1024,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 1024,
+      "marks": 2049,
+      "checks": 4097,
+      "reads": 1024,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.cutoff d=4096 k=4096 spread",
+    "meta": {
+      "d": 4096,
+      "k": 4096,
+      "where": "spread"
+    },
+    "cert": {
+      "runs": 4096,
+      "marks": 8193,
+      "checks": 4097,
+      "reads": 4096,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4096,
+      "marks": 8193,
+      "checks": 4097,
+      "reads": 4096,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.one-changes d=4096 k=1",
+    "meta": {
+      "d": 4096,
+      "k": 1
+    },
+    "cert": {
+      "runs": 3,
+      "marks": 3,
+      "checks": 3,
+      "reads": 4098,
+      "mark1": 0,
+      "markN": 1,
+      "second": 0
+    },
+    "base": {
+      "runs": 3,
+      "marks": 3,
+      "checks": 2050,
+      "reads": 4098,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.one-changes d=4096 k=2",
+    "meta": {
+      "d": 4096,
+      "k": 2
+    },
+    "cert": {
+      "runs": 4,
+      "marks": 5,
+      "checks": 1026,
+      "reads": 4099,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4,
+      "marks": 5,
+      "checks": 1026,
+      "reads": 4099,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "kd.one-changes d=4096 k=16",
+    "meta": {
+      "d": 4096,
+      "k": 16
+    },
+    "cert": {
+      "runs": 18,
+      "marks": 33,
+      "checks": 130,
+      "reads": 4113,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 18,
+      "marks": 33,
+      "checks": 130,
+      "reads": 4113,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "diamonds.narrow h=16",
+    "meta": {
+      "h": 16
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 66,
+      "checks": 65,
+      "reads": 1,
+      "mark1": 32,
+      "markN": 16,
+      "second": 16
+    },
+    "base": {
+      "runs": 1,
+      "marks": 66,
+      "checks": 65,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "diamonds.narrow h=256",
+    "meta": {
+      "h": 256
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 1026,
+      "checks": 1025,
+      "reads": 1,
+      "mark1": 512,
+      "markN": 256,
+      "second": 256
+    },
+    "base": {
+      "runs": 1,
+      "marks": 1026,
+      "checks": 1025,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "join.wide w=2 m=4096",
+    "meta": {
+      "w": 2,
+      "m": 4096
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 4099,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 4099,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "join.wide w=8 m=4096",
+    "meta": {
+      "w": 8,
+      "m": 4096
+    },
+    "cert": {
+      "runs": 8,
+      "marks": 17,
+      "checks": 4105,
+      "reads": 8,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 8,
+      "marks": 17,
+      "checks": 4105,
+      "reads": 8,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "join.wide w=64 m=4096",
+    "meta": {
+      "w": 64,
+      "m": 4096
+    },
+    "cert": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 4161,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 64,
+      "marks": 129,
+      "checks": 4161,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "join.wide w=2 m=16",
+    "meta": {
+      "w": 2,
+      "m": 16
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 19,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 2,
+      "marks": 5,
+      "checks": 19,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "join.funnel w=64 m=4096",
+    "meta": {
+      "w": 64,
+      "m": 4096
+    },
+    "cert": {
+      "runs": 64,
+      "marks": 130,
+      "checks": 67,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 2,
+      "second": 1
+    },
+    "base": {
+      "runs": 64,
+      "marks": 130,
+      "checks": 4162,
+      "reads": 64,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.form typing F=20",
+    "meta": {
+      "F": 20
+    },
+    "cert": {
+      "runs": 1.96875,
+      "marks": 5.90625,
+      "checks": 7.6875,
+      "reads": 1.96875,
+      "mark1": 0,
+      "markN": 1.96875,
+      "second": 0
+    },
+    "base": {
+      "runs": 1.96875,
+      "marks": 5.90625,
+      "checks": 41.34375,
+      "reads": 1.96875,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.form autofill-4 F=20",
+    "meta": {
+      "F": 20
+    },
+    "cert": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 21,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 21,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.form typing F=500",
+    "meta": {
+      "F": 500
+    },
+    "cert": {
+      "runs": 1.71875,
+      "marks": 5.15625,
+      "checks": 6.875,
+      "reads": 1.71875,
+      "mark1": 0,
+      "markN": 1.71875,
+      "second": 0
+    },
+    "base": {
+      "runs": 1.71875,
+      "marks": 5.15625,
+      "checks": 861.09375,
+      "reads": 1.71875,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.form autofill-4 F=500",
+    "meta": {
+      "F": 500
+    },
+    "cert": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 501,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 1,
+      "second": 1
+    },
+    "base": {
+      "runs": 4,
+      "marks": 9,
+      "checks": 501,
+      "reads": 4,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.store-selectors S=50 C=50 r=3",
+    "meta": {
+      "S": 50,
+      "C": 50,
+      "r": 3
+    },
+    "cert": {
+      "runs": 56,
+      "marks": 250,
+      "checks": 197,
+      "reads": 62,
+      "mark1": 0,
+      "markN": 50,
+      "second": 50
+    },
+    "base": {
+      "runs": 56,
+      "marks": 250,
+      "checks": 197,
+      "reads": 62,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.fine-store S=50 C=50 r=3",
+    "meta": {
+      "S": 50,
+      "C": 50,
+      "r": 3
+    },
+    "cert": {
+      "runs": 6,
+      "marks": 6,
+      "checks": 3,
+      "reads": 12,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 6,
+      "marks": 6,
+      "checks": 3,
+      "reads": 12,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.store-selectors S=200 C=200 r=5",
+    "meta": {
+      "S": 200,
+      "C": 200,
+      "r": 5
+    },
+    "cert": {
+      "runs": 210,
+      "marks": 1400,
+      "checks": 1190,
+      "reads": 230,
+      "mark1": 0,
+      "markN": 200,
+      "second": 200
+    },
+    "base": {
+      "runs": 210,
+      "marks": 1400,
+      "checks": 1190,
+      "reads": 230,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.fine-store S=200 C=200 r=5",
+    "meta": {
+      "S": 200,
+      "C": 200,
+      "r": 5
+    },
+    "cert": {
+      "runs": 10,
+      "marks": 10,
+      "checks": 5,
+      "reads": 30,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 10,
+      "marks": 10,
+      "checks": 5,
+      "reads": 30,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.select-row naive n=100",
+    "meta": {
+      "n": 100
+    },
+    "cert": {
+      "runs": 102,
+      "marks": 200,
+      "checks": 100,
+      "reads": 102,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 102,
+      "marks": 200,
+      "checks": 100,
+      "reads": 102,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.select-row keyed n=100",
+    "meta": {
+      "n": 100
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 2,
+      "checks": 0,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 2,
+      "marks": 2,
+      "checks": 0,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.select-row naive n=1000",
+    "meta": {
+      "n": 1000
+    },
+    "cert": {
+      "runs": 1002,
+      "marks": 2000,
+      "checks": 1000,
+      "reads": 1002,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 1002,
+      "marks": 2000,
+      "checks": 1000,
+      "reads": 1002,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.select-row keyed n=1000",
+    "meta": {
+      "n": 1000
+    },
+    "cert": {
+      "runs": 2,
+      "marks": 2,
+      "checks": 0,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 2,
+      "marks": 2,
+      "checks": 0,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.dashboard sum n=1000",
+    "meta": {
+      "n": 1000
+    },
+    "cert": {
+      "runs": 3,
+      "marks": 3,
+      "checks": 2,
+      "reads": 1002,
+      "mark1": 1,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 3,
+      "marks": 3,
+      "checks": 2,
+      "reads": 1002,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.dashboard status n=1000",
+    "meta": {
+      "n": 1000
+    },
+    "cert": {
+      "runs": 0.96875,
+      "marks": 2.90625,
+      "checks": 4.84375,
+      "reads": 0.96875,
+      "mark1": 0,
+      "markN": 0.96875,
+      "second": 0
+    },
+    "base": {
+      "runs": 0.96875,
+      "marks": 2.90625,
+      "checks": 969.71875,
+      "reads": 0.96875,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.sheet edit R=200",
+    "meta": {
+      "R": 200
+    },
+    "cert": {
+      "runs": 492.734375,
+      "marks": 493.71875,
+      "checks": 689.609375,
+      "reads": 982.515625,
+      "mark1": 0,
+      "markN": 293.890625,
+      "second": 0.984375
+    },
+    "base": {
+      "runs": 492.734375,
+      "marks": 493.71875,
+      "checks": 789.46875,
+      "reads": 982.515625,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.sheet absorbed-edit R=200",
+    "meta": {
+      "R": 200
+    },
+    "cert": {
+      "runs": 0.984375,
+      "marks": 494.421875,
+      "checks": 788.984375,
+      "reads": 1.96875,
+      "mark1": 0,
+      "markN": 294.59375,
+      "second": 0.984375
+    },
+    "base": {
+      "runs": 0.984375,
+      "marks": 494.421875,
+      "checks": 981.953125,
+      "reads": 1.96875,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.sheet edit R=2000",
+    "meta": {
+      "R": 2000
+    },
+    "cert": {
+      "runs": 5067,
+      "marks": 5068,
+      "checks": 7067,
+      "reads": 10131,
+      "mark1": 0,
+      "markN": 3065,
+      "second": 1
+    },
+    "base": {
+      "runs": 5067,
+      "marks": 5068,
+      "checks": 8002,
+      "reads": 10131,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.sheet absorbed-edit R=2000",
+    "meta": {
+      "R": 2000
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 4974.75,
+      "checks": 7946.46875,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 2971.75,
+      "second": 1
+    },
+    "base": {
+      "runs": 1,
+      "marks": 4974.75,
+      "checks": 9942.5,
+      "reads": 2,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.list-pipeline query n=1000",
+    "meta": {
+      "n": 1000
+    },
+    "cert": {
+      "runs": 5,
+      "marks": 6,
+      "checks": 5,
+      "reads": 1005,
+      "mark1": 3,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 5,
+      "marks": 6,
+      "checks": 5,
+      "reads": 1005,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.theme-toggle n=500",
+    "meta": {
+      "n": 500
+    },
+    "cert": {
+      "runs": 1000,
+      "marks": 1000,
+      "checks": 1000,
+      "reads": 1500,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 1000,
+      "marks": 1000,
+      "checks": 1000,
+      "reads": 1500,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.viewport resize n=500",
+    "meta": {
+      "n": 500
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 1001,
+      "checks": 1000,
+      "reads": 1,
+      "mark1": 500,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 1,
+      "marks": 1001,
+      "checks": 1000,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.clock tick n=500",
+    "meta": {
+      "n": 500
+    },
+    "cert": {
+      "runs": 1,
+      "marks": 1001,
+      "checks": 1000,
+      "reads": 1,
+      "mark1": 500,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 1,
+      "marks": 1001,
+      "checks": 1000,
+      "reads": 1,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  },
+  {
+    "id": "app.profile-chain",
+    "meta": {},
+    "cert": {
+      "runs": 4,
+      "marks": 5,
+      "checks": 3,
+      "reads": 6,
+      "mark1": 1,
+      "markN": 0,
+      "second": 0
+    },
+    "base": {
+      "runs": 4,
+      "marks": 5,
+      "checks": 3,
+      "reads": 6,
+      "mark1": 0,
+      "markN": 0,
+      "second": 0
+    }
+  }
+]
