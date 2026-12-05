@@ -1,0 +1,720 @@
+{
+ "results": [
+  {
+   "app": "task-board",
+   "rows": 3,
+   "windows": [
+    {
+     "label": "select",
+     "writes": 0,
+     "marks": 0,
+     "computeds": [],
+     "watchers": []
+    },
+    {
+     "label": "select",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "select",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "search keystroke",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "search keystroke",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "search keystroke",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "search keystroke",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "filter",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "filter",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "filter",
+     "writes": 1,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "move",
+     "writes": 2,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "move",
+     "writes": 2,
+     "marks": 9,
+     "computeds": [
+      {
+       "d": 5,
+       "k": 0,
+       "dirty": true,
+       "demanded": true,
+       "causesChanged": 0,
+       "base": 0,
+       "cert": 0
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      },
+      {
+       "d": 1,
+       "k": 1,
+       "dirty": false,
+       "demanded": true,
+       "causesChanged": 1,
+       "base": 1,
+       "cert": 1
+      }
+     ],
+     "watchers": [
+      {
+       "d": 4,
+       "k": 4
+      }
+     ]
+    },
+    {
+     "label": "move",
+     "writes": 0,
+     "marks": 0,
+     "computeds": [],
+     "watchers": []
+    }
+   ],
+   "pending": []
+  }
+ ],
+ "census": [
+  {
+   "kind": "computed",
+   "in": 5,
+   "out": 4,
+   "height": 1,
+   "src": "() => { const draft = returnsValue ? void 0 : untracked(() => clone(initialized ? current : initialSeed)); const result = fn(draft); const n"
+  },
+  {
+   "kind": "computed",
+   "in": 1,
+   "out": 0,
+   "height": 2
+  },
+  {
+   "kind": "computed",
+   "in": 1,
+   "out": 0,
+   "height": 2
+  },
+  {
+   "kind": "computed",
+   "in": 1,
+   "out": 0,
+   "height": 2
+  },
+  {
+   "kind": "computed",
+   "in": 1,
+   "out": 0,
+   "height": 2
+  },
+  {
+   "kind": "producer",
+   "in": 0,
+   "out": 1,
+   "height": 0
+  },
+  {
+   "kind": "producer",
+   "in": 0,
+   "out": 1,
+   "height": 0
+  },
+  {
+   "kind": "producer",
+   "in": 0,
+   "out": 1,
+   "height": 0
+  },
+  {
+   "kind": "producer",
+   "in": 0,
+   "out": 1,
+   "height": 0
+  }
+ ]
+}

@@ -243,8 +243,10 @@ to the work saved. Everywhere else it is a pure tax.
 Example: a causal certificate lets validation skip settled sources. `verify`
 walks from `firstDep` and asks for the certificate (`advance`) only after a
 settled source that has more sources after it. Chains and single-source nodes
-never ask. `mark` still records the cause for every computed. An ablation puts
-the remaining price there (research/LOG.md, "Certificate on demand").
+never ask. An ablation put the remaining price in `mark`, which recorded the
+cause for every computed (research/LOG.md, "Certificate on demand"). `mark` now
+skips the cause of a node with one dependency, read off the marking edge's own
+neighbours (research/LOG.md, "T1").
 
 ## Conventions
 
