@@ -39,6 +39,15 @@ on:
         description: Reproducible scenario and runtime order seed (uint32)
         required: false
         default: "625341585"
+      baseline:
+        description: Git ref built as quant-main on a research branch (default main)
+        required: false
+        default: "refs/heads/main"
+      topologies_only:
+        description: Run only the bundles gate and the topologies jobs
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -69,7 +78,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref_name != 'main'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/heads/main
+          ref: ${{ inputs.baseline || 'refs/heads/main' }}
           path: .cache/quant-main
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -110,6 +119,7 @@ jobs:
 
   ablations:
     name: validation ablations / ${{ matrix.mode }} / node ${{ matrix.node }}
+    if: ${{ !inputs.topologies_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -147,6 +157,7 @@ jobs:
 
   mechanisms:
     name: mechanism ${{ matrix.mechanism }}
+    if: ${{ !inputs.topologies_only }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -182,6 +193,7 @@ jobs:
 
   scenarios:
     name: scenarios ${{ matrix.shard.name }}
+    if: ${{ !inputs.topologies_only }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -223,6 +235,7 @@ jobs:
 
   scaling:
     name: scaling ${{ matrix.family }}
+    if: ${{ !inputs.topologies_only }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -280,7 +293,7 @@ jobs:
   scaling-report:
     name: scaling report
     needs: scaling
-    if: always()
+    if: ${{ always() && !inputs.topologies_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -310,6 +323,7 @@ jobs:
 
   cost:
     name: cost ${{ matrix.probe }}
+    if: ${{ !inputs.topologies_only }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -351,6 +365,7 @@ jobs:
 
   structure:
     name: structural counters
+    if: ${{ !inputs.topologies_only }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -383,6 +398,7 @@ jobs:
 
   edge-churn:
     name: isolated edge churn
+    if: ${{ !inputs.topologies_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -401,6 +417,77 @@ jobs:
         if: always()
         with:
           name: edge-churn
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Application topologies against the causal certificate (bench/topologies.mjs,
+  # research/APP-TOPOLOGIES.md). Pair with the kernel before the certificate:
+  # dispatch with baseline = 25fbaa3971d09b3596f851abe5b29367cf73e56a.
+  topologies:
+    name: topologies ${{ matrix.shard.name }}
+    needs: bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - { name: causal-axes, only: "^topo\\.(kd|diamonds|join|funnel)" }
+          - { name: applications, only: "^topo\\.(?!kd|diamonds|join|funnel)" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-bundles
+          path: .cache/bench
+      - name: Counters and timing
+        env:
+          SHARD: ${{ matrix.shard.name }}
+          ONLY: ${{ matrix.shard.only }}
+        run: |
+          mkdir -p artifacts
+          node bench/structure.mjs --suite topologies --only "$ONLY" | tee "artifacts/topologies-$SHARD.counts.md"
+          node bench/run.mjs --suite topologies --only "$ONLY" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/topologies-$SHARD.json"
+          { echo "## Topologies: $SHARD"; echo; cat "artifacts/topologies-$SHARD.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: topologies-${{ matrix.shard.name }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # A/A for the topologies jobs: quant-main is this commit, so every
+  # quant / quant-main ratio is runner noise.
+  topologies-aa:
+    name: topologies A/A
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: A/A timing
+        run: |
+          mkdir -p artifacts
+          node bench/build.mjs --main "$PWD"
+          node bench/run.mjs --suite topologies --rounds "$ROUNDS" --seed "$BENCH_SEED" --out artifacts/topologies-aa.json
+          { echo "## Topologies A/A"; echo; cat artifacts/topologies-aa.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: topologies-aa
           path: artifacts/
           if-no-files-found: warn
           retention-days: 30
