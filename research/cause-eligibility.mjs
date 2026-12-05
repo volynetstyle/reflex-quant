@@ -68,6 +68,13 @@ function eligible(n: Node, e: Edge): boolean {
   }
   return keep;
 }
+function classify(n: Node, e: Edge, w: Edge | null): void {
+  const s = stats as any;
+  const d = degree(n);
+  const kind = w === e ? "same" : w === null ? "store: null" : w.from === n ? "slot kept" : "store: other cause";
+  const row = ((s.first ??= {})[d] ??= {});
+  row[kind] = (row[kind] ?? 0) + 1;
+}
 function used(n: Node, w: Edge): void {
   const s = stats as any;
   const d = degree(n);
@@ -88,7 +95,12 @@ function used(n: Node, w: Edge): void {
         b.onLoad({ filter: /kernel\.ts$/ }, (a) => {
           let t = readFileSync(a.path, "utf8");
           for (const s of [GUARD, CERT]) if (t.split(s).length !== 2) throw new Error(`not found once: ${s.slice(0, 40)}`);
-          t = t.replace(GUARD, "eligible(n, e)").replace(CERT, `${CERT}\n    used(n, w);`);
+          const STORE = "if (w !== e && (w === null || w.to === n)) n.witness = e;";
+          if (t.split(STORE).length !== 2) throw new Error("cause store not found once");
+          t = t
+            .replace(GUARD, "eligible(n, e)")
+            .replace(CERT, `${CERT}\n    used(n, w);`)
+            .replace(STORE, `classify(n, e, w);\n          ${STORE}`);
           const i = t.indexOf("function mark(first: Edge): void {");
           const j = t.indexOf("export function read(", i);
           const bump = (k) => `stats.${k} = (stats.${k} | 0) + 1`;
@@ -110,7 +122,7 @@ for (const name of names) kernels.push([name, await build(name)]);
 
 const KEYS = ["runs", "marks", "checks", "reads", "stores", "looks"];
 const STEPS = 256;
-const reset = (api) => { for (const k of ["kept", "kept3", "used", "used3"]) api.stats[k] = {}; };
+const reset = (api) => { for (const k of ["kept", "kept3", "used", "used3", "first"]) api.stats[k] = {}; };
 function measure(api, s, histograms) {
   const step = s.setup(api);
   for (let i = 1; i <= 64; i++) step(i);
@@ -120,6 +132,12 @@ function measure(api, s, histograms) {
   for (let i = 65; i < 65 + STEPS; i++) sum += Number(step(i));
   for (const k of ["kept", "kept3", "used", "used3"])
     for (const [key, v] of Object.entries(api.stats[k] ?? {})) (histograms[k] ??= {})[key] = (histograms[k][key] ?? 0) + v / STEPS;
+  for (const [d, row] of Object.entries(api.stats.first ?? {}))
+    for (const [kind, v] of Object.entries(row)) {
+      const h = ((histograms.first ??= {})[d] ??= {});
+      h[kind] = (h[kind] ?? 0) + v / STEPS;
+      if (s.id) ((histograms.byWorkload ??= {})[`${d} ${s.id}`] ??= {})[kind] = (histograms.byWorkload[`${d} ${s.id}`]?.[kind] ?? 0) + v / STEPS;
+    }
   return { sum, ...Object.fromEntries(KEYS.map((k) => [k, ((api.stats[k] ?? 0) - before[k]) / STEPS])) };
 }
 
@@ -150,6 +168,11 @@ console.log("  causes kept:", fmt(histograms.A.kept));
 console.log("  causes used by advance:", fmt(histograms.A.used));
 console.log("  d = 3 kept, by position:", fmt(histograms.A.kept3));
 console.log("  d = 3 used, by position and state:", fmt(histograms.A.used3));
+console.log("  first marks that keep a cause, by in-degree: witness already the marking edge, or what the store replaces:");
+for (const [d, row] of Object.entries(histograms.A.first ?? {})) console.log(`    d = ${d}:`, fmt(row));
+console.log("  the same, per workload, where a store happens:");
+for (const [k, row] of Object.entries(histograms.A.byWorkload ?? {})) if (Object.keys(row).some((x) => x !== "same")) console.log(`    ${k}:`, fmt(row));
+console.log("  topo.store-selectors:", fmt(histograms.A.byWorkload?.["5 topo.store-selectors"]));
 console.log(`\nworkloads where a policy moves checks or looks (checks/looks per step: ${names.join(", ")}):`);
 for (const [id, r] of rows) console.log("  " + id.padEnd(46), r.join("  "));
 
