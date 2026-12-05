@@ -242,7 +242,7 @@ not the exact cells. Tables: `research/topologies-ci/`.
   (1, 1) nodes. Their expected effect from the certificate is the tax
   rows above, not the strength rows.
 
-Next: T1 (skip the cause store when `firstDep === lastDep`), judged on
-diamonds-256, viewport-resize, clock-frame, chain-cutoff and frontier-narrow
-against A/A, with the strength rows (kd k = 1, form, status, funnel) as
-the guard that nothing is lost.
+T1 (skip the cause check when the node has one dependency) was timed
+in two CI runs of three guard spellings. The guard on the marking edge's
+neighbours was merged. Results are in LOG.md, "T1: `mark` skips the cause
+of a single-dependency node".

@@ -3022,3 +3022,84 @@ unchanged source that has more sources after it (`advance`).
 - **Pins.** The old pins no longer reached the certificate, and five mutants
   survived until a settled source was added to them. Two pins are new.
 - **Principle.** ARCHITECTURE.md, "Who pays for an asymptotic mechanism".
+
+## T1: `mark` skips the cause of a single-dependency node (2026-12-05)
+
+The application traces (APP-TRACES.md) mark 90–100% of their computeds at
+d = 1. Such a node never consults a cause: `advance` runs only past a
+settled source with sources after it. T1 skips the cause bookkeeping in
+`mark` for these nodes, and changes nothing else.
+
+- **Hypothesis corrected before timing.** The tax was thought to be the
+  store. Counted on all bench workloads, `mark` stores a cause 11 times per
+  step in total but looks at one 52,146 times, because a repeated cause is
+  never stored again. The guard therefore goes ahead of the look.
+- **Soundness.** The marking edge `e` is in the node's dependency list, and
+  unlinking an edge clears `witness`. So an old cause on a d = 1 node is
+  null, a slot, or `e` itself. Dependencies that a running node adds later
+  find null or `e`.
+- **Counts** (`research/t1-counts.mjs` against main, 173 workloads):
+  - result, runs, marks, checks and reads are identical (0 differences);
+  - cause looks fall from 52,146 to 22,857 per step (−56%);
+  - chain-cutoff@1024 and frontier-narrow@1024 fall from 1024 to 0,
+    viewport and clock from 500 to 0, diamonds from 768 to 256;
+  - strength rows are unchanged.
+- **Three spellings of the guard.** Branches `perf/t1-unary-{a,b,c}` are
+  kept as history.
+  - A `n.firstDep !== n.lastDep`
+  - B `n.firstDep!.nextDep !== null`
+  - C `e.nextDep !== null || e.prevDep !== null`
+
+  A and B ask the node and C asks the edge already in hand. The `mark`
+  bytecode grows from 259 to 274–277 bytes; the inlining limit is 460.
+- **Validation witnesses.** Three witnesses pinned cause mechanisms on a
+  d = 1 node: P1 retract, slot displacement and claim give-back. A node
+  that records no cause gives a mutant nothing to break, so they survived.
+  These nodes now have a second source. Two mutant anchors follow the new
+  indentation. All 20 witnesses are killed in both modes.
+- **Two full CI runs per variant against main 5c9bb74**
+  (run 1: 47560626708 / 47560629889 / 47560633750;
+  run 2: 47565241679 / 47565244861 / 47565248356). Each cell is the paired
+  quant / main geomean, run 1 → run 2.
+
+  | | A | B | C |
+  | --- | --- | --- | --- |
+  | all 200 rows | 1.004 → 1.004 | 0.997 → 1.000 | 0.999 → 0.998 |
+  | topologies A/A (T1 against itself) | 1.001 → 0.999 | 0.997 → 0.994 | 1.007 → 1.000 |
+  | topologies, causal axes | 1.015 → 0.995 | 0.984 → 0.999 | 0.992 → 0.985 |
+  | topologies, applications | 0.998 → 1.007 | 0.992 → 0.999 | 0.999 → 0.996 |
+  | topo.diamonds-256 | 1.006 → 0.956 | 0.987 → 0.945 | 0.975 → 0.929 |
+  | topo.viewport-resize | 0.996 → 1.003 | 0.959 → 0.983 | 0.994 → 0.990 |
+  | scaling-diamonds | 1.011 → 1.018 | 1.005 → 0.996 | 0.950 → 0.984 |
+  | frontier-narrow | 0.994 → 1.010 | 0.982 → 0.974 | 0.980 → 0.970 |
+  | chain-cutoff | 1.009 → 1.022 | 1.013 → 1.022 | 0.979 → 1.009 |
+  | scaling-frontier (guard always true) | **1.038 → 1.044** | 1.019 → 1.031 | 1.013 → 1.012 |
+  | validate-wide | 1.017 → 1.014 | 1.013 → 1.018 | 1.003 → 0.994 |
+
+  - **Noise.** A single row in the A/A reaches 0.92–1.08, sometimes with an
+    interval that excludes 1 (C's A/A: kd.cutoff-k2 0.923 [0.738, 0.977]).
+    Only aggregates and repeats are read.
+  - **A is rejected.** On scaling-frontier it costs about 4% in both runs
+    (frontier@4096 1.082 [1.06, 1.12] in run 2), and its targets do not
+    move. Comparing first with last is two loads from the node on every
+    first mark.
+  - **B is rejected.** It has the same profile, weaker: scaling-frontier
+    1.019 → 1.031 (frontier@4096 1.045), validate-wide 1.013 → 1.018.
+  - **C is merged.**
+    - Its targets move in both runs: frontier-narrow 0.98 → 0.97,
+      scaling-diamonds 0.95 → 0.98, topo.diamonds-256 0.975 → 0.929
+      [0.908, 0.978]. The causal-axes geomean is 0.985 against an A/A of
+      1.000.
+    - The strength rows keep their gain: form-typing 0.992,
+      status-dashboard 0.983, funnel-w64 0.987, kd.cutoff-k1 0.986.
+    - On scaling-frontier, where the guard is always true, no single size
+      repeats (C at 16–1024: 1.000–1.033 in run 1, 1.004–1.026 in run 2),
+      but the geomean is +1.2% in both runs. That is the most the guard
+      can cost on the always-true path. It is within the per-row A/A
+      spread, and it is a third of B's and a quarter of A's cost.
+- **chain-cutoff is not recovered.** C gave 0.979 in run 1 and 1.009 in
+  run 2 (chain-cutoff@4096 1.050). T1 does not return the whole 2.6–3% tax
+  measured in T2. It removes 56% of the cause looks, and the time follows
+  on diamonds, frontier-narrow and the application topologies.
+- **Why C.** C was chosen on its balance across the positive and negative
+  controls in two runs, not on its best row.
