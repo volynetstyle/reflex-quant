@@ -3103,3 +3103,149 @@ settled source with sources after it. T1 skips the cause bookkeeping in
   on diamonds, frontier-narrow and the application topologies.
 - **Why C.** C was chosen on its balance across the positive and negative
   controls in two runs, not on its best row.
+
+## Cause bookkeeping after T1: T1b, dropped AMBIGUOUS, a degree threshold, T1c (2026-12-05/06)
+
+After T1, the next question was which nodes should enter the causal
+subsystem at all. There were four experiments, each on its own branch.
+The kernel stays at T1. What the series established about the mechanism
+is below; AMBIGUOUS is renamed UNCERTIFIED.
+
+- **Instruments** (on the branches):
+  - `research/cause-counts.mjs` counts witness looks, cause stores and
+    UNCERTIFIED stores in `mark`.
+  - `cause-threshold.mjs` keeps a cause only at d ≥ K; with `--degree` it
+    times one node at a time by d and cause position.
+  - `cause-eligibility.mjs` compares eligibility policies. It also counts
+    causes kept and used by in-degree, and classifies what each kept cause
+    stores.
+
+  Results, runs, marks, checks and reads are identical in every variant
+  (0 differences, 173 workloads).
+
+- **T1b** (`research/t1b`, f9c558b). Two states that do causal work with
+  no possible use:
+  - a DIRTY node gets a cause on its first mark, although it runs without
+    a validation;
+  - a second mark of a d = 1 node, whose cause T1 never kept, sets
+    AMBIGUOUS.
+
+  T1b removes both. No bench workload visits either state: the counts
+  equal main's, and only a hand-built scene shows the difference. CI
+  47572921013 has an overall geomean of 0.999, with positive controls
+  ≈ 1.0. It is not merged: no material gain, and more code.
+
+- **AMBIGUOUS replaced by dropping the cause** (`research/drop-ambiguous`,
+  b07d721). A second cause or a busy write nulls an inward witness, and
+  `advance` tests PENDING alone. Semantically this is equivalent: all
+  validation witnesses kill the mutants that keep the cause, and 60k
+  differential programs pass. But cause stores go from 11 to 6001 per step
+  and looks rise 34%, because a join stores its first cause again on every
+  wave. CI 47572927055: 1.005 overall, diamonds and frontier-one +3–7%.
+  - **What this shows.** A null witness and a set bit are not two codes
+    for one fact. The pair means "the last kept cause, without authority
+    in this wave".
+  - **Why one bit is needed.** Consider two states with the same pointer,
+    topology and STALE: the cause is the only one, or a second cause has
+    already arrived. `advance` must tell them apart. If the identity is to
+    outlive the wave, that takes one more bit or an equivalent epoch.
+  - **Rename.** AMBIGUOUS was the wrong name even before this series, since
+    a busy write sets it with no second cause. It is now UNCERTIFIED.
+  - **Measured lifetime.** At d = 5 (`topo.store-selectors`), all 200 first
+    marks per step that keep a cause find their own edge already in place
+    and store nothing. Stores happen only where the cause moves between
+    waves: validate-wide, form, status and sheet, about one per step each.
+    No witness is lost between waves, and none is displaced by a slot.
+
+- **Degree threshold.** One cut-off cause; checks per validation,
+  certificate / ordered walk:
+
+  | d | pending cause | cause already settled |
+  | --- | --- | --- |
+  | 2 | 2 / 2 in every position | 3 / 3 |
+  | 3 | 3 / 3 first or middle, 2 / 3 last | 3 / 4 |
+  | 4–16 | 2–4 / d | 3 / d + 1 |
+
+  - Below three dependencies, a certificate cannot shorten a validation.
+    At three it can (the cause last, or already settled). From four on,
+    it shortens every position.
+  - The worst case is a pending cause in the middle: it is checked twice,
+    one check more than at the ends. The supposed bound of d ≥ 6 does not
+    hold.
+  - Bench: checks are equal for every K from 2 to 16, since no workload
+    saves anything at d = 2–15. d = 2 nodes (diamond joins) carry a third
+    of all cause looks. No marked node has d = 3 or 4, so d ≥ 3, d ≥ 4 and
+    "d ≥ 4, or d = 3 with the cause last" are indistinguishable on the
+    bench.
+  - Causes are used by `advance` only at d ≥ 16. The d = 5 causes
+    (store-selectors) are kept but never used: that cone's selectors go
+    pending in one wave.
+
+- **T1c** (`research/t1c`, 1776df9), rejected.
+  - **The change.**
+    - Keep a cause only at d ≥ 3, read off the marking edge's
+      neighbours.
+    - Any other first mark of a node that can validate sets UNCERTIFIED,
+      so its soundness at d ≤ 2 no longer rests on old witnesses.
+    - `reopen` clears UNCERTIFIED.
+  - **Correctness.**
+    - Six validation witnesses needed a third source.
+    - A new mutant, `narrow-mark-keeps-cause`, is killed.
+    - The arity fuzz passes 20k programs.
+  - **Counts.** Cause looks fall from 34,298 to 16,824 per step, a 51%
+    cut beyond T1.
+  - **Time is worse, and the repeat agrees row for row.** Two runs
+    (47572933141, 47576053890) against main cb635de:
+
+    | | run 1 | run 2 |
+    | --- | --- | --- |
+    | scaling-frontier | 1.099 | 1.095 |
+    | frontier@4096 | 1.295 | 1.363 |
+    | validate-wide | 1.060 | 1.066 |
+    | validate-wide@16–1024 | 1.06–1.09 | 1.07–1.10 |
+    | targets: diamonds | 0.99 | 0.99 |
+    | targets: frontier-narrow | 1.026 | 1.011 |
+    | overall | 1.0065 | 1.0059 |
+
+  - **Why.** The guard is a branch on the edge's position, plus a
+    dependent `before.prevDep` when the cause is last. There is also a
+    separate PENDING branch, and `mark` grows from 259 to 321 bytes. The
+    loads it saves read `witness` on a node that is already hot. frontier-
+    narrow (d = 1) slowed in run 1 too, although its guard is the same two
+    loads as T1's; so shape (code size, branches, layout) costs as well as
+    loads.
+  - **Lesson.** A more selective predicate is not a cheaper one. What has
+    to be minimized is the machine cost of keeping and reading the
+    evidence. A spare read of a hot `witness` can be cheaper than proving
+    it unnecessary.
+
+- **Arity transitions** (`test/arity-transitions.test.ts`, merged).
+  - In-degree is state that successful runs, failed runs and cut
+    dependencies change between waves, while a cause is an identity kept
+    across them.
+  - Generated 1 → 2 → wide → 1 programs are compared with the contract
+    spec. Five pins check values and cutoffs:
+    - a mark during a run that has read one edge;
+    - narrowing;
+    - a failed widening run;
+    - a cause left from a wider wave, with the next wave through another
+      edge;
+    - the next wave through the same edge.
+  - The generator alone kills second-cause-keeps-certificate,
+    settled-cause-unversioned, and a cause kept across waves without
+    being overwritten.
+  - Mutants that need writes during a run, indexing or an interrupted
+    validation stay with their own pins: the program language has none of
+    them.
+- **Witness lifetime is not certificate soundness.** Remove the witness
+  clearing in `unlinkSub`, and only `disposal-retention` fails: 4 of 258
+  tests. Certificate soundness does not rely on that store. It serves S4
+  (retention), and graph.ts now says so.
+- **Kept on branches only:**
+  - the T1b and T1c kernels;
+  - `narrow-mark-keeps-cause`;
+  - witnesses widened to three sources;
+  - the counting and threshold scripts.
+
+  The degree bounds are properties of the mechanism, not something this
+  kernel uses: it keeps causes from d ≥ 2 (T1).

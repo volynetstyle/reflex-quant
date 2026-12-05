@@ -29,9 +29,9 @@ const BASE = "25fbaa3";
 // The cert build also counts, per first mark of a computed, whether it has
 // one dependency (the certificate can never be consulted there: `advance`
 // runs only past a settled source with more sources after it) or several,
-// and how many marks arrive as a second cause (Ambiguous).
-const MARK = "n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;";
-const SECOND = "n.flags = f | Flag.Ambiguous;";
+// and how many marks arrive as a second cause (UNCERTIFIED, named AMBIGUOUS before).
+const MARK = "n.flags = (f & ~Flag.Uncertified) | Flag.Stale;";
+const SECOND = "n.flags = f | Flag.Uncertified;";
 const probe = {
   name: "mark-probe",
   setup(b) {
