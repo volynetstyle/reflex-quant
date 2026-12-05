@@ -86,7 +86,9 @@ it("an earlier source that now throws interrupts validation after a later one ch
 it("a cause proved unchanged since its last change does not clear an observation from before that change (P1)", () => {
   const s = signal(0);
   const b = computed(() => Math.min(read(s), 1));
-  const n = computed(() => compute(b));
+  // A second source: a node with one dependency records no cause (T1).
+  const pad = signal(0);
+  const n = computed(() => compute(b) + read(pad));
   const sibling = computed(() => compute(b));
   expect(compute(n)).toBe(0);
   expect(compute(sibling)).toBe(0);
