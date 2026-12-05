@@ -4,7 +4,7 @@
 // every write of a cause must leave a slot in place, and a slot may displace
 // a cause for good. Each pin builds the overlap inside an indexed run.
 // Mutants: cause-displaces-slot, start-takes-slot, claim-keeps-cause. A
-// second cause and a busy write set AMBIGUOUS and do not touch the field;
+// second cause and a busy write set UNCERTIFIED and do not touch the field;
 // their pins stay as the gate for any change that would. A node with one
 // dependency records no cause (T1), nor one with two (T1c), so the pins
 // give their nodes three.

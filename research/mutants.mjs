@@ -38,7 +38,7 @@ function retract(first: Edge): void {
     while (e !== null) {
       const m: Node = e.to;
       const f = m.flags;
-      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) {
+      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Uncertified)) === 0) {
         m.flags = f & ~Flag.Stale;
         const subs = m.firstSub;
         if (subs !== null) {
@@ -61,7 +61,7 @@ const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Fl
       for (let e = n.firstSub; e !== null; e = e.nextSub) {
         const m = e.to;
         const f = m.flags;
-        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) m.flags = f | Flag.Dirty;
+        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Uncertified)) === 0) m.flags = f | Flag.Dirty;
       }
     }
   }
@@ -76,17 +76,17 @@ export const mutants = [
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
     confirmAsDirty],
   ["busy-write-keeps-cause", "causal certificate: a direct write to a running computed is an obligation of its own (P5), so no certificate survives it",
-    [K, "      } else {\n        n.flags = f | Flag.Stale | Flag.Ambiguous;", "      } else {\n        n.flags = f | Flag.Stale;"]],
+    [K, "      } else {\n        n.flags = f | Flag.Stale | Flag.Uncertified;", "      } else {\n        n.flags = f | Flag.Stale;"]],
   ["second-cause-keeps-certificate", "causal certificate: a mark through a second edge leaves no single cause",
-    [K, "        n.flags = f | Flag.Ambiguous;\n      }\n      e = e.nextSub;", "      }\n      e = e.nextSub;"]],
+    [K, "        n.flags = f | Flag.Uncertified;\n      }\n      e = e.nextSub;", "      }\n      e = e.nextSub;"]],
   ["exit-ignores-mark", "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
-    [K, "    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0\n  ) {", "    (n.flags & Flag.Ambiguous) === 0\n  ) {"]],
+    [K, "    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0\n  ) {", "    (n.flags & Flag.Uncertified) === 0\n  ) {"]],
   ["exit-keeps-old-cause", "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
     [K, "  if (w !== null && w.to === n) n.witness = null;\n  const flags", "  const flags"]],
   ["cause-displaces-slot", "witness: a first mark leaves an indexing reader's slot in place (tracking needs it; the cause is an optimization)",
     [K, "if (w !== e && (w === null || w.to === n)) n.witness = e;", "if (w !== e) n.witness = e;"]],
   ["narrow-mark-keeps-cause", "causal certificate: a first mark that records no cause declares there is none, so a cause from an earlier wave does not certify (T1c)",
-    [K, "          n.flags = f | Flag.Stale | Flag.Ambiguous;", "          n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;"]],
+    [K, "          n.flags = f | Flag.Stale | Flag.Uncertified;", "          n.flags = (f & ~Flag.Uncertified) | Flag.Stale;"]],
   ["start-takes-slot", "witness: only an inward edge certifies a validation start; a slot is another reader's",
     [K, "    w !== null &&\n    w.to === n &&\n", "    w !== null &&\n"]],
   ["settled-cause-unversioned", "causal certificate: a settled cause ends a validation only at its observed version (P1)",
@@ -97,7 +97,7 @@ export const mutants = [
     [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", "  if (cell !== null) stack[top++] = cell;"]],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
     [K, "          n.flags = f | Flag.Stale;\n          wake(n);", "          n.flags = f | Flag.Stale | Flag.Dirty;\n          wake(n);"],
-    [K, "      } else {\n        n.flags = f | Flag.Stale | Flag.Ambiguous;", "      } else {\n        n.flags = f | Flag.Stale | Flag.Dirty;"]],
+    [K, "      } else {\n        n.flags = f | Flag.Stale | Flag.Uncertified;", "      } else {\n        n.flags = f | Flag.Stale | Flag.Dirty;"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
     [K, "      n.flags = f | Flag.Dirty;\n    } else {\n      n.flags = f | Flag.Dirty | Flag.Stale;", "      n.flags = f;\n    } else {\n      n.flags = f | Flag.Stale;"]],
   ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
@@ -190,7 +190,7 @@ export const mutants = [
   ["checking-kept-on-run", "C1 (development diagnostic): a node on the walk that runs leaves it as the run starts (folded into exec's store)",
     [K, "n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;", "const pending = __DEV__ && (n.flags & Flag.Watch) === 0 ? Flag.Pending : Flag.PendingMarked;\n  n.flags = (n.flags & ~pending) | Flag.Busy;"]],
   ["checking-kept-on-failure", "C1 (development diagnostic): a failed validation clears CHECKING along its walk",
-    [K, "  const flags = n.flags & ~(Flag.Validate | Flag.Checking | Flag.Ambiguous);", "  const flags = n.flags & ~(Flag.Validate | Flag.Ambiguous);"]],
+    [K, "  const flags = n.flags & ~(Flag.Validate | Flag.Checking | Flag.Uncertified);", "  const flags = n.flags & ~(Flag.Validate | Flag.Uncertified);"]],
   ["verify-busy-blind", "C1 (development diagnostic): validation fails on a source on the stack even when no push marked it again",
     [K, "          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {", "          if ((sf & Flag.Pending) === 0) {"]],
   ["check-busy-blind", "C1 (development diagnostic): watcher validation pulls a source on the stack, so it fails before the cleanup (P4)",

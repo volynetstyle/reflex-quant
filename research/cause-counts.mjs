@@ -1,5 +1,5 @@
 // Cause bookkeeping in `mark`, counted on every bench suite with stats
-// builds: witness looks, cause stores and AMBIGUOUS stores. A change to that
+// builds: witness looks, cause stores and UNCERTIFIED stores. A change to that
 // bookkeeping may move these, never results, runs, marks, checks or reads.
 //
 //   node research/t1-counts.mjs <name>=<src dir> ...   (first is the reference)
@@ -41,7 +41,7 @@ async function build(name, src) {
             .replaceAll("n.witness = e;", "@STORE@")
             .replaceAll("n.witness", `(${bump("looks")}, n.witness)`)
             .replaceAll("@STORE@", `{ ${bump("stores")}; n.witness = e; }`)
-            .replaceAll("n.flags = f | Flag.Ambiguous;", `{ ${bump("ambiguous")}; n.flags = f | Flag.Ambiguous; }`);
+            .replace(/n\.flags = f \| Flag\.(Uncertified|Ambiguous);/g, (s) => `{ ${bump("uncertified")}; ${s} }`);
           return { contents: t.slice(0, i) + body + t.slice(j), loader: "ts" };
         });
       },
@@ -55,7 +55,7 @@ for (const arg of process.argv.slice(2)) {
   const [name, src] = arg.split("=");
   kernels.push([name, await build(name, path.resolve(src))]);
 }
-const KEYS = ["runs", "marks", "checks", "reads", "stores", "looks", "ambiguous"];
+const KEYS = ["runs", "marks", "checks", "reads", "stores", "looks", "uncertified"];
 const STEPS = 256;
 function measure(api, s) {
   const step = s.setup(api);
@@ -67,7 +67,7 @@ function measure(api, s) {
 }
 
 const diffs = [];
-const totals = Object.fromEntries(kernels.map(([n]) => [n, { stores: 0, looks: 0, ambiguous: 0 }]));
+const totals = Object.fromEntries(kernels.map(([n]) => [n, { stores: 0, looks: 0, uncertified: 0 }]));
 const perSuite = {};
 let cells = 0;
 for (const [suite, list] of Object.entries(suites)) {
@@ -79,7 +79,7 @@ for (const [suite, list] of Object.entries(suites)) {
     for (const [n, r] of rows) {
       totals[n].stores += r.stores;
       totals[n].looks += r.looks;
-      totals[n].ambiguous += r.ambiguous;
+      totals[n].uncertified += r.uncertified;
       const k = `${suite}`;
       perSuite[k] ??= {};
       perSuite[k][n] = (perSuite[k][n] ?? 0) + r.looks;

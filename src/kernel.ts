@@ -138,7 +138,7 @@ export function write(s: Node, value: unknown): boolean {
           wake(n);
         }
       } else {
-        n.flags = f | Flag.Stale | Flag.Ambiguous;
+        n.flags = f | Flag.Stale | Flag.Uncertified;
 
         if ((f & Flag.Stale) === 0) {
           const subs = n.firstSub;
@@ -198,31 +198,32 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        // Its cause, kept only where it can save a check. A DIRTY node runs
-        // without a validation and an interrupted one has none (D8), so
-        // neither keeps one. With fewer than three dependencies the
-        // certificate checks as many edges as the ordered walk
-        // (research/LOG.md, "T1c"): such a mark declares that there is no
-        // cause, so `advance` trusts none left from an earlier wave and
-        // further marks look at nothing. A slot (an indexing reader's edge)
-        // keeps its place.
+        // Its cause, kept only where a certificate can save a check at all.
+        // A DIRTY node runs without a validation and an interrupted one has
+        // none (D8). With fewer than three dependencies the certificate
+        // checks as many edges as the ordered walk; with three it saves one
+        // when the cause is last or already settled, and from four on in
+        // every position (research/LOG.md, "T1c"). Any other first mark
+        // declares the wave uncertified, so `advance` trusts no cause left
+        // from an earlier wave and further marks look at nothing. A slot (an
+        // indexing reader's edge) keeps its place.
         const before = e.prevDep;
         const after = e.nextDep;
 
         if ((f & Flag.Pending) !== 0) {
-          n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+          n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
         } else if (
           before !== null
             ? after !== null || before.prevDep !== null
             : after !== null && after.nextDep !== null
         ) {
-          n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+          n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
 
           const w: Edge | null = n.witness;
 
           if (w !== e && (w === null || w.to === n)) n.witness = e;
         } else {
-          n.flags = f | Flag.Stale | Flag.Ambiguous;
+          n.flags = f | Flag.Stale | Flag.Uncertified;
         }
 
         const subs: Edge | null = n.firstSub;
@@ -235,9 +236,11 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
+      } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
         // A second cause: the first no longer certifies (see `advance`).
-        n.flags = f | Flag.Ambiguous;
+        // Conservative when `witness` is a slot, which certifies nothing
+        // anyway: telling the two apart would cost a load of `witness.to`.
+        n.flags = f | Flag.Uncertified;
       }
       e = e.nextSub;
     }
@@ -474,7 +477,7 @@ function reopen(n: Node): void {
 
   if (w !== null && w.to === n) n.witness = null;
 
-  const flags = n.flags & ~(Flag.Validate | Flag.Checking | Flag.Ambiguous);
+  const flags = n.flags & ~(Flag.Validate | Flag.Checking | Flag.Uncertified);
   n.flags = (flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;
 }
 
@@ -638,7 +641,7 @@ function advance(n: Node, e: Edge): Edge | null {
   if (
     w !== null &&
     w.to === n &&
-    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0
+    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
   ) {
     if (!settled(w)) return w;
     if (__STATS__) stats.checks++;

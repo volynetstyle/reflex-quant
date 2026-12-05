@@ -144,4 +144,40 @@ describe("arity transitions", () => {
     expect(idle()).toBe(true);
     checkGraph([n]);
   });
+
+  it("a wave through the same edge after narrowing to two dependencies", () => {
+    // n's cause is a's edge from a wave at d = 3; n narrows to [a, b] and the
+    // next wave comes through a again. witness === e looks like a valid
+    // cause, and here it is one (a is the only cause), so this pin holds with
+    // or without UNCERTIFIED on the d = 2 mark: it fixes values and the
+    // cutoff, not the representation.
+    const s = signal(0);
+    const a = cut(s);
+    const t = signal(0);
+    const b = cut(t);
+    const c = signal(0);
+    let narrow = false;
+    let runs = 0;
+    const n = computed(() => {
+      runs++;
+      const v = (read(a) as number) + (read(b) as number);
+      return narrow ? v : v + (read(c) as number);
+    });
+    expect(read(n)).toBe(0);
+    narrow = true;
+    write(s, 5); // cause: a's edge at d = 3; the run cuts c's
+    expect(read(n)).toBe(1);
+    write(s, 0); // through a again, at d = 2: a changes
+    expect(read(n)).toBe(0);
+    write(s, 3);
+    expect(read(n)).toBe(1);
+    const before = runs;
+    write(s, 4); // through a again: a cuts off, n does not run
+    expect(read(n)).toBe(1);
+    expect(runs).toBe(before);
+    write(t, 5); // and b is still seen
+    expect(read(n)).toBe(2);
+    expect(idle()).toBe(true);
+    checkGraph([n]);
+  });
 });
