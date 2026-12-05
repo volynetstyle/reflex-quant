@@ -82,9 +82,11 @@ are not counted):
   They are diamonds over one upstream value (`tasks`, `selectedTask`). The
   ordered walk there costs d ≤ 4, so ambiguity loses nothing either.
 - **90–100% of the computeds Quant marks have in-degree 1.** Every one of
-  them pays the cause store in `mark` and none can use it. That makes T1
-  (skip the store when `firstDep === lastDep`) the mechanism change these
-  traces argue for.
+  them pays the cause check in `mark` (a load of `witness` and its
+  comparisons; the store itself is rare, since a repeated cause is not
+  stored again) and none can use it. That makes T1 (skip the check when
+  the node has one dependency) the mechanism change these traces argue
+  for.
 
 ## Per interaction
 
@@ -123,7 +125,7 @@ mini-app, means per interaction (from `data/mini-app-*.md`):
 | Do real apps hit the certificate's strength (wide d, one cut-off cause)? | Not these apps: max d is 5, and no demanded node saves a load. |
 | Is the k ≥ 2 cliff a risk? | No: joins are rare, fully marked, d ≤ 4. |
 | Where does an interaction's cost grow? | Fan-out from projection hubs and the coarse `tasks` array: Θ(rows) marks, runs and woken watchers. |
-| Who pays the certificate's tax? | 90–100% of marked computeds, all of in-degree 1, for no return. |
+| Who pays the certificate's tax? | 90–100% of marked computeds, all of in-degree 1, for no return (the cause check in `mark`). |
 
 **Limits.**
 - Three apps by one author, two of them demos, at most a few hundred nodes.

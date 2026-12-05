@@ -161,10 +161,15 @@ chain-cutoff +2–6%). It is paid per first mark of a computed reached through
   written signal, so `write` marks them DIRTY without `mark` (select-row,
   theme: 0 / 0).
 - **Cone-bound shapes pay it on d = 1 nodes**, where `advance` is never
-  consulted: viewport and clock, 500 bookkeeping stores per interaction, all
-  on single-dependency computeds. Narrow diamonds: 2 of 3 first marks are
+  consulted: viewport and clock, 500 cause checks per interaction (a load of
+  `witness` and its comparisons), all on single-dependency computeds. Narrow diamonds: 2 of 3 first marks are
   d = 1.
-- **Strength shapes pay one store** per interaction (form, status: ~1–2).
+- **Strength shapes pay one check** per interaction (form, status: ~1–2).
+- **Correction (T1 counts):** the work is the check, not the store. A
+  repeated wave through the same edge finds `witness === e` and stores
+  nothing: over all 173 bench workloads `mark` stores 11 causes per step
+  in total, but looks at 52,146. T1 therefore moves the guard ahead of the
+  look, not after it.
 
 ## 6. Corrections to the working thesis
 
@@ -190,7 +195,7 @@ Against the earlier statements:
 
 | id | hypothesis | falsified by |
 | --- | --- | --- |
-| T1 | Skip the cause store in `mark` when `firstDep === lastDep` (d = 1). Removes the tax on cone-bound shapes and diamonds' d = 1 nodes. | No gain on chain-cutoff, diamonds and frontier-narrow beyond A/A, or any loss on validate-wide / frontier. The extra load and compare may cost what the store cost. |
+| T1 | Skip the cause check (and so the store) in `mark` when the node has one dependency. Removes the tax on cone-bound shapes and diamonds' d = 1 nodes. | No gain on chain-cutoff, diamonds and frontier-narrow beyond A/A, or any loss on validate-wide / frontier. The extra load and compare may cost what the store cost. |
 | T2 | **Held, with one exception (§8).** Suite `bench/topologies.mjs` (27 workloads, verified on four runtimes), benchmark job `topologies` paired with 25fbaa3, plus `topologies-aa`. Counts transfer to time: the strength rows gain ≥ 10× at F, n ≥ 500, cone-bound and broadcast rows stay within A/A. | Timing ratios inconsistent with the count ratios on CI. |
 | T3 | **Done:** APP-TRACES.md. In the example apps, 96–100% of demanded STALE computeds are (d, k) = (1, 1), max d = 5, and the certificate saves 0 loads. Data scale grows only fan-out (keyed-projection hubs). | — |
 | T4 | Cone-bound excess (Θ(cone) per absorbed write). Removing it needs value knowledge before the push (height-ordered evaluation of the first level), which changes the scheduling model. A contract question, not a mechanism; recorded so it is not mistaken for a certificate problem. | — |
