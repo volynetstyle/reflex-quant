@@ -191,6 +191,53 @@ Against the earlier statements:
 | id | hypothesis | falsified by |
 | --- | --- | --- |
 | T1 | Skip the cause store in `mark` when `firstDep === lastDep` (d = 1). Removes the tax on cone-bound shapes and diamonds' d = 1 nodes. | No gain on chain-cutoff, diamonds and frontier-narrow beyond A/A, or any loss on validate-wide / frontier. The extra load and compare may cost what the store cost. |
-| T2 | Suite `bench/topologies.mjs` (27 workloads, verified on four runtimes), benchmark job `topologies` paired with 25fbaa3, plus `topologies-aa`. Counts transfer to time: the strength rows gain ≥ 10× at F, n ≥ 500, cone-bound and broadcast rows stay within A/A. | Timing ratios inconsistent with the count ratios on CI. |
+| T2 | **Held, with one exception (§8).** Suite `bench/topologies.mjs` (27 workloads, verified on four runtimes), benchmark job `topologies` paired with 25fbaa3, plus `topologies-aa`. Counts transfer to time: the strength rows gain ≥ 10× at F, n ≥ 500, cone-bound and broadcast rows stay within A/A. | Timing ratios inconsistent with the count ratios on CI. |
 | T3 | **Done:** APP-TRACES.md. In the example apps, 96–100% of demanded STALE computeds are (d, k) = (1, 1), max d = 5, and the certificate saves 0 loads. Data scale grows only fan-out (keyed-projection hubs). | — |
 | T4 | Cone-bound excess (Θ(cone) per absorbed write). Removing it needs value knowledge before the push (height-ordered evaluation of the first level), which changes the scheduling model. A contract question, not a mechanism; recorded so it is not mistaken for a certificate problem. | — |
+
+## 8. T2: the catalogue in time (CI run 47557695153)
+
+Node 22.23.4 (V8 12.4), 9 rounds, fresh process per cell, paired medians
+against 25fbaa3 (the kernel before the certificate) on the same runner.
+The timing jobs ran on Xeon 6975P-C. The A/A job (both sides this commit)
+landed on an EPYC 7763, so its spread describes runner noise in general,
+not the exact cells. Tables: `research/topologies-ci/`.
+
+| workload | cert / base [95%] | A/A [95%] | counts predicted |
+| --- | ---: | ---: | --- |
+| kd.cutoff k = 1, d = 4096 | **0.006** [0.006, 0.007] | 1.000 | 3 vs 4097 checks |
+| status dashboard, n = 1000 | **0.020** [0.019, 0.021] | 0.960 | 4.8 vs 970 |
+| form typing, F = 500 | **0.054** [0.044, 0.059] | 1.001 | 6.9 vs 861 |
+| funnel w = 64 + 4096 settled | **0.070** [0.056, 0.092] | 1.008 | 67 vs 4162 |
+| kd.one-changes k = 1 | **0.760** [0.711, 0.788] | 0.986 | prefix walk saved; the run's 4098 reads stay |
+| sheet, absorbed edit | **0.916** [0.870, 0.921] | 0.991 | checks 0.80; marks unchanged |
+| kd.cutoff k = 2 … 256 | 0.98–1.04, intervals cover 1 | 0.84–1.10, wide | the cliff: no gain from k = 2 |
+| kd.cutoff k = 4096 | 1.030 [1.017, 1.036] | 1.008 | no gain; 8193 marks pay the tax |
+| diamonds-256 | 1.026 [1.015, 1.036] | 1.009 | no gain; 768 first marks |
+| viewport resize (500 d = 1 marks) | 1.028 [1.022, 1.042] | 1.017 | no gain; 500 d = 1 marks |
+| every other application row | 0.990–1.019 | 0.96–1.04 | no certificate work |
+
+- **The counts transfer to time.** Every row that the counts called a
+  strength gains 14–170×. Every row that the counts called neutral,
+  broadcast or cone-bound is within about 3% of the old kernel.
+- **The cliff at k = 2 is in time too.** k = 1 is 0.006; k = 2, 16 and 256
+  are 0.98–1.04. The certificate gives nothing past one cause, and costs
+  nothing measurable there either.
+- **Partial savings are bounded as predicted.** When the cause changes
+  (one-changes k = 1), only the prefix walk goes away: 0.76, not 0.006.
+  When marks dominate (sheet, absorbed), 0.92.
+- **The exception: a 2–3% tax where marks dominate and nothing is saved.**
+  diamonds-256, viewport resize and kd k = 4096 sit at 1.026–1.030 with
+  intervals above 1. These are the shapes whose first marks fall on
+  d = 1 computeds (viewport: all 500) or that mark thousands of nodes.
+  That is the bookkeeping in `mark`, now measured outside the scaling
+  suite, and the target of T1. It is smaller than the LOG's diamonds
+  +5–17% (other runners, other run).
+- **The traced apps** (APP-TRACES.md) are made almost entirely of
+  (1, 1) nodes. Their expected effect from the certificate is the tax
+  rows above, not the strength rows.
+
+Next: T1 (skip the cause store when `firstDep === lastDep`), judged on
+diamonds-256, viewport-resize, clock-frame, chain-cutoff and frontier-narrow
+against A/A, with the strength rows (kd k = 1, form, status, funnel) as
+the guard that nothing is lost.
