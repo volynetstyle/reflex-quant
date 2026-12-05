@@ -201,15 +201,22 @@ function mark(first: Edge): void {
         n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
-        // indexing reader's edge) keeps its place.
-        const w: Edge | null = n.witness;
+        // indexing reader's edge) keeps its place. A node with one dependency
+        // never consults a cause (`advance` runs only with sources after a
+        // settled one), so the cause is not even looked at. Sound: `e` is in
+        // its dependency list, so a cause left from earlier is `e` itself (an
+        // unlinked edge leaves `witness`), and dependencies added later by a
+        // run in progress find it null or `e`.
+        if (e.nextDep !== null || e.prevDep !== null) {
+          const w: Edge | null = n.witness;
 
-        if (
-          w !== e &&
-          (f & Flag.Unverified) === 0 &&
-          (w === null || w.to === n)
-        )
-          n.witness = e;
+          if (
+            w !== e &&
+            (f & Flag.Unverified) === 0 &&
+            (w === null || w.to === n)
+          )
+            n.witness = e;
+        }
 
         const subs: Edge | null = n.firstSub;
 
