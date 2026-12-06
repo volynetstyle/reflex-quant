@@ -7,10 +7,10 @@ import {
   read,
   set,
   signal,
-} from "../src/index";
-import { idle, stats } from "../src/kernel";
-import type { Node } from "../src/graph";
-import { checkGraph, edgeCount, resetStats, slotOf } from "./support/graph";
+} from "../../src/index";
+import { idle, stats } from "../../src/kernel";
+import type { Node } from "../../src/graph";
+import { checkGraph, edgeCount, resetStats, slotOf } from "../support/graph";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { CounterLimit } from "../src/graph";
-import type { Node } from "../src/graph";
-import { compute, computed, dispose, effect, read, set, signal } from "../src/index";
+import { CounterLimit } from "../../src/graph";
+import type { Node } from "../../src/graph";
+import { compute, computed, dispose, effect, read, set, signal } from "../../src/index";
 
 it("retains an in-pass obligation across a signal version wrap (RQ5, P5)", () => {
   const source = signal(0);

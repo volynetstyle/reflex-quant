@@ -7,12 +7,12 @@
 // values and cutoffs, not how the kernel represents the cause.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { Flag } from "../src/graph";
-import type { Node } from "../src/graph";
-import { createNode, idle, read, write } from "../src/kernel";
-import { checkGraph } from "./support/graph";
-import { arityProgramArbitrary } from "./support/generator";
-import { brief, quantNodes, runThreeWay } from "./support/machines";
+import { Flag } from "../../src/graph";
+import type { Node } from "../../src/graph";
+import { createNode, idle, read, write } from "../../src/kernel";
+import { checkGraph } from "../support/graph";
+import { arityProgramArbitrary } from "../support/generator";
+import { brief, quantNodes, runThreeWay } from "../support/machines";
 
 const signal = (value: number) => createNode(null, value, 0);
 const computed = (fn: () => unknown) => createNode(fn, undefined, Flag.Dirty);

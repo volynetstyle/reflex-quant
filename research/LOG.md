@@ -3330,3 +3330,45 @@ contract and architecture wording.
   (`busy-in-fail`, `queued-before-grow`, `queued-in-deliver`), which
   survived before as well and have no contract witness by design
   (ARCHITECTURE, "Truthful transient state").
+
+## Test layers: normalization without loss of evidence (2026-12-07)
+
+**Question:** can the suite be grouped by what each test is evidence of,
+and its overlapping cases removed, without weakening what the suite
+detects?
+
+- **Layers.** Tests live in `test/contract`, `test/witness`,
+  `test/structural`, `test/adversarial` and `test/build`. `test/README.md`
+  states what each layer answers. Witness titles are unchanged: the
+  validation list in `research/mutants.mjs` and this log name them.
+- **Removal rule.** A test goes only when another dominates it. Its
+  assertions include the old one's, it kills every mutant the old one
+  kills, and the old one is not the only case of an exit path, a topology
+  class or a complexity boundary. Equal mutant signatures alone are not
+  enough; same-signature cases on different paths stay, parameterized
+  with `it.each` where that removes code.
+- **Removed or merged (4 cases):**
+  - torture "a failed run does not commit prev": `surface` "a failed run
+    commits nothing (F1)" runs the same program with the same assertions
+    and also checks `idle()`.
+  - torture "failed initial effect construction leaves no unreachable live
+    watcher": dominated by `semantics` "a failed first run leaves no live
+    watcher and no relation".
+  - torture "disposing a queued watcher makes its queued entry inert":
+    merged into `disposal-retention` "releases a watcher while it is queued
+    without delivering it again", which now also asserts that a later write
+    does not revive the watcher and that the source has no subscriber.
+  - `structure` "nested swaps … at width 4096": the kernel's constants
+    (SCAN 8, TAIL 2, KEEP 256, TRIM 512) put no boundary between 1024 and
+    8192, so the middle sample adds no class. 1024 and 8192 stay, as one
+    `it.each`.
+  - The layered 8×8 diamond moved from `contract` to `adversarial`; the
+    minimal diamond stays the contract case for P3.
+- **Result.** The suite went from 263 to 259 cases without changing the
+  set of killed mutants: 77/80 before and after, with the same three
+  truthful-state survivors. All 23 validation witnesses still kill their
+  designated mutants in development and production builds (Node 25.2.0).
+  Per-mutant failure counts drop only where a removed case failed:
+  `no-suffix-scan` 7→6, `no-defer` 7→6, `no-skip-marker` 11→10,
+  `no-skipped-accept` 5→4 (the width-4096 sample), `construction-commits`
+  5→4. `research/mutants.json` is regenerated against 259 tests.

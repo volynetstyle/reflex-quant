@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { graphFields } from "../scripts/graph-fields.mjs";
+import { graphFields } from "../../scripts/graph-fields.mjs";
 
 it("guards name-based mangling against unrelated fields and opaque graph access", () => {
   const cache = path.resolve(".cache");

@@ -1,20 +1,20 @@
-// Level 2: the same programs on the executable spec, the contract spec
+// Adversarial layer (test/README.md): the same programs on the executable spec, the contract spec
 // (spec + D1/D2, test/support/contract-spec.ts), current Reflex and the quant
 // runtime. The gate: quant equals the contract spec on every program, so
 // each quant-vs-spec difference is explained by D1 or D2. Reflex's own
 // differences are counted, not gated (research/REPORT.md classifies them).
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import type { Op, Program } from "../reference/reflex/test/differential/api";
-import { enumerateBoundedPrograms } from "../reference/reflex/test/differential/bounded-exhaustive";
-import { enumerateRecoveryPrograms } from "../reference/reflex/test/differential/recovery-exhaustive";
-import { historicalFaults } from "../reference/reflex/test/differential/catalog/historical";
-import { contractBoundaries } from "../reference/reflex/test/differential/catalog/boundaries";
-import { brief, quantNodes, runThreeWay, type ThreeWay } from "./support/machines";
-import { checkGraph } from "./support/graph";
-import { probes } from "./support/probes";
-import { programArbitrary, slotStackProgramArbitrary } from "./support/generator";
-import { idle, stats } from "../src/kernel";
+import type { Op, Program } from "../../reference/reflex/test/differential/api";
+import { enumerateBoundedPrograms } from "../../reference/reflex/test/differential/bounded-exhaustive";
+import { enumerateRecoveryPrograms } from "../../reference/reflex/test/differential/recovery-exhaustive";
+import { historicalFaults } from "../../reference/reflex/test/differential/catalog/historical";
+import { contractBoundaries } from "../../reference/reflex/test/differential/catalog/boundaries";
+import { brief, quantNodes, runThreeWay, type ThreeWay } from "../support/machines";
+import { checkGraph } from "../support/graph";
+import { probes } from "../support/probes";
+import { programArbitrary, slotStackProgramArbitrary } from "../support/generator";
+import { idle, stats } from "../../src/kernel";
 
 interface Tally {
   total: number;

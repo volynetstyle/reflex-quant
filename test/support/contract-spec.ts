@@ -13,7 +13,7 @@
 //      on every reread, and its validation cache stamps the revision after
 //      the execution, so a change the execution makes itself is never seen.
 //      The program language has no write inside a computation, so no corpus
-//      program can tell D6 apart; test/semantics.test.ts (P5, F1) executes
+//      program can tell D6 apart; test/contract/semantics.test.ts (P5, F1) executes
 //      the invariant through the public API.
 //
 // Everything else is inherited unchanged from SpecRuntime.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Flag } from "../src/graph";
-import type { Node } from "../src/graph";
+import { Flag } from "../../src/graph";
+import type { Node } from "../../src/graph";
 import { compute,
   batch,
   computed,
@@ -9,8 +9,8 @@ import { compute,
   read,
   set,
   signal,
-} from "../src/index";
-import { ContractSpecRuntime } from "./support/contract-spec";
+} from "../../src/index";
+import { ContractSpecRuntime } from "../support/contract-spec";
 
 describe("established execution in the contract model", () => {
   it.each([false, true])(

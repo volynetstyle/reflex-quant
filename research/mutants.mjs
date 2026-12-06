@@ -23,7 +23,7 @@ const G = "graph.ts";
 // Causal certificate (Node.witness with witness.to === node): the edge whose mark alone made a node
 // STALE. Ablations below remove one condition that keeps it a proof; the
 // additive mutants here build a push-side use of it (retract, confirm) that
-// is missing one condition, so the pins in test/evidence-lifetime.test.ts
+// is missing one condition, so the pins in test/witness/evidence-lifetime.test.ts
 // stay the gate for any future one.
 const commit = "  if ((n.gen & SETTLE) === 0) settleDeps(n);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}";
 /** A node proved unchanged (clean walk or cutoff) clears the STALE it alone caused below. */
@@ -320,11 +320,11 @@ if (process.argv.includes("--validation")) {
   const mode = modeAt < 0 ? "development" : process.argv[modeAt + 1];
   if (mode !== "development" && mode !== "production") throw new Error("expected development or production mode");
   mkdirSync(cache, { recursive: true });
-  const interrupted = "test/interrupted-validation.test.ts";
-  const delivery = "test/validation-delivery.test.ts";
-  const rollover = "test/version-rollover.test.ts";
-  const evidence = "test/evidence-lifetime.test.ts";
-  const witness = "test/witness.test.ts";
+  const interrupted = "test/witness/interrupted-validation.test.ts";
+  const delivery = "test/witness/validation-delivery.test.ts";
+  const rollover = "test/witness/version-rollover.test.ts";
+  const evidence = "test/witness/evidence-lifetime.test.ts";
+  const witness = "test/witness/witness.test.ts";
   const retry = "retries an interrupted validation on demand and preserves cutoff (D8)";
   const witnesses = [
     ["watcher-detach-keeps-chain", delivery, "ends a disposed watcher's validation after the current pull (Q1, changed)"],

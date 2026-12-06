@@ -2,10 +2,10 @@
 // queue under failure and disposal, nested failure inside a computation, and
 // failure across a full reorder.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, dispose, effect, read, peek, set, signal, type Computed } from "../src/index";
-import { idle, stats } from "../src/kernel";
-import type { Edge, Node } from "../src/graph";
-import { checkGraph, deps, resetStats } from "./support/graph";
+import { compute, batch, computed, dispose, effect, read, peek, set, signal, type Computed } from "../../src/index";
+import { idle, stats } from "../../src/kernel";
+import type { Edge, Node } from "../../src/graph";
+import { checkGraph, deps, resetStats } from "../support/graph";
 
 const n = (x: object) => x as unknown as Node;
 
@@ -67,23 +67,6 @@ describe("torture: cleanup between validation and callback", () => {
 });
 
 describe("torture: host queue", () => {
-  it("disposing a queued watcher makes its queued entry inert", () => {
-    const source = signal(0);
-    let runs = 0;
-    const e = effect(() => {
-      read(source);
-      runs++;
-    });
-    batch(() => {
-      set(source, 1);
-      dispose(e);
-    });
-    expect(runs).toBe(1);
-    set(source, 2);
-    expect(runs).toBe(1);
-    expect(n(source).firstSub).toBe(null);
-  });
-
   it("a failed watcher does not stop later watchers from queueing more work", () => {
     const a = signal(0);
     const b = signal(0);

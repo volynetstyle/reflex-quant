@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Flag } from "../src/graph";
-import type { Node } from "../src/graph";
-import { compute, computed, dispose, effect, read, set, signal } from "../src/index";
-import { idle } from "../src/kernel";
+import { Flag } from "../../src/graph";
+import type { Node } from "../../src/graph";
+import { compute, computed, dispose, effect, read, set, signal } from "../../src/index";
+import { idle } from "../../src/kernel";
 
 function interruptedChain() {
   const source = signal(0);

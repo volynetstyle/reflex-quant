@@ -12,7 +12,7 @@
 // second-cause-keeps-certificate, exit-ignores-mark, exit-keeps-old-cause,
 // interrupted-mark-keeps-cause, settled-cause-unversioned, unlink-keeps-cause).
 import { expect, it } from "vitest";
-import { compute, computed, read, set, signal } from "../src/index";
+import { compute, computed, read, set, signal } from "../../src/index";
 
 it("a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)", () => {
   const x = signal(0);

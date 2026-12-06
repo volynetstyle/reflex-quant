@@ -2,11 +2,11 @@
 // (SPEC, change class "surface API"). Each test states which existing fact
 // the operation exposes; none of them relies on new state.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, dispose, effect, get, read, readSignal, peek, set, signal, typeOf, untracked, update, type Computed } from "../src/index";
-import { idle } from "../src/kernel";
-import type { Node } from "../src/graph";
-import { checkGraph } from "./support/graph";
-import { dev } from "./support/mode";
+import { compute, batch, computed, dispose, effect, get, read, readSignal, peek, set, signal, typeOf, untracked, update, type Computed } from "../../src/index";
+import { idle } from "../../src/kernel";
+import type { Node } from "../../src/graph";
+import { checkGraph } from "../support/graph";
+import { dev } from "../support/mode";
 
 const asNode = (handle: unknown): Node => handle as Node;
 const sources = (handle: unknown): Node[] => {

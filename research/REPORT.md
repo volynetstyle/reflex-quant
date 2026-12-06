@@ -96,7 +96,7 @@ new normal push conditions and changed error attribution on sibling writes.
 
 This result is executable using the `f9be2d0` runtime. Model assertions,
 public API controls and concrete `DIRTY` assertions are in
-`test/watcher-validation.test.ts`. `research/watcher-validation.mjs` checks
+`test/witness/watcher-validation.test.ts`. `research/watcher-validation.mjs` checks
 delivery with both release build settings. The separate stack and rollover
 candidates are retained in `research/fault-recovery-candidate`.
 
@@ -106,7 +106,7 @@ F4 applies to computed validators and their ancestors. Only a confirmed
 change or a previously established obligation justifies executing a body.
 Under D8, a failed leaf body retries on demand (F1), and its ancestors
 compare the versions in their committed frontiers (D1). The model test in
-`test/failure-boundary.test.ts` counts the middle and root callbacks. Both
+`test/witness/failure-boundary.test.ts` counts the middle and root callbacks. Both
 stay at one invocation after unchanged recovery and reach two after changed
 recovery. On `66ed54e`, both release configurations reached two even for
 unchanged recovery. The returned value alone concealed the D8 violation.
@@ -120,7 +120,7 @@ existing flag word. The evidence and representation limits are in
 P1 and P5 require a committed value change to remain visible to an
 unvalidated observer and to a running watcher that already read the
 producer. A 30-bit producer version can revisit the observer's recorded
-number. The two public witnesses in `test/version-rollover.test.ts` advance
+number. The two public witnesses in `test/witness/version-rollover.test.ts` advance
 the producer clock, then commit through version zero to the original
 version. Without expiry, the computed consumer returns its old value and
 the watcher misses its owed rerun.
@@ -227,7 +227,7 @@ the node's own pass". An external audit (Q4) showed that this left one case
 open: a computed disposed during its own execution, which then returns. Quant had
 dropped that run's value, only because of where an early return sat. The
 contract now decides it: the run commits its value, then the node detaches;
-a run that throws is F1. Its witnesses are in `test/semantics.test.ts`, not
+a run that throws is F1. Its witnesses are in `test/contract/semantics.test.ts`, not
 the contract spec, whose program language has no `dispose` inside a
 computation.
 
@@ -281,7 +281,7 @@ separate the three (D6 lies outside the probes' program language):
 The contract spec (`test/support/contract-spec.ts`) is the spec with D1, D2
 and D6 applied and nothing else. Quant equals it on every program run. D6 is
 invisible to the corpora (their programs never write inside a computation);
-it is executed by `test/semantics.test.ts` (P5) through the public API, and
+it is executed by `test/contract/semantics.test.ts` (P5) through the public API, and
 on the spec machines by the witness of LOG 31: the spec answers 3, 3, 3 for
 `x = a; a := 2; return x + a` and 1, 1, 1 for its single-read form (quant's
 F1 test, which converges), the contract spec 3, 4, 4 and 1, 2, 2.

@@ -81,10 +81,10 @@
     "mechanism": "causal certificate: a settled cause ends a validation only at its observed version (P1)",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "evidence-lifetime.test.ts > a cause another demand resolved as changed still makes its node run (P1)",
-      "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind"
+      "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
+      "evidence-lifetime.test.ts > a cause another demand resolved as changed still makes its node run (P1)"
     ]
   },
   {
@@ -131,12 +131,12 @@
     "mechanism": "O2: direct subscribers marked DIRTY on write (optimization)",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation",
       "semantics.test.ts > commits the same way when a callback the execution calls disposes it",
-      "structure.test.ts > O2: a direct write executes the computed without a validation walk"
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
+      "structure.test.ts > O2: a direct write executes the computed without a validation walk",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
+      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation"
     ]
   },
   {
@@ -178,7 +178,6 @@
     "killed": true,
     "failed": [
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 1024",
-      "structure.test.ts > nested swaps reuse edges without a suffix walk at width 4096",
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 8192",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > a version wrap expires the accepted prefix and keeps SKIPPED in the suffix (RQ5)",
@@ -192,7 +191,6 @@
     "killed": true,
     "failed": [
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 1024",
-      "structure.test.ts > nested swaps reuse edges without a suffix walk at width 4096",
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 8192",
       "tracking.test.ts > rotation by one: misses bounded by the edit, not by the list",
       "tracking.test.ts > one source dropped mid-list: misses bounded by the edit, not by the list",
@@ -206,7 +204,6 @@
     "killed": true,
     "failed": [
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 1024",
-      "structure.test.ts > nested swaps reuse edges without a suffix walk at width 4096",
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 8192",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > a version wrap expires the accepted prefix and keeps SKIPPED in the suffix (RQ5)",
@@ -242,7 +239,6 @@
     "killed": true,
     "failed": [
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 1024",
-      "structure.test.ts > nested swaps reuse edges without a suffix walk at width 4096",
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 8192",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > a version wrap expires the accepted prefix and keeps SKIPPED in the suffix (RQ5)"
@@ -254,6 +250,7 @@
     "killed": true,
     "failed": [
       "disposal-differential.test.ts > releases successful, failed, never-run and throwing-cleanup watchers with unchanged observations",
+      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > LOG 28: a single reader's random reorder marks its pass, with no slot index",
@@ -262,7 +259,6 @@
       "structure.test.ts > P5 witnesses reach the prefix-scan, subscriber and slot repeat paths",
       "structure.test.ts > reverse retries keep mixed committed and tentative relations linear (shared: false)",
       "structure.test.ts > reverse retries keep mixed committed and tentative relations linear (shared: true)",
-      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "tracking.test.ts > random permutations of 64 shared sources: exact, no allocation, linear work",
       "tracking.test.ts > duplicate after a long prefix: P0..P127 then P0..P127 P32",
       "tracking.test.ts > old twin: a source re-read after nested passes subscribed to it stays unique",
@@ -285,12 +281,12 @@
     "mechanism": "LOG 28: a marked pass sets UNREAD on its unread suffix",
     "killed": true,
     "failed": [
+      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
       "structure.test.ts > LOG 28: a single reader's random reorder marks its pass, with no slot index",
       "structure.test.ts > a fresh source needs no lookup after the pass has marked its unread suffix",
       "structure.test.ts > LOG 29: over shared sources, the first reader marks its pass and deeper readers index",
       "structure.test.ts > reverse retries keep mixed committed and tentative relations linear (shared: false)",
-      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "tracking.test.ts > random permutations of 64 shared sources: exact, no allocation, linear work",
       "tracking.test.ts > nested passes that index the same sources do not corrupt the outer index"
     ]
@@ -367,14 +363,14 @@
     "failed": [
       "differential.test.ts > phase 0 probes pin their classification",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "generations.test.ts > a failed watcher keeps a committed edge its failed run did not read (F3)",
-      "generations.test.ts > a failed computed keeps its committed frontier (F1)",
+      "torture-lifecycle.test.ts > failures across a full reorder keep the committed frontier and only the last attempt's reads",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > reverse retries keep mixed committed and tentative relations linear (shared: false)",
       "structure.test.ts > reverse retries keep mixed committed and tentative relations linear (shared: true)",
-      "torture-lifecycle.test.ts > failures across a full reorder keep the committed frontier and only the last attempt's reads",
       "tracking.test.ts > failure halfway: committed ∪ attempt reads survive, nothing accumulates",
-      "tracking.test.ts > repeated identical failures do not grow the graph"
+      "tracking.test.ts > repeated identical failures do not grow the graph",
+      "generations.test.ts > a failed watcher keeps a committed edge its failed run did not read (F3)",
+      "generations.test.ts > a failed computed keeps its committed frontier (F1)"
     ]
   },
   {
@@ -382,11 +378,7 @@
     "mechanism": "STALE cleared before the run, so pushes during it survive",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
-      "evidence-lifetime.test.ts > an in-pass obligation survives a source that resolves unchanged (P5)",
-      "evidence-lifetime.test.ts > an in-pass obligation on a source read before the cause survives (P5)",
-      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
+      "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
       "semantics.test.ts > an effect writing a source it read converges",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > a computed that writes a source it already read converges on the next read (F1)",
@@ -395,11 +387,15 @@
       "semantics.test.ts > one rule on every path that recognises a repeated read",
       "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
       "semantics.test.ts > a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)",
+      "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > a version wrap expires the accepted prefix and keeps SKIPPED in the suffix (RQ5)",
       "structure.test.ts > a long drain holds O(queued watchers) slots, not O(deliveries)",
       "structure.test.ts > many watchers invalidating themselves stay within max(KEEP, 2W)",
-      "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
+      "evidence-lifetime.test.ts > an in-pass obligation survives a source that resolves unchanged (P5)",
+      "evidence-lifetime.test.ts > an in-pass obligation on a source read before the cause survives (P5)",
+      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
       "validation-delivery.test.ts > checks a pending source on demand after the first computed subscription (RQ1b)",
       "validation-delivery.test.ts > preserves cutoff when a newly linked pending source validates unchanged (RQ1b, P2)",
@@ -423,11 +419,11 @@
     "mechanism": "D8: retaining STALE after interruption blocks the next causal push",
     "killed": true,
     "failed": [
+      "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > clears interrupted validation on disposal",
-      "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes"
+      "interrupted-validation.test.ts > clears interrupted validation on disposal"
     ]
   },
   {
@@ -449,11 +445,6 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
-      "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > clears interrupted validation on disposal",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
@@ -461,7 +452,12 @@
       "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
       "trim.test.ts > reclaims a deep validation (throw: true)",
       "work-stack.test.ts > restores the enclosing cells on throw above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on dispose-self-throw above suspended validation frames"
+      "work-stack.test.ts > restores the enclosing cells on dispose-self-throw above suspended validation frames",
+      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
+      "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
+      "interrupted-validation.test.ts > clears interrupted validation on disposal"
     ]
   },
   {
@@ -500,10 +496,10 @@
     "mechanism": "the kernel wakes a watcher only when it is neither STALE nor WOKEN (re-delivery after a failed validation)",
     "killed": true,
     "failed": [
-      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
+      "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
-      "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
+      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
@@ -518,12 +514,12 @@
     "mechanism": "a watcher whose validation threw stays runnable by a plain run (V1)",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "differential.test.ts > historical faults and contract boundaries",
       "differential.test.ts > recovery exhaustive language",
       "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)"
+      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec"
     ]
   },
   {
@@ -545,9 +541,9 @@
     "failed": [
       "differential.test.ts > phase 0 probes pin their classification",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "generations.test.ts > an owed watcher validates every committed source before its cleanup (P4)",
-      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
       "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
+      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "generations.test.ts > an owed watcher validates every committed source before its cleanup (P4)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, changed)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, owed)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
@@ -570,12 +566,12 @@
     "mechanism": "disposal deferred to the end of the node's own run",
     "killed": true,
     "failed": [
+      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
+      "semantics.test.ts > dispose inside the callback, then more reads: no ghost relation",
       "disposal-retention.test.ts > keeps an indexed cursor until self-disposal finishes (throw: false)",
       "disposal-retention.test.ts > keeps an indexed cursor until self-disposal finishes (throw: true)",
       "disposal-retention.test.ts > releases a watcher disposed inside its own run (throw: false)",
       "disposal-retention.test.ts > releases a watcher disposed inside its own run (throw: true)",
-      "semantics.test.ts > dispose inside the callback, then more reads: no ghost relation",
-      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "trim.test.ts > reclaims a cold dirty execution after dispose",
       "trim.test.ts > reclaims a cold dirty execution after dispose-throw",
       "work-stack.test.ts > restores the enclosing cells on dispose-outer",
@@ -589,43 +585,19 @@
     "mechanism": "T3: nested execution restores the enclosing pass's cursor on success and failure",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
-      "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
-      "arity-transitions.test.ts > a cause survives narrowing to one edge only as that edge",
-      "arity-transitions.test.ts > a failed widening run leaves no cause on its tentative edges",
-      "arity-transitions.test.ts > a cause from a wider wave does not certify a node with two dependencies",
-      "arity-transitions.test.ts > a wave through the same edge after narrowing to two dependencies",
       "differential.test.ts > phase 0 probes pin their classification",
       "differential.test.ts > historical faults and contract boundaries",
       "differential.test.ts > bounded exhaustive language",
       "differential.test.ts > recovery exhaustive language",
       "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "disposal-retention.test.ts > releases dependencies during direct validation (later throw: false)",
-      "disposal-retention.test.ts > releases dependencies during direct validation (later throw: true)",
-      "disposal-retention.test.ts > releases dependencies during indirect validation (later throw: false)",
-      "disposal-retention.test.ts > releases dependencies during indirect validation (later throw: true)",
-      "disposal-retention.test.ts > preserves frozen values and downstream subscriptions",
-      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
-      "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)",
-      "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)",
-      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, run path)",
-      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)",
-      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
-      "evidence-lifetime.test.ts > a cause left from an interrupted validation does not certify a later one (D8)",
-      "evidence-lifetime.test.ts > a second cause leaves no single cause to validate from (D1)",
-      "evidence-lifetime.test.ts > a cause another demand resolved as changed still makes its node run (P1)",
-      "evidence-lifetime.test.ts > a cause its own run cuts does not certify a later validation (T1, D1)",
-      "failure-boundary.test.ts > resumes tracking in the enclosing callback after a caught failure (T3)",
-      "generations.test.ts > a watcher whose generation wrapped still validates its committed computed (no failure)",
-      "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
-      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > clears interrupted validation on disposal",
-      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation",
+      "torture-lifecycle.test.ts > a throwing peek restores the outer tracking context and records nothing",
+      "torture-lifecycle.test.ts > validation surfaces it to the writer, before the effect's own try/catch runs (P4)",
+      "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
+      "torture-semantics.test.ts > layered diamond 8x8: each node executes once per write",
+      "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
+      "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
       "semantics.test.ts > diamond: one execution per node, no glitch",
-      "semantics.test.ts > layered diamond 8x8: each node executes once per write",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
@@ -642,11 +614,17 @@
       "semantics.test.ts > a disposing execution that throws commits nothing and still detaches (F1)",
       "semantics.test.ts > a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)",
       "surface.test.ts > returning prev is a cutoff (P2): equality without a comparator",
-      "torture-lifecycle.test.ts > a throwing peek restores the outer tracking context and records nothing",
-      "torture-lifecycle.test.ts > validation surfaces it to the writer, before the effect's own try/catch runs (P4)",
-      "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
-      "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
-      "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
+      "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
+      "arity-transitions.test.ts > a cause survives narrowing to one edge only as that edge",
+      "arity-transitions.test.ts > a failed widening run leaves no cause on its tentative edges",
+      "arity-transitions.test.ts > a cause from a wider wave does not certify a node with two dependencies",
+      "arity-transitions.test.ts > a wave through the same edge after narrowing to two dependencies",
+      "disposal-retention.test.ts > releases dependencies during direct validation (later throw: false)",
+      "disposal-retention.test.ts > releases dependencies during direct validation (later throw: true)",
+      "disposal-retention.test.ts > releases dependencies during indirect validation (later throw: false)",
+      "disposal-retention.test.ts > releases dependencies during indirect validation (later throw: true)",
+      "disposal-retention.test.ts > preserves frozen values and downstream subscriptions",
       "tracking.test.ts > old twin: a source re-read after nested passes subscribed to it stays unique",
       "tracking.test.ts > nested passes that index the same sources do not corrupt the outer index",
       "tracking.test.ts > a nested indexed pass restores the outer pass's cells (re-read after nesting)",
@@ -666,6 +644,40 @@
       "trim.test.ts > preserves suspended validation entries across untracked (throw: false)",
       "trim.test.ts > preserves suspended validation entries across untracked (throw: true)",
       "trim.test.ts > an empty stack may be reclaimed inside untracked while a user callback is suspended",
+      "work-stack.test.ts > uses one stack slot per displaced edge at three increasing widths",
+      "work-stack.test.ts > restores the enclosing cells on success",
+      "work-stack.test.ts > restores the enclosing cells on throw",
+      "work-stack.test.ts > restores the enclosing cells on caught",
+      "work-stack.test.ts > restores the enclosing cells on dispose-self",
+      "work-stack.test.ts > restores the enclosing cells on dispose-self-throw",
+      "work-stack.test.ts > restores the enclosing cells on dispose-outer",
+      "work-stack.test.ts > restores the enclosing cells on dispose-outer-throw",
+      "work-stack.test.ts > restores the enclosing cells on success above suspended validation frames",
+      "work-stack.test.ts > restores the enclosing cells on throw above suspended validation frames",
+      "work-stack.test.ts > restores the enclosing cells on caught above suspended validation frames",
+      "work-stack.test.ts > restores the enclosing cells on dispose-self above suspended validation frames",
+      "work-stack.test.ts > restores the enclosing cells on dispose-self-throw above suspended validation frames",
+      "work-stack.test.ts > restores the enclosing cells on dispose-outer above suspended validation frames",
+      "work-stack.test.ts > restores the enclosing cells on dispose-outer-throw above suspended validation frames",
+      "work-stack.test.ts > keeps pending mark siblings below a nested indexed run",
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)",
+      "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)",
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, run path)",
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)",
+      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
+      "evidence-lifetime.test.ts > a cause left from an interrupted validation does not certify a later one (D8)",
+      "evidence-lifetime.test.ts > a second cause leaves no single cause to validate from (D1)",
+      "evidence-lifetime.test.ts > a cause another demand resolved as changed still makes its node run (P1)",
+      "evidence-lifetime.test.ts > a cause its own run cuts does not certify a later validation (T1, D1)",
+      "failure-boundary.test.ts > resumes tracking in the enclosing callback after a caught failure (T3)",
+      "generations.test.ts > a watcher whose generation wrapped still validates its committed computed (no failure)",
+      "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
+      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
+      "interrupted-validation.test.ts > clears interrupted validation on disposal",
+      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, changed)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, unchanged)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, owed)",
@@ -689,23 +701,7 @@
       "witness.test.ts > a second mark during an indexed run leaves the reader's slot in place",
       "witness.test.ts > a direct write to a running source keeps its reader's slot (P5)",
       "witness.test.ts > a source holding its reader's slot is validated from its first dependency",
-      "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back",
-      "work-stack.test.ts > uses one stack slot per displaced edge at three increasing widths",
-      "work-stack.test.ts > restores the enclosing cells on success",
-      "work-stack.test.ts > restores the enclosing cells on throw",
-      "work-stack.test.ts > restores the enclosing cells on caught",
-      "work-stack.test.ts > restores the enclosing cells on dispose-self",
-      "work-stack.test.ts > restores the enclosing cells on dispose-self-throw",
-      "work-stack.test.ts > restores the enclosing cells on dispose-outer",
-      "work-stack.test.ts > restores the enclosing cells on dispose-outer-throw",
-      "work-stack.test.ts > restores the enclosing cells on success above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on throw above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on caught above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on dispose-self above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on dispose-self-throw above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on dispose-outer above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on dispose-outer-throw above suspended validation frames",
-      "work-stack.test.ts > keeps pending mark siblings below a nested indexed run"
+      "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back"
     ]
   },
   {
@@ -743,11 +739,11 @@
     "mechanism": "C1 (development diagnostic): CHECKING on read, so a node under validation is a cycle, not its previous value",
     "killed": true,
     "failed": [
+      "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
-      "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
-      "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly"
+      "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does"
     ]
   },
   {
@@ -763,17 +759,17 @@
     "mechanism": "C1 (development diagnostic): a node its validation finds clean leaves the walk (its one extra store)",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
-      "arity-transitions.test.ts > a wave through the same edge after narrowing to two dependencies",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
-      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
       "semantics.test.ts > a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)",
-      "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (validation, RQ1b/c)",
-      "work-stack.test.ts > restores the enclosing cells on success above suspended validation frames"
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
+      "arity-transitions.test.ts > a wave through the same edge after narrowing to two dependencies",
+      "work-stack.test.ts > restores the enclosing cells on success above suspended validation frames",
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
+      "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (validation, RQ1b/c)"
     ]
   },
   {
@@ -781,25 +777,20 @@
     "mechanism": "C1 (development diagnostic): a node on the walk that runs leaves it as the run starts (folded into exec's store)",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
-      "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
-      "arity-transitions.test.ts > a cause survives narrowing to one edge only as that edge",
-      "arity-transitions.test.ts > a cause from a wider wave does not certify a node with two dependencies",
-      "arity-transitions.test.ts > a wave through the same edge after narrowing to two dependencies",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
-      "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)",
-      "evidence-lifetime.test.ts > a cause a run cut is not left for a later single-dependency mark (T1, D1)",
-      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
-      "interrupted-validation.test.ts > validates a 100,000-deep warm chain after a failed leaf body (D8, S7)",
+      "torture-semantics.test.ts > layered diamond 8x8: each node executes once per write",
       "semantics.test.ts > diamond: one execution per node, no glitch",
-      "semantics.test.ts > layered diamond 8x8: each node executes once per write",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > read, changing write, reread: the next demand executes again (3, 4, 4)",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
       "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
       "semantics.test.ts > the demand that ran the disposing execution observes its value",
       "semantics.test.ts > commits the same way when a callback the execution calls disposes it",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
+      "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
+      "arity-transitions.test.ts > a cause survives narrowing to one edge only as that edge",
+      "arity-transitions.test.ts > a cause from a wider wave does not certify a node with two dependencies",
+      "arity-transitions.test.ts > a wave through the same edge after narrowing to two dependencies",
       "structure.test.ts > the end of a deep outermost validation cuts the stack back to KEEP",
       "structure.test.ts > a stack a deep mark grew is cut before the write returns",
       "structure.test.ts > a validation no deeper than TRIM leaves the stack as it is",
@@ -809,13 +800,18 @@
       "trim.test.ts > reclaims a deep mark without waiting for any later demand",
       "trim.test.ts > preserves suspended validation entries across untracked (throw: false)",
       "trim.test.ts > preserves suspended validation entries across untracked (throw: true)",
+      "work-stack.test.ts > restores the enclosing cells on caught above suspended validation frames",
+      "work-stack.test.ts > keeps pending mark siblings below a nested indexed run",
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)",
+      "evidence-lifetime.test.ts > a cause a run cut is not left for a later single-dependency mark (T1, D1)",
+      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
+      "interrupted-validation.test.ts > validates a 100,000-deep warm chain after a failed leaf body (D8, S7)",
       "validation-delivery.test.ts > checks a pending source on demand after the first computed subscription (RQ1b)",
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
       "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff false)",
-      "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back",
-      "work-stack.test.ts > restores the enclosing cells on caught above suspended validation frames",
-      "work-stack.test.ts > keeps pending mark siblings below a nested indexed run"
+      "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back"
     ]
   },
   {
@@ -824,6 +820,15 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
+      "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
+      "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
+      "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
+      "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
+      "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
+      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "trim.test.ts > reclaims a deep validation (throw: true)",
+      "work-stack.test.ts > restores the enclosing cells on throw above suspended validation frames",
       "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)",
       "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
       "evidence-lifetime.test.ts > a cause left from an interrupted validation does not certify a later one (D8)",
@@ -833,16 +838,7 @@
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
       "interrupted-validation.test.ts > clears interrupted validation on disposal",
-      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation",
-      "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
-      "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
-      "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
-      "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
-      "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
-      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
-      "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
-      "trim.test.ts > reclaims a deep validation (throw: true)",
-      "work-stack.test.ts > restores the enclosing cells on throw above suspended validation frames"
+      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation"
     ]
   },
   {
@@ -1003,8 +999,7 @@
       "semantics.test.ts > a failed first run leaves no live watcher and no relation",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
-      "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
-      "torture-semantics.test.ts > failed initial effect construction leaves no unreachable live watcher"
+      "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's"
     ]
   },
   {
@@ -1057,11 +1052,11 @@
     "mechanism": "immediate repeat recognised before the scans",
     "killed": true,
     "failed": [
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "differential.test.ts > phase 0 probes pin their classification",
       "differential.test.ts > bounded exhaustive language",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
       "disposal-differential.test.ts > releases successful, failed, never-run and throwing-cleanup watchers with unchanged observations",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "tracking.test.ts > A A (immediate repeat) is recognised without indexing",
       "trim.test.ts > an empty stack may be reclaimed inside untracked while a user callback is suspended"
     ]
@@ -1097,14 +1092,14 @@
     "mechanism": "subscribers kept in birth order (append after the head's prevSub, the last subscriber)",
     "killed": true,
     "failed": [
-      "semantics.test.ts > failing effect does not stop the others; the error reaches the writer",
-      "semantics.test.ts > disposing a sibling sharing the sources during a run leaves the others intact",
-      "structure.test.ts > P5 witnesses reach the prefix-scan, subscriber and slot repeat paths",
-      "structure.test.ts > random reorder of wide sources: one linear index walk per pass, no allocation",
       "torture-lifecycle.test.ts > a failed watcher does not stop later watchers from queueing more work",
       "torture-structure.test.ts > random reorder + failure reuses every existing relation",
       "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
+      "semantics.test.ts > failing effect does not stop the others; the error reaches the writer",
+      "semantics.test.ts > disposing a sibling sharing the sources during a run leaves the others intact",
+      "structure.test.ts > P5 witnesses reach the prefix-scan, subscriber and slot repeat paths",
+      "structure.test.ts > random reorder of wide sources: one linear index walk per pass, no allocation",
       "tracking.test.ts > a source's first subscriber points back at its last one through every link and unlink",
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)"
     ]
