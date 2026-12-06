@@ -3237,10 +3237,11 @@ is below; AMBIGUOUS is renamed UNCERTIFIED.
   - Mutants that need writes during a run, indexing or an interrupted
     validation stay with their own pins: the program language has none of
     them.
-- **Witness lifetime is not certificate soundness.** Remove the witness
-  clearing in `unlinkSub`, and only `disposal-retention` fails: 4 of 258
-  tests. Certificate soundness does not rely on that store. It serves S4
-  (retention), and graph.ts now says so.
+- **Witness lifetime is not certificate soundness.** *Wrong; corrected in
+  "Certificate soundness and contract wording" below.* Remove the witness clearing in `unlinkSub`,
+  and only `disposal-retention` fails: 4 of 258 tests. Certificate
+  soundness does not rely on that store. It serves S4 (retention), and
+  graph.ts now says so.
 - **Kept on branches only:**
   - the T1b and T1c kernels;
   - `narrow-mark-keeps-cause`;
@@ -3249,3 +3250,83 @@ is below; AMBIGUOUS is renamed UNCERTIFIED.
 
   The degree bounds are properties of the mechanism, not something this
   kernel uses: it keeps causes from d ≥ 2 (T1).
+
+## Certificate soundness and contract wording (2026-12-06)
+
+A review of the certificate and the in-pass rules against `f8da929`. The
+runtime is unchanged: comments in `src/`, new pins, one new mutant, and
+contract and architecture wording.
+
+- **Witness lifetime is certificate soundness, not only S4.** This
+  corrects "Cause bookkeeping after T1".
+  - `advance` trusts an inward `witness` without asking whether the edge is
+    still a dependency. `unlinkSub` dropping the cause is what makes every
+    cause one. Without it, a cut cause keeps its authority and the next
+    validation pulls a former source (T1, D1).
+  - The earlier ablation saw 4 failures because no test cut a cause and
+    validated afterwards, not because soundness was independent.
+  - Two programs show it. In the first, a run records a cause through a
+    mark it makes itself (three sources), then leaves that edge unread, so
+    the commit cuts it; the degree guard plays no part, and a kernel without
+    the guard fails as well. In the second, a run cuts the cause, and a
+    later first mark at one dependency stores nothing.
+  - Both are pins in `test/evidence-lifetime.test.ts` ("a cause its own run
+    cuts does not certify a later validation (T1, D1)" and "a cause a run
+    cut is not left for a later single-dependency mark (T1, D1)"). The new
+    mutant `unlink-keeps-cause` has both as validation witnesses, and both
+    kill it in both modes. `graph.ts` now says so.
+- **D6 states the ordered walk.** D6 said a write during a validation
+  "does not change the answer of the demand in progress". The run-path pin
+  "a write during the resolution of a cause outlives the cause's proof"
+  requires the opposite when the written source comes after the walk's
+  position, and that is what the ordered D1 walk does: it judges each source
+  when it reaches it. Model (b) of Q3 stands; only its wording was too
+  strong.
+  - D6 now says that a validation does not reopen a source it has already
+    passed, and that a source it reaches after the write is judged at its
+    version then. P3 says the same for both kinds of pass: the pass keeps
+    what it already observed and sees a write only through a source it
+    reaches afterwards. README follows.
+  - No behaviour, pin or spec program changes: the executable spec has no
+    writes inside a computation.
+  - The Q3 pin is renamed to match: "a write during validation is a new
+    change: the walk does not reopen a source it has passed (P3, D6)". Its
+    old name ("the demand in progress answers as of its start") described a
+    snapshot. Its body is unchanged, and `research/mutants.json` carries the
+    new name.
+- **`settled-cause-unversioned` has a named witness.** "a cause another
+  demand resolved as changed still makes its node run (P1)": a sibling's
+  demand runs the cause's source, which changes, so the cause is settled
+  again at a version its node has not observed. Before this only the
+  generators killed the mutant.
+- **The wake hook is not reentrant.** ARCHITECTURE (host policy) and
+  `onWake` now state it as a host precondition. The kernel's arguments
+  treat `mark` as one step user code cannot interleave. The public API
+  installs only the reference host, which only queues.
+- **The certificate is admitted on asymptotic separation, not on S1–S8.**
+  No structural bound names validation cost, and the kernel is correct
+  without the certificate. So it is no consequence of an existing bound,
+  and its record no longer reads as one.
+  - ARCHITECTURE has a second admission ground, "Admission on asymptotic
+    separation". A mechanism with no obligation may enter only if, on a
+    semantically admissible family of graphs it is meant for, the runtime
+    evidence it keeps avoids repeated search or validation, and baseline
+    and candidate differ in proved asymptotic cost. A measured advantage at
+    fixed sizes is not enough. Benchmarks then check that constants did not
+    eat the separation.
+  - Certificate: on nodes whose STALE comes from one marked edge, the
+    ordered walk checks Θ(d) edges. A validator that knows only "STALE" and
+    learns about a source only by inspecting its edge needs d inspections
+    in the worst case: an adversary can keep the one changed source among
+    the edges not yet inspected. With the certificate the node's walk does
+    O(1) checks (at most 4 as `stats.checks` counts them).
+  - The chain this sets: semantic necessity → runtime evidence → asymptotic
+    separation → empirical viability.
+- **Validation witnesses:** 23/23 KILLED in both modes on Node 25.2.0 (20
+  before, plus `settled-cause-unversioned` and two for
+  `unlink-keeps-cause`).
+- **`research/mutants.json` regenerated:** 80 mutants against 263 tests, 77
+  KILLED. The three survivors are the truthful-state conventions
+  (`busy-in-fail`, `queued-before-grow`, `queued-in-deliver`), which
+  survived before as well and have no contract witness by design
+  (ARCHITECTURE, "Truthful transient state").

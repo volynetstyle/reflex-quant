@@ -10,7 +10,7 @@
 // obligation. Mutants: research/mutants.mjs (retract-foreign-cause,
 // retract-same-cause-moved, confirm-as-dirty, busy-write-keeps-cause,
 // second-cause-keeps-certificate, exit-ignores-mark, exit-keeps-old-cause,
-// interrupted-mark-keeps-cause).
+// interrupted-mark-keeps-cause, settled-cause-unversioned, unlink-keeps-cause).
 import { expect, it } from "vitest";
 import { compute, computed, read, set, signal } from "../src/index";
 
@@ -218,4 +218,95 @@ it("a second cause leaves no single cause to validate from (D1)", () => {
   set(s, 1);
   set(t, 1);
   expect(compute(n)).toBe(1);
+});
+
+it("a cause another demand resolved as changed still makes its node run (P1)", () => {
+  const pad = signal(0);
+  const s = signal(0);
+  const tail = signal(0);
+  const a = computed(() => read(s));
+  // Subscribed after n, so the mark reaches n first.
+  const n = computed(() => read(pad) + compute(a) + read(tail));
+  const sibling = computed(() => compute(a));
+  expect(compute(n)).toBe(0);
+  expect(compute(sibling)).toBe(0);
+  // n's cause is a's edge. The sibling's demand runs a, which changes: a is
+  // settled again, but at a version n has not observed.
+  set(s, 1);
+  expect(compute(sibling)).toBe(1);
+  expect(compute(n)).toBe(1);
+});
+
+// An edge unlinked from its node's dependencies takes its cause along
+// (graph.ts, unlinkSub). Otherwise the cause keeps its authority and the next
+// validation pulls a source the node no longer reads (T1, D1). Mutant:
+// unlink-keeps-cause.
+
+it("a cause its own run cuts does not certify a later validation (T1, D1)", () => {
+  const s = signal(0);
+  const p = signal(1);
+  const q = signal(2);
+  let uRuns = 0;
+  const u = computed(() => {
+    uRuns++;
+    if (read(s) === 9) throw new Error("u");
+    return 0;
+  });
+  let narrow = false;
+  const v = computed(() => {
+    if (!narrow) return read(p) + compute(u) + read(q);
+    // Marks v through u's edge while v runs (three sources: a cause), then
+    // leaves that edge unread, so the commit cuts it.
+    set(s, 1);
+    return read(p) + read(q);
+  });
+  expect(compute(v)).toBe(3);
+  narrow = true;
+  set(p, 10);
+  expect(compute(v)).toBe(12);
+  // v is STALE from its own run; u is no source of v any more.
+  set(s, 9);
+  const runs = uRuns;
+  expect(compute(v)).toBe(12);
+  expect(uRuns).toBe(runs);
+});
+
+it("a cause a run cut is not left for a later single-dependency mark (T1, D1)", () => {
+  const s = signal(0);
+  const t = signal(0);
+  const c = signal(0);
+  const a = computed(() => (read(s) > 1 ? 1 : 0));
+  let bRuns = 0;
+  const b = computed(() => {
+    bRuns++;
+    if (read(t) === 9) throw new Error("b");
+    return read(t) > 1 ? 1 : 0;
+  });
+  let mode = 0;
+  let armed = false;
+  const n = computed(() => {
+    if (mode === 0) return compute(a) + compute(b);
+    if (mode === 1) return compute(a);
+    if (armed) {
+      armed = false;
+      // A first mark through n's only edge: one dependency, no cause stored.
+      set(s, 0);
+    }
+    return read(c) + compute(a);
+  });
+  expect(compute(n)).toBe(0);
+  // Two dependencies: b's edge becomes n's cause.
+  set(t, 5);
+  mode = 1;
+  // n runs and cuts b's edge.
+  expect(compute(n)).toBe(0);
+  mode = 2;
+  armed = true;
+  set(s, 5);
+  expect(compute(n)).toBe(0);
+  // n is STALE from its own run; b is no source of n any more.
+  set(t, 9);
+  const runs = bRuns;
+  expect(compute(n)).toBe(0);
+  expect(bRuns).toBe(runs);
 });

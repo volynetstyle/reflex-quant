@@ -902,7 +902,7 @@ describe("audit boundaries Q2 and Q3", () => {
     }
   });
 
-  it("a write during validation is a new change: the demand in progress answers as of its start (P3, D6)", () => {
+  it("a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)", () => {
     // A's run, inside P's validation, writes x after P already checked x.
     const x = signal(0);
     const t = signal(0);
@@ -914,7 +914,8 @@ describe("audit boundaries Q2 and Q3", () => {
     const q = computed(() => [compute(p), read(x)]);
     expect(compute(p)).toBe(0);
     set(t, 1);
-    // P is judged as of the start of its validation; x is read afterwards.
+    // P's walk has already passed x, so the write does not reopen it; q reads
+    // x afterwards and sees the new value.
     expect(compute(q)).toEqual([0, 1]);
     // The write made work owed: the next demand observes it.
     expect(compute(p)).toBe(1);

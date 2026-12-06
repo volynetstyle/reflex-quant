@@ -18,6 +18,7 @@ const K = "kernel.ts";
 const T = "kernel.ts";
 const H = "host.ts";
 const I = "index.ts";
+const G = "graph.ts";
 
 // Causal certificate (Node.witness with witness.to === node): the edge whose mark alone made a node
 // STALE. Ablations below remove one condition that keeps it a proof; the
@@ -91,6 +92,8 @@ export const mutants = [
     [K, "    if (!settled(w)) return w;", "    if ((w.from.flags & Flag.Pending) !== 0) return w;"]],
   ["interrupted-mark-keeps-cause", "causal certificate: a mark of an interrupted node is not its only open question (D8)",
     [K, "            (f & Flag.Unverified) === 0 &&\n", ""]],
+  ["unlink-keeps-cause", "causal certificate: an unlinked edge takes its cause along, so a cause is always a dependency (T1, D1)",
+    [G, "  if (e.to.witness === e) e.to.witness = null;\n", ""]],
   ["claim-keeps-cause", "witness: a slot displaces a cause for good; giving it back would make it some source's slot",
     [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", "  if (cell !== null) stack[top++] = cell;"]],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
@@ -341,6 +344,9 @@ if (process.argv.includes("--validation")) {
     ["second-cause-keeps-certificate", evidence, "a second cause leaves no single cause to validate from (D1)"],
     ["interrupted-mark-keeps-cause", evidence, "a mark after an interrupted validation does not cover what that one still owes (D8)"],
     ["exit-keeps-old-cause", evidence, "a cause left from an interrupted validation does not certify a later one (D8)"],
+    ["settled-cause-unversioned", evidence, "a cause another demand resolved as changed still makes its node run (P1)"],
+    ["unlink-keeps-cause", evidence, "a cause its own run cuts does not certify a later validation (T1, D1)"],
+    ["unlink-keeps-cause", evidence, "a cause a run cut is not left for a later single-dependency mark (T1, D1)"],
     ["cause-displaces-slot", witness, "a first mark during an indexed run leaves the reader's slot in place"],
     ["start-takes-slot", witness, "a source holding its reader's slot is validated from its first dependency"],
     ["claim-keeps-cause", witness, "an indexed run drops a cause it displaces instead of giving it back"],

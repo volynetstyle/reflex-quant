@@ -43,9 +43,11 @@ export interface Node {
    *   It is kept across waves, so a later wave through the same edge stores
    *   nothing.
    * A slot displaces a cause, never the reverse: the cause is only an
-   * optimization. Dropped when the edge is unlinked, so that it retains
-   * nothing (S4). The certificate's soundness does not rest on that:
-   * UNCERTIFIED and `advance` decide whether a cause is trusted.
+   * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
+   * cause is always one of this node's dependencies. `advance` relies on
+   * that: a cut cause would keep its authority and send a validation to a
+   * former source (T1, D1). The drop also retains nothing (S4).
+   * UNCERTIFIED decides whether a live cause is trusted.
    */
   witness: Edge | null;
 }
@@ -241,6 +243,7 @@ export function settleDeps(c: Node): void {
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
 
+  // A cause leaves with its edge: `advance` trusts only a dependency.
   if (e.to.witness === e) e.to.witness = null;
 
   const s = e.from;
