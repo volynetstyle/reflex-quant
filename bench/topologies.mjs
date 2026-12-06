@@ -139,6 +139,10 @@ function sheet(api, R, zeroB) {
   for (let j = 0; j < R; j++) {
     const prev = run[j - 1];
     run.push(api.computed(() => ((prev ? api.compute(prev) : 0) + api.compute(C[j])) & SMI));
+    // Built bottom-up: the first read must not nest R user callbacks. With
+    // interpreter frames (before tier-up, e.g. on a loaded runner) a lazy
+    // R = 2000 chain exceeds Node's default stack.
+    api.compute(run[j]);
   }
   let acc = 0;
   for (const x of D) api.effect(() => void (acc = (acc + Math.floor(api.compute(x) * 1e6)) & SMI));
