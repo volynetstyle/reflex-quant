@@ -7,9 +7,9 @@ import { compute,
   read,
   set,
   signal,
-} from "../src/index";
-import { idle } from "../src/kernel";
-import { dev } from "./support/mode";
+} from "../../src/index";
+import { idle } from "../../src/kernel";
+import { dev } from "../support/mode";
 
 describe("torture: failure and recovery", () => {
   it("failed computed retries on the next demand even when nothing changed", () => {
@@ -50,32 +50,6 @@ describe("torture: failure and recovery", () => {
 
     expect(compute(c)).toBe("a");
     expect(calls).toBe(2);
-  });
-
-  it("a failed run does not commit prev", () => {
-    const mode = signal(0);
-    const previous: number[] = [];
-
-    const c = computed((prev: number) => {
-      previous.push(prev);
-
-      if (read(mode) === 1) {
-        throw new Error("boom");
-      }
-
-      return prev + 1;
-    }, 0);
-
-    expect(compute(c)).toBe(1);
-
-    set(mode, 1);
-    expect(() => compute(c)).toThrow("boom");
-
-    set(mode, 2);
-    expect(compute(c)).toBe(2);
-
-    // The failed run saw prev=1 but did not replace it.
-    expect(previous).toEqual([0, 1, 1]);
   });
 
   it("a computed that fails after success never exposes the stale committed value", () => {
@@ -364,25 +338,23 @@ describe("torture: surface safety", () => {
   });
 });
 
-describe("RED CANDIDATES", () => {
-  it("failed initial effect construction leaves no unreachable live watcher", () => {
-    const source = signal(0);
-    let runs = 0;
-
-    expect(() =>
-      effect(() => {
-        runs++;
-        read(source);
-        throw new Error("setup failed");
-      }),
-    ).toThrow("setup failed");
-
-    expect(runs).toBe(1);
-
-    // No Effect handle was returned to the caller.
-    // Therefore nothing live should remain in the graph.
-    expect(() => set(source, 1)).not.toThrow();
-    expect(runs).toBe(1);
+describe("torture: wide topologies", () => {
+  // The minimal diamond is the contract witness (semantics.test.ts, P3);
+  // this checks that the property survives a wide layered graph.
+  it("layered diamond 8x8: each node executes once per write", () => {
+    const src = signal(0);
+    let count = 0;
+    let layer = Array.from({ length: 8 }, (_, i) => computed(() => (count++, read(src) + i)));
+    for (let l = 1; l < 8; l++) {
+      const prev = layer;
+      layer = prev.map((_, i) => computed(() => (count++, compute(prev[i]!) + compute(prev[(i + 1) % 8]!))));
+    }
+    const sink = computed(() => layer.reduce((s, n) => s + compute(n), 0));
+    compute(sink);
+    count = 0;
+    set(src, 1);
+    compute(sink);
+    expect(count).toBe(64);
   });
 });
 

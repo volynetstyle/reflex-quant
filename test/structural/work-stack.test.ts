@@ -1,8 +1,8 @@
 // Representation tests: exercise indexed runs directly so scan heuristics
 // cannot make a supposed slot-restoration witness skip the index entirely.
 import { describe, expect, it } from "vitest";
-import { Flag } from "../src/graph";
-import type { Node } from "../src/graph";
+import { Flag } from "../../src/graph";
+import type { Node } from "../../src/graph";
 import {
   dispose,
   idle,
@@ -12,8 +12,8 @@ import {
   read,
   stackLength,
   write,
-} from "../src/kernel";
-import { checkGraph, deps, indexAfter, slotOf } from "./support/graph";
+} from "../../src/kernel";
+import { checkGraph, deps, indexAfter, slotOf } from "../support/graph";
 
 const signal = (value: number) => createNode(null, value, 0);
 const computed = (fn: () => unknown) => createNode(fn, undefined, Flag.Dirty);

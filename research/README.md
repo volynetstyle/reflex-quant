@@ -45,7 +45,7 @@ may coalesce. A later delivered invalidation retries the full committed
 frontier with the latest values. The runner checks that causal recovery as
 well as the intermediate coalesced state.
 
-The tests in [watcher-validation.test.ts](../test/watcher-validation.test.ts)
+The tests in [watcher-validation.test.ts](../test/witness/watcher-validation.test.ts)
 check both values of `executionPending` in the independent model, causal
 recovery and cutoff through the public API, an obligation surviving repeated
 failure, and F1 on explicit computed demand. Test-only representation

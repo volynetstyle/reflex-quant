@@ -12,10 +12,10 @@ import {
   signal,
   type Computed,
   type Effect,
-} from "../src/index";
-import type { Edge, Node } from "../src/graph";
-import { idle } from "../src/kernel";
-import { checkGraph, indexAfter, slotOf } from "./support/graph";
+} from "../../src/index";
+import type { Edge, Node } from "../../src/graph";
+import { idle } from "../../src/kernel";
+import { checkGraph, indexAfter, slotOf } from "../support/graph";
 
 const n = (handle: object) => handle as Node;
 
@@ -221,6 +221,10 @@ describe("disposed dependency retention", () => {
       released(e);
     });
     expect(runs).toBe(1);
+    // The queued entry is inert: a later write does not revive the watcher.
+    set(source, 2);
+    expect(runs).toBe(1);
+    expect(n(source).firstSub).toBe(null);
     checkGraph([n(e), n(source)]);
     expect(idle()).toBe(true);
   });

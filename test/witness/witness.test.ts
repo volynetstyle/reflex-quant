@@ -8,10 +8,10 @@
 // their pins stay as the gate for any change that would. A node with one
 // dependency records no cause (T1), so the pins give their nodes two.
 import { expect, it } from "vitest";
-import { Flag } from "../src/graph";
-import type { Node } from "../src/graph";
-import { createNode, idle, read, write } from "../src/kernel";
-import { checkGraph, indexAfter } from "./support/graph";
+import { Flag } from "../../src/graph";
+import type { Node } from "../../src/graph";
+import { createNode, idle, read, write } from "../../src/kernel";
+import { checkGraph, indexAfter } from "../support/graph";
 
 const signal = (value: number) => createNode(null, value, 0);
 const computed = (fn: () => unknown) => createNode(fn, undefined, Flag.Dirty);

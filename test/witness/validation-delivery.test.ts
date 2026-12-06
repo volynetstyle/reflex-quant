@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { Node } from "../src/graph";
-import { slotOf } from "./support/graph";
+import type { Node } from "../../src/graph";
+import { slotOf } from "../support/graph";
 import {
   compute,
   batch,
@@ -10,8 +10,8 @@ import {
   read,
   set,
   signal,
-} from "../src/index";
-import type { Effect } from "../src/index";
+} from "../../src/index";
+import type { Effect } from "../../src/index";
 
 it.each(["changed", "unchanged", "owed", "cleanup throws", "pull throws"])(
   "ends a disposed watcher's validation after the current pull (Q1, %s)",

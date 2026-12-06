@@ -109,6 +109,8 @@ It does **not** mean ownership of multiple effects, cleanups, resources, compone
 
 The host may decide **when** eligible watcher work runs. The kernel decides only **what reactive evidence exists** and when the host must be notified.
 
+**Host precondition: the wake hook is not reentrant.** The kernel calls the hook installed with `onWake` from inside `write` and `mark`, in the middle of a propagation whose flags, witnesses and work stack are not yet consistent. The hook must run no user code and call no kernel operation (read, write, validation, execution, disposal) synchronously; it may only record the watcher for later delivery, as `host.ts` `wake` does. Every soundness argument for the certificate and every tracking bound treats `mark` as one step that user code cannot interleave. The public API installs only the reference host, so no program can break this; a different host must keep it. The development build does not diagnose it.
+
 Do not move scheduling, ownership, or lifecycle policy into the kernel merely because another runtime does so.
 
 ### 3. Surface API
@@ -167,6 +169,21 @@ Do not add a mechanism unless all of the following are recorded:
 
 7. **Evidence**  
    Add the test, structural counter, proof argument, or benchmark that keeps the claim falsifiable.
+
+### Admission on asymptotic separation
+
+A mechanism whose removal breaks no invariant and no bound S1–S8 has no obligation in the sense of item 1. It is not admitted as a consequence of an existing bound, and its record must not present it as one. It may enter the kernel on one ground only:
+
+> There is a semantically admissible family of graphs, the one the mechanism is meant for, on which the runtime evidence it keeps avoids a repeated search or a repeated validation of dependencies, and on which the baseline and the candidate have different asymptotic cost.
+
+- The separation is proved, not measured: an upper bound for the candidate, and a lower bound or an explicit worst case for the baseline, with the input size, the unit of work and what is excluded.
+- An experimental advantage at fixed graph sizes is not enough on its own.
+- The kernel stays correct without the mechanism, and its record says so.
+- Benchmarks answer the next question: whether constant overheads, including those on the negative controls, have eaten the separation in this implementation.
+
+Items 2–7 still apply, with the asymptotic family in place of the obligation. The chain of evidence is: semantic necessity (what the contract makes the runtime decide) → runtime evidence (what must be kept to decide it cheaply) → asymptotic separation (a proved difference in cost on the admissible family) → empirical viability (benchmarks and negative controls).
+
+Example: the causal certificate. On a computed with d committed dependencies whose STALE comes from one marked edge, the ordered D1 walk checks Θ(d) edges, and without the identity of that edge any validator needs d inspections in the worst case. With the certificate the walk at that node does O(1) checks in the number of other, settled dependencies (at most 4 in the current kernel's accounting, an implementation remark rather than the claim). Removing it leaves the kernel correct (research/LOG.md, "Causal certificate" and "Certificate soundness and contract wording").
 
 If no semantic or structural witness exists, reject the mechanism from the derived core.
 

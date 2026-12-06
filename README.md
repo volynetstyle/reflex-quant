@@ -256,9 +256,9 @@ was returned is an established effect and follows the recovery rule above.
 When a batch or drain encounters multiple errors, the first error is preserved
 while required deferred deliveries are processed.
 
-A write made during a computation or validation is a new change. A validation
-already in progress can answer as of its start; subsequent work observes the
-write. See the [contract](https://github.com/volynetstyle/reflex-quant/blob/main/CONTRACT.md)
+A write made during a computation or validation is a new change. A pass in
+progress keeps what it has already observed: it sees the write only through a
+source it reaches afterwards, and otherwise subsequent work observes it. See the [contract](https://github.com/volynetstyle/reflex-quant/blob/main/CONTRACT.md)
 for the precise failure and in-pass invalidation rules.
 
 A computation must not demand a node whose execution or validation is already

@@ -1,11 +1,11 @@
-// Level 1: observable semantics through the public API.
+// Contract layer (test/README.md): observable semantics through the public API.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, dispose, effect as watch, read, peek, set, signal, untracked, type Computed, type Effect } from "../src/index";
-import { idle } from "../src/kernel";
-import { Flag, type Node } from "../src/graph";
-import { checkGraph } from "./support/graph";
-import { dev } from "./support/mode";
-import { foundRepeat, prefixRepeat } from "./support/p5";
+import { compute, batch, computed, dispose, effect as watch, read, peek, set, signal, untracked, type Computed, type Effect } from "../../src/index";
+import { idle } from "../../src/kernel";
+import { Flag, type Node } from "../../src/graph";
+import { checkGraph } from "../support/graph";
+import { dev } from "../support/mode";
+import { foundRepeat, prefixRepeat } from "../support/p5";
 
 /** An effect plus its disposer, the shape these tests were written in. */
 const effect = (fn: () => void | (() => void)): (() => void) => {
@@ -48,22 +48,6 @@ describe("propagation", () => {
     set(a, 2);
     expect(seen).toEqual(["2+3", "4+6"]);
     expect(runs).toEqual({ b: 1, c: 1, d: 1 });
-  });
-
-  it("layered diamond 8x8: each node executes once per write", () => {
-    const src = signal(0);
-    let count = 0;
-    let layer = Array.from({ length: 8 }, (_, i) => computed(() => (count++, read(src) + i)));
-    for (let l = 1; l < 8; l++) {
-      const prev = layer;
-      layer = prev.map((_, i) => computed(() => (count++, compute(prev[i]!) + compute(prev[(i + 1) % 8]!))));
-    }
-    const sink = computed(() => layer.reduce((s, n) => s + compute(n), 0));
-    compute(sink);
-    count = 0;
-    set(src, 1);
-    compute(sink);
-    expect(count).toBe(64);
   });
 
   it("cutoff: an unchanged computed stops propagation", () => {
@@ -902,7 +886,7 @@ describe("audit boundaries Q2 and Q3", () => {
     }
   });
 
-  it("a write during validation is a new change: the demand in progress answers as of its start (P3, D6)", () => {
+  it("a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)", () => {
     // A's run, inside P's validation, writes x after P already checked x.
     const x = signal(0);
     const t = signal(0);
@@ -914,7 +898,8 @@ describe("audit boundaries Q2 and Q3", () => {
     const q = computed(() => [compute(p), read(x)]);
     expect(compute(p)).toBe(0);
     set(t, 1);
-    // P is judged as of the start of its validation; x is read afterwards.
+    // P's walk has already passed x, so the write does not reopen it; q reads
+    // x afterwards and sees the new value.
     expect(compute(q)).toEqual([0, 1]);
     // The write made work owed: the next demand observes it.
     expect(compute(p)).toBe(1);

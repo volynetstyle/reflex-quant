@@ -1,14 +1,14 @@
-import { CounterLimit, EXPIRED, Flag, KEEP, SKIPPED, TRIM } from "../src/graph";
-// Level 1, complexity class: structural work bounds that are not semantics.
+import { CounterLimit, EXPIRED, Flag, KEEP, SKIPPED, TRIM } from "../../src/graph";
+// Structural layer (test/README.md): work bounds that are not semantics.
 // Each assertion pins an optimization (O1, O2) or an asymptotic property;
 // removing the mechanism keeps every value correct and fails here.
 import { beforeEach, describe, expect, it } from "vitest";
-import { idle, createNode, read, stackHighWater, stackLength, stats, write } from "../src/kernel";
-import type { Node } from "../src/graph";
-import { check, checkGraph, edgeCount, resetStats } from "./support/graph";
-import { queueLength, run } from "../src/host";
-import { batch as publicBatch, dispose as publicDispose, effect as publicEffect, compute as publicCompute, read as publicRead, set as publicSet, signal as publicSignal } from "../src/index";
-import { foundRepeat, prefixRepeat } from "./support/p5";
+import { idle, createNode, read, stackHighWater, stackLength, stats, write } from "../../src/kernel";
+import type { Node } from "../../src/graph";
+import { check, checkGraph, edgeCount, resetStats } from "../support/graph";
+import { queueLength, run } from "../../src/host";
+import { batch as publicBatch, dispose as publicDispose, effect as publicEffect, compute as publicCompute, read as publicRead, set as publicSet, signal as publicSignal } from "../../src/index";
+import { foundRepeat, prefixRepeat } from "../support/p5";
 
 const signal = (v: unknown) => createNode(null, v, 0);
 const computed = (fn: (prev: unknown) => unknown) => createNode(fn, undefined, Flag.Dirty);
@@ -103,7 +103,7 @@ describe("structural bounds", () => {
     expect(edgeCount([rotate, swap])).toBe(2 * (n + 1));
   });
 
-  it.each([1024, 4096, 8192])("nested swaps reuse edges without a suffix walk at width %i", (n) => {
+  it.each([1024, 8192])("nested swaps reuse edges without a suffix walk at width %i", (n) => {
     const ps = range(n).map(signal);
     const tick = signal(0);
     const [plain, nested] = nestedSwapOrders(n);

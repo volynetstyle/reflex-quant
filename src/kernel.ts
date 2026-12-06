@@ -48,6 +48,10 @@ let wake: (w: Node) => void = () => {};
  * The host deduplicates notifications for watchers a write or mark reaches.
  * A push can stop at an already stale computed before reaching a watcher
  * whose previous check failed (D7).
+ *
+ * Precondition (ARCHITECTURE.md, host policy): `fn` runs inside `write` and
+ * `mark`, mid-propagation. It must run no user code and call no kernel
+ * operation synchronously; it may only record the watcher.
  */
 export function onWake(fn: (w: Node) => void): void {
   wake = fn;

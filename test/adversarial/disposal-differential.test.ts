@@ -2,11 +2,11 @@
 // property that functional observations alone cannot detect.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import type { Expr, Op } from "../reference/reflex/test/differential/api";
-import { Flag } from "../src/graph";
-import { idle } from "../src/kernel";
-import { checkGraph } from "./support/graph";
-import { brief, quantNodes, runThreeWay } from "./support/machines";
+import type { Expr, Op } from "../../reference/reflex/test/differential/api";
+import { Flag } from "../../src/graph";
+import { idle } from "../../src/kernel";
+import { checkGraph } from "../support/graph";
+import { brief, quantNodes, runThreeWay } from "../support/machines";
 
 const disposalPrograms = fc
   .record({
