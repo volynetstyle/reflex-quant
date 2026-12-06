@@ -15,9 +15,8 @@
 //   move-later        one source moved d places later: two misses, was d
 //   burst-waves       one wave of W effects, then four of one effect: the
 //                     ring's give-back policy (LOG 48)
-import { range } from "./scaling.mjs";
+import { range, SMI } from "./scaling.mjs";
 
-const SMI = 0x3fffffff;
 const L = 1024;
 
 /** A computed that reads `ps` in the order `orders[tick & 1]`. */

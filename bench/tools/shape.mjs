@@ -2,10 +2,10 @@
 // timing, so V8 traces (deopts, field generalizations, inlining) can be read
 // from a steady state. Shape facts are deterministic; timing stays on CI.
 //
-//   node --trace-deopt --trace-generalization bench/shape.mjs <bundle-dir> <scenario> [steps]
+//   node --trace-deopt --trace-generalization bench/tools/shape.mjs <bundle-dir> <scenario> [steps]
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { scenarios } from "./scenarios.mjs";
+import { scenarios } from "../scenarios.mjs";
 
 const [dir, id, steps = "20000"] = process.argv.slice(2);
 const api = await import(pathToFileURL(path.join(path.resolve(dir), "index.mjs")).href);

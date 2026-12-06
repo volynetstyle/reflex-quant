@@ -62,7 +62,7 @@ const dirty = (cwd, paths) => {
 };
 
 await bundle("quant", quantAdapter);
-// Same code, original identifiers: for V8 shape traces (bench/shape.mjs).
+// Same code, original identifiers: for V8 shape traces (bench/tools/shape.mjs).
 await bundle("quant-readable", quantAdapter, { readable: true });
 await bundle("quant-stats", path.join(root, "bench/adapters/quant-stats.mjs"), { stats: true });
 manifest.quant = { source: "src", version: require("./package.json").version, commit: revision(root), dirty: dirty(root, ["src"]), minifier: `esbuild ${esbuild.version}` };

@@ -3372,3 +3372,48 @@ detects?
   `no-suffix-scan` 7→6, `no-defer` 7→6, `no-skip-marker` 11→10,
   `no-skipped-accept` 5→4 (the width-4096 sample), `construction-commits`
   5→4. `research/mutants.json` is regenerated against 259 tests.
+
+## Bench layers: one program, one definition (2026-12-07)
+
+**Question:** can the benchmark workloads be grouped by what each is
+evidence of, their duplicates removed and the harness made faster, without
+changing any measured program?
+
+- **Layers.** `bench/README.md` now names the layer of every suite: gate,
+  comparison, growth, mechanism, cost model, trade-off, application,
+  isolated probe, tools. Diagnostic programs that produce no evidence of
+  their own (`feedback`, `inlining`, `shape`, `sub-churn`, `history`,
+  `adapter-ab`) moved to `bench/tools/`. The README also states when a
+  workload may go: the same program with the same parameters (equal
+  verification traces, not only equal counters), timed in CI against the
+  same runtimes, not a same-runner reference, not a published series.
+- **Signatures.** Every scenario of every suite (262) was run once for its
+  verification trace on quant, Reflex and alien-signals and once for
+  Quant's structural counters. Equal counters were common and mostly not
+  duplicates: `settled-cause@N` and the `move-*` plateaus are equal across
+  sizes because that is their evidence, `chain-cutoff@4N` and
+  `diamonds@N` differ in causes per join, `track.swap-1` and
+  `track.link-shared-1` in subscriber position.
+- **Removed (2 mechanisms).**
+  - `push.effects-1000`: the same program as `scenarios`
+    `fan-out.effects-1000`, with the same trace on every runtime. The
+    surface A/B probe now times `fan-out.effects-1000` in its place.
+  - `pull.validate-wide-256`: the same program as `scaling`
+    `validate-wide@256` (same callback work and counters); its result also
+    added the run counter, which the trace already counts.
+- **Shared, not copied.** `track.link-fanout-256` and
+  `track.replace-all-256` take the `tradeoffs` builders (`link-fanout`,
+  `replace-all-k1` at 256); their traces are byte-identical. `range`,
+  `permutation` and `SMI` have one definition (`scaling.mjs`).
+- **Gap closed.** The `tradeoffs` suite (50 cells, the basis of
+  `research/TRADEOFFS.md`) was verified by no check; `check:bench` now
+  verifies it, and a gate test requires the preflight to cover every suite.
+- **Faster preflight.** Verification runs each runtime/scenario pair in its
+  own fresh process as before, but `--jobs` of them at a time (default:
+  available parallelism); it finishes before the first timed process, and
+  timing still runs one process at a time. `check:bench` on a 12-thread
+  laptop: 98 s before, 33 s after, now including `tradeoffs`.
+- **Result.** Of 786 verification traces, the 780 of kept ids are
+  byte-identical before and after on all three runtimes, and the
+  structural counters of all 260 kept ids are identical. The suites hold
+  262 → 260 workloads.

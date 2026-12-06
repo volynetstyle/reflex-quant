@@ -1,4 +1,4 @@
-// Correctness preflight: all public suites and cost cells, without timings.
+// Correctness preflight: every suite and every cost cell, without timings.
 // Node subprocesses and argument arrays work on Windows, macOS and Linux.
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -9,8 +9,16 @@ const args = process.argv.slice(2);
 const main = args.indexOf("--main");
 run("bench/build.mjs", main < 0 ? [] : args.slice(main, main + 2));
 run("bench/cost/build.mjs");
-for (const suite of ["mechanisms", "scenarios", "scaling", "topologies"]) {
-  run("bench/run.mjs", ["--suite", suite, "--verify-only", ...(args.includes("--smoke") ? ["--only", suite === "scaling" ? "^shuffle@16$" : suite === "mechanisms" ? "^read.signal$" : suite === "topologies" ? "^topo.profile-chain$" : "^static.read-clean$"] : [])]);
+// Every suite that a report or a research note measures; --smoke keeps one cell each.
+const smoke = {
+  mechanisms: "^read\\.signal$",
+  scenarios: "^static\\.read-clean$",
+  scaling: "^shuffle@16$",
+  topologies: "^topo\\.profile-chain$",
+  tradeoffs: "^swaps@1$",
+};
+for (const [suite, cell] of Object.entries(smoke)) {
+  run("bench/run.mjs", ["--suite", suite, "--verify-only", ...(args.includes("--smoke") ? ["--only", cell] : [])]);
 }
 const probes = process.argv.includes("--smoke")
   ? ["leaf", "decompose"]

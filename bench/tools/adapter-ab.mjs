@@ -1,7 +1,7 @@
 // Compare the last wrapper-based suite with native operations, using today's
 // exact runtime sources and dependencies for both. Only CI timings are results.
 //
-// node bench/adapter-ab.mjs [--suite mechanisms|scenarios|scaling]
+// node bench/tools/adapter-ab.mjs [--suite mechanisms|scenarios|scaling]
 //   [--only <regex>] [--rounds 9] [--baseline <commit>] [--out <file>]
 //   [--verify-only]
 //
@@ -15,9 +15,9 @@ import { arch, cpus, platform, release } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
-import { suites } from "./suites.mjs";
+import { suites } from "../suites.mjs";
 
-const root = path.resolve(import.meta.dirname, "..");
+const root = path.resolve(import.meta.dirname, "../..");
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
   const index = args.indexOf(name);

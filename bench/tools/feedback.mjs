@@ -2,9 +2,9 @@
 // workload, not a test that pins compiler heuristics. Trace runs are not
 // timing runs. Examples (after build):
 // node --trace-deopt --trace-generalization --trace-elements-transitions \
-//   bench/feedback.mjs .cache/release/inspect.js indexed 3000 12000
+//   bench/tools/feedback.mjs .cache/release/inspect.js indexed 3000 12000
 // node --trace-turbo --trace-turbo-filter=unindex --trace-turbo-path=<dir> \
-//   bench/feedback.mjs .cache/release/inspect.js indexed 2000 5000
+//   bench/tools/feedback.mjs .cache/release/inspect.js indexed 2000 5000
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -13,7 +13,7 @@ const [bundle, profile = "indexed", warm = "3000", count = "12000"] =
 const profiles = ["indexed", "deep", "fanout", "lifecycle", "values", "errors"];
 if (!bundle || !profiles.includes(profile)) {
   throw new Error(
-    `usage: node bench/feedback.mjs <bundle> <${profiles.join("|")}> [warmup] [steps]`,
+    `usage: node bench/tools/feedback.mjs <bundle> <${profiles.join("|")}> [warmup] [steps]`,
   );
 }
 const warmup = Number(warm);

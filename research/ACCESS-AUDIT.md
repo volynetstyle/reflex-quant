@@ -56,7 +56,7 @@ The clean read path itself is unchanged. In the production source:
 
 ## Compiler feedback
 
-The name-retaining production twins were traced with `bench/feedback.mjs`:
+The name-retaining production twins were traced with `bench/tools/feedback.mjs`:
 `deep` for `verify`/`mark`, `indexed` for `miss`, 2,000 warmup and 5,000
 subsequent steps. Compare `V8.TFEarlyOptimization`, not different lowering
 phases. Traces are separate from timing runs.

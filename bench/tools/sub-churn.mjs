@@ -2,7 +2,7 @@
 // rarely under a fast rotation of short ones. A removed edge that still points
 // at younger subscribers keeps them alive across scavenges: watch peakMB and scav.
 //
-//   node --expose-gc bench/sub-churn.mjs [bundle-dir]   (LONG=1 PERIOD=20000)
+//   node --expose-gc bench/tools/sub-churn.mjs [bundle-dir]   (LONG=1 PERIOD=20000)
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { PerformanceObserver } from "node:perf_hooks";

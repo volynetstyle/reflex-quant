@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { assertEquivalent, integer, median, option, pairedRatio, randomOf, roundOrder, sha256, shuffle, summarize, verificationKey, verifyBundles, verifyScenario } from "./protocol.mjs";
+import { assertEquivalent, integer, median, option, pairedRatio, pool, randomOf, roundOrder, sha256, shuffle, summarize, verificationKey, verifyBundles, verifyScenario } from "./protocol.mjs";
 import { families } from "./scaling.mjs";
 import { suites } from "./suites.mjs";
 
@@ -88,6 +88,29 @@ test("CI matrices cover every public workload exactly once", () => {
   const shards = [...workflow.matchAll(/\{ name: [\w-]+, only: ("[^"]+") \}/g)].map((m) => new RegExp(JSON.parse(m[1])));
   for (const scenario of suites.mechanisms) assert.equal(mechanisms.filter((m) => scenario.id.startsWith(m + ".")).length, 1, scenario.id);
   for (const scenario of suites.scenarios) assert.equal(shards.filter((re) => re.test(scenario.id)).length, 1, scenario.id);
+});
+
+test("the verification pool keeps item order and bounds concurrency", async () => {
+  let running = 0, peak = 0;
+  const results = await pool([5, 1, 4, 2, 3], 2, async (x) => {
+    peak = Math.max(peak, ++running);
+    await new Promise((resolve) => setTimeout(resolve, x));
+    running--;
+    return x * 10;
+  });
+  assert.deepEqual(results, [50, 10, 40, 20, 30]);
+  assert.equal(peak, 2);
+  await assert.rejects(pool([1], 4, async () => { throw new Error("worker failed"); }), /worker failed/);
+});
+
+test("the preflight verifies every suite, and no suite repeats an id", () => {
+  const script = readFileSync(path.resolve(import.meta.dirname, "../scripts/check-bench.mjs"), "utf8");
+  const smoke = script.match(/const smoke = \{([^}]+)\}/);
+  assert.ok(smoke, "expected the preflight's suite table");
+  const verified = [...smoke[1].matchAll(/^\s*([\w-]+):/gm)].map((m) => m[1]);
+  // cost is verified probe by probe (cost/run.mjs); alien-rs in its own workflow.
+  assert.deepEqual(verified.sort(), Object.keys(suites).filter((s) => s !== "cost" && s !== "alien-rs").sort());
+  for (const [name, list] of Object.entries(suites)) assert.equal(new Set(list.map((s) => s.id)).size, list.length, name);
 });
 
 function fixture(t) {
