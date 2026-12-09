@@ -1172,7 +1172,7 @@ evidence.
 
 ---
 
-## 10. R4: third stage (goal only, no proof)
+## 10. R4: third stage (open; R4-D1 defined, no proof yet)
 
 The question: does the algebra compose **orthogonal** evidence dimensions
 correctly?
@@ -1203,6 +1203,80 @@ correctly?
   - Rank validity after a failed attempt, which depends on provenance.
 - **Success criterion.** Either the product is sound with componentwise
   transitions, or there is an explicit cross-term with its own gate audit.
+
+### 10.1 R4-D1: reference provenance model
+
+One consumer `c` (a computed or a watcher), sources from a type `S` with
+decidable equality. No versions, no writes, no nesting: versions are R1's
+dimension and enter at the composition step (R4-T3); writes do not change
+provenance, so decisions about a write are stated for a source, not as
+events. As in R1, the reference is stated over the **history**, not
+through an encoding.
+
+**Events.** `start` (an execution of `c` begins), `read s`, `ok` (the
+execution returns and commits), `fail` (it throws), `unlink s` (the pair
+`(s, c)` is removed), `dispose` (of `c`).
+
+**Admissible histories.** `start` only when no execution is open and `c` is
+not disposed; `read`, `ok`, `fail` only inside an open execution; `dispose`
+once. A disposed `c` may still finish an open execution (W3).
+
+**Reference quantities**, each read off the history:
+
+| quantity | meaning | contract |
+|---|---|---|
+| `committed h` | the reads of the last execution that ended in `ok`, in first-read order, minus pairs unlinked since | T1, D1, P4, D8 |
+| `lastFailed h` | the reads of the last finished execution if it ended in `fail`, minus pairs unlinked since; empty if it ended in `ok` | F3 |
+| `current h` | the reads of the open execution so far, in first-read order | P5, T1 |
+| `phase h` | idle, running (an execution is open), or disposed | F1, W3 |
+
+All three lists are empty once `c` is disposed. Repeat reads do not add an
+entry (T2).
+
+**Decisions** the evidence must support:
+
+| decision | definition | contract |
+|---|---|---|
+| `Q_wake(s)` | idle, and `s ∈ committed ∪ lastFailed` | F3; T1 after `ok` |
+| `Q_owe(s)` | running, and `s ∈ current`: a committed change to `s` now leaves `c` owing another execution | P5, W2 |
+| `Q_val` | `committed`, in order | P4, D7, D8 |
+| commit | `committed := current` | T1 |
+| failure | `committed` kept, `lastFailed := current` | F1, F3 |
+
+S5 is a structural bound: whatever a representation keeps for `c` must be
+O(`|committed| + |lastFailed| + |current|`), independent of the number of
+failures.
+
+**Interpretive assumptions** (each to be confirmed or replaced at review):
+
+- **R4-A1.** A read that threw is a read for relations, so it is among
+  F3's "last-attempt reads", and not an observation (F2), so it fixes no
+  version. If false, a watcher that failed on a throwing computed could not
+  wake through it.
+- **R4-A2.** F3's "cold" means the watcher owes execution: its run was
+  owed, and the failure does not discharge that (F4), as F1 says for a
+  computed. This matters only for the composition with R1.
+- **R4-A3.** `unlink s` removes the pair from every component (W3: no ghost
+  relations; T1: dropped branches). Whether a later read of a disposed
+  source creates the pair again is outside R4-D1.
+- **R4-A4.** During an open execution, "last-attempt reads" still names the
+  last finished failed execution. Whether that matters is R4-T1's question.
+
+**Predictions for R4-T1 and R4-T2 (not claimed).**
+
+- `lastFailed` is dead while an execution is open: no decision during the
+  execution or at its end reads it, so `lastFailed` and `current` can share
+  one slot.
+- Per relation, the decisions need three classes at idle
+  (`committed`, `lastFailed ∖ committed`, none) and four while running
+  (`committed ∩ current`, `current ∖ committed`, `committed ∖ current`,
+  none). A committed relation re-read by an execution that then fails
+  needs no memory of that attempt for these decisions.
+- Identity is a function of provenance (`live = committed ∨ lastFailed ∨
+  current`). So `A_id × A_prov` is a reduced product, and identity's own
+  transitions at `ok` and `fail` (pruning) read provenance: the two do not
+  act as independent automata. The question for R4-T2 is whether this
+  cross-term is only this projection.
 
 ---
 
@@ -1308,7 +1382,11 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-T2.10 **(proved, `R2b/SetWalk.lean`)** | `M_R2b(d)`, the pair `(M_ranked, Set(S))`: the kernel holds S as an enumerable list (`elist`, appended in mark order, a relation appended only if its mark bit was clear, so each relation once: `ListSound`), `member k` reads an entry's rank; S is sound (every unmarked relation settled and unchanged); for correctness, a `Faithful` oracle | the constructive strategy enumerate → order by rank → D1 validation, with marks arriving during the walk: after an `unchanged` pull it reads the appended entries; a mark at a rank after the cursor joins the todo, one at or before it does not. (a) Correct: the reference's verdict, `obs` and final state (`t2_10_correct`, via `evFrom` and `ev_equiv`). (b) Order: the read-order positions it acts on never decrease (`t2_10_order`); every mark, old or new, is in the final list, where L-T2.11's `U_next` reads it (`t2_10_kept`). (c) Cost, for every oracle: with k the evidence size at the end of the pass (S plus the relations first marked during it), ≤ k state probes, ≤ k pulls, ≤ k + 1 + #pulls list reads, ≤ 4k + 1 actions (`t2_10_cost`). Ordering costs no probes: ranks are identities here, and keeping the todo ordered (O(k log k) with a heap) is strategy-internal RAM work, outside the probe model (gate G-compute) | query complexity | — | general |
 | L-T2.11 **(proved, `R2b/Continuation.lean`)** | `M_R2b(d)`, a `Faithful` oracle (a settled relation changes only together with a mark), the reference pass at cursor i, `pull(eᵢ)` | continuation equivalence: validating only `U_next = Prefix(i) ∪ marks`, in read order, with marks added as they come, gives D8's full ordered revalidation's verdict, `obs` and final state. The proof does not use the pull's outcome; D8 is the throw case | semantic + abstraction soundness | a configuration where a skipped relation would have been pulled | general |
 | (not admitted) H-ord | `M_linked` | Ω(d) to order k ≥ 2 members | — | — | not claimed; a statement about `M_linked` only |
-| (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance | query complexity | — | after L-T2.1–L-T2.11, and after gate G-slots |
+| (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance. Returning to it also requires the **evidence lifecycle**: in `M_R2b` `mark` and `elist` only grow, which proves one validation episode but is not a steady state (over a long life k → d and the sparse bound is lost). Define acquire/mark → validate → consume/revoke, and prove that cleaning the list keeps it sound (it composes with L-T2.6's revoke and O8). Not a separate gate: part of L-T2.12 | query complexity | — | after R4, after gates G-slots, G-identity and G-compute, with the evidence lifecycle |
+| R4-D1 **(defined, `formal/QuantEvidence/R4/Model.lean`)** | one consumer, sources `S` | reference provenance model over histories: `committed`, `lastFailed`, `current`, `phase`; decisions `Q_wake`, `Q_owe`, `Q_val`; assumptions R4-A1 to R4-A4 (§10.1) | definition | — | — |
+| R4-T1 | `R4-D1` | which per-relation distinctions each decision needs (Nerode classes of the reference, per phase), and a finite-state evidence that maintains them | semantic | a decision that needs a distinction the evidence drops | general |
+| R4-T2 | `R4-T1` | the product hypothesis: `A_id × A_prov`, componentwise transitions or an explicit cross-term with its own gate audit | abstraction soundness | — | general |
+| R4-T3, R4-T4 | `R4-T1`, R1, R2 | first observation with provenance (which version a post-failure validation compares against); rank with provenance (O6) | semantic | — | after R4-T2 |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (gate) G-identity | `M_linked`, H-ord | in `M_R2b` (and `M_R2a`) a relation's identity is its read-order position, so rank access is free and the model is `M_ranked`/`M_dense` by construction. Any claim about `M_linked` (H-ord, the `(M_linked, Single)` side of L-T2.12) needs an opaque identity type, with rank available only through the machine's capabilities | definition | — | before H-ord or L-T2.12 |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
@@ -1325,7 +1403,12 @@ Phase 0 is accepted. No library choice is made here. For each item:
    been reviewed. `Word` (a position or count up to `d`) is R2a's scalar; if
    R2b needs logical versions, they get their own type rather than a wider
    `Word`.
-3. R4 comes after review of R2.
+3. R4 comes after review of R2. **Status (2026-12-09):** R1 closed; the R2
+   semantic and query core (L-T2.1 to L-T2.11) closed; L-T2.12 deferred
+   until the machine-family layer (its row); next is R4, from R4-D1
+   (§10.1). Within R4: the reference model first, then the failure, wake
+   and prune decisions (R4-T1), then the product hypothesis (R4-T2), then
+   the compositions with R1 and R2 (R4-T3, R4-T4).
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
 `M_dense` name machines.)

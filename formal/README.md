@@ -7,7 +7,7 @@ runtime, and nothing in `src/` depends on it.
 - Dependencies: none. No Mathlib.
 - Build: `lake build` in this folder.
 
-Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11.
+Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11. R2's core is closed; L-T2.12 is deferred. Stage 3: R4, from R4-D1 (definitions only).
 
 | file | spec items |
 |---|---|
@@ -33,8 +33,9 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R2b/Temporal.lean` | L-T2.9 (proved): commuting probes, no reopening, ahead / passed / self cases of D6, rerun after a throw |
 | `QuantEvidence/R2b/Continuation.lean` | L-T2.11 (proved): the pass invariant up to the cursor, `Prefix(i) ∪ marks` as a sound continuation, equivalence with D8's full revalidation |
 | `QuantEvidence/R2b/SetWalk.lean` | L-T2.10 (proved): enumerate → order by rank → D1 validation over the evidence list, with marks absorbed by rank during the walk; correctness, monotone cursor, cost ≤ k probes + k pulls + (k + 1 + #pulls) list reads |
+| `QuantEvidence/R4/Model.lean` | R4-D1: the reference provenance model over histories (`committed`, `lastFailed`, `current`, `phase`), admissibility, the decisions `wake`, `owe`, `valSet` |
 
-The `#eval` lines in `R1/Model.lean` are sanity runs, not proofs. There is no
+The `#eval` lines in `R1/Model.lean` and `R4/Model.lean` are sanity runs, not proofs. There is no
 `sorry` and no `native_decide`. Stage 1 theorems use only `propext` and
 `Quot.sound`. Most R2a and R2b theorems also use `Classical.choice`. No proof here
 introduces it: it comes in through core library lemmas about lists and `Fin`
