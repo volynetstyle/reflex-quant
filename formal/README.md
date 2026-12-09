@@ -24,6 +24,7 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/Probe.lean` | L-D7, generic part: probe systems, pure probes, strategies as finite trees, `run`, `cost`, tasks and correctness, `WC`, `C_T` |
 | `QuantEvidence/Machine.lean` | L-D7, machines: the capability record, `M_linked`, `M_ranked`, `M_dense`, maintenance cost |
 | `QuantEvidence/Recover.lean` | L-D8 extensional and operational recoverability |
+| `QuantEvidence/Identity.lean` | gate G-identity: opaque relation identities (equality only), the read order as a `Frontier` (duplicate-free list), `rankOf` / `head` / `next` as meta-functions, renaming, and the positional calibration `R = Fin d` |
 | `QuantEvidence/R2a/Model.lean` | `M_R2a(d)`: `Q_∃`, `Q_first`, abstractions and `γ_U`, the record machine with bounded slots, representation predicates, run-relative legality, `σ_ref` |
 | `QuantEvidence/R2a/LB.lean` | L-T2.1 (proved) for the `OneFact` class; `σ_ref` decides `Q_∃` |
 | `QuantEvidence/R2a/Semantics.lean` | L-T2.2, L-T2.5, L-T2.6 (proved) |

@@ -11,6 +11,7 @@ import QuantEvidence.R1.Theorems
 import QuantEvidence.Probe
 import QuantEvidence.Machine
 import QuantEvidence.Recover
+import QuantEvidence.Identity
 import QuantEvidence.R2a.Model
 import QuantEvidence.R2a.LB
 import QuantEvidence.R2a.Semantics
