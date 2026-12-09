@@ -238,6 +238,10 @@ reading needs one live version per relation (R4-T3). Quant's reading would
 need two on a committed source the run reads after a change: the start
 version and the first observation. That is an argument, not a theorem.
 
+Status: one known runtime conformance gap against the clarified F3/P3
+semantics, captured by an expected-failure contract test. A green CI run
+does not mean the runtime conforms to the contract.
+
 ### Provenance
 
 **Provenance and ID map.** The contract was extracted from the Reflex

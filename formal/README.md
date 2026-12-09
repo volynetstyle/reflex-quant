@@ -7,7 +7,7 @@ runtime, and nothing in `src/` depends on it.
 - Dependencies: none. No Mathlib.
 - Build: `lake build` in this folder.
 
-Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11. R2's core is closed; L-T2.12 is deferred. Stage 3: R4, with R4-D1 and R4-T1 to R4-T3.
+Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11. R2's core is closed; L-T2.12 is deferred. Stage 3: R4, with R4-D1 and R4-T1 to R4-T4.
 
 | file | spec items |
 |---|---|
@@ -37,6 +37,7 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R4/T1.lean` | R4-T1 (proved): the one-slot evidence `(phase, C, T)` computes the reference; exact Nerode classes of the decisions; the failed attempt is dead while running; a committed re-read needs no attempt memory |
 | `QuantEvidence/R4/T2.lean` | R4-T2 (proved): identity as the projection `Live` of provenance; the materialized identity update `stepI`; autonomous at `read`, `fail`, `unlink`, `dispose`, a cross-term exactly at `start` and `ok` |
 | `QuantEvidence/R4/T3.lean` | R4-T3 (proved): versions with provenance. A reference machine for one watcher (v_C, v_S, v_T, v_F, `prepareWatcherRun`; R4-A5 for changes during a failed run); the evidence `(E, D, fresh)` computes it; exact Nerode classes; versions enter as one staleness bit per relation; witnesses for which version is live and for R4-A5's four cases |
+| `QuantEvidence/R4/T4.lean` | R4-T4 (proved): rank with provenance (O6). The rank evidence (memberships, committed rank `rC`, open-execution rank `rT`) represents R4-T1's evidence; exact Nerode classes read through rank comparisons; `rT` is dead at idle; one run needs both orders on `C ∩ T`, and no single rank orders both |
 
 The `#eval` lines in `R1/Model.lean` and `R4/Model.lean` are sanity runs, not proofs. There is no
 `sorry` and no `native_decide`. Stage 1 theorems use only `propext` and
@@ -46,4 +47,5 @@ introduces it: it comes in through core library lemmas about lists and `Fin`
 exception is R4-T1's necessity direction (`t1_nerode`), which argues
 classically itself: from "not every source agrees" to "some source
 disagrees", over an arbitrary source type. R4-T3's necessity direction (`t3_nerode`) argues the same way;
-the rest of R4-T3 takes `Classical.choice` from core lemmas, as above.
+the rest of R4-T3 takes `Classical.choice` from core lemmas, as above. R4-T4's `t4_nerode`
+and `t4_dual` inherit it from `t1_nerode`.

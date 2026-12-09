@@ -1172,7 +1172,7 @@ evidence.
 
 ---
 
-## 10. R4: third stage (open; R4-D1 defined, R4-T1 to R4-T3 proved)
+## 10. R4: third stage (open; R4-D1 defined, R4-T1 to R4-T4 proved)
 
 The question: does the algebra compose **orthogonal** evidence dimensions
 correctly?
@@ -1437,6 +1437,71 @@ source after the execution's first read has seen a change. That reading
 would need two live versions on such a relation. This is an argument, not
 a theorem here.
 
+**R4-T4 (proved): rank with provenance (O6).** Which ordered coordinates
+must a relation carry, when order is kept as ranks compared at use (§9.4,
+`M_ranked`) rather than as a list? R4-D1's ordered decision is `valSet`:
+the committed sources in read order (D1; D6 "in D1 order"; P4, D7). After
+`ok` that is `T` in its order. After `fail` it is still `C` in `C`'s order:
+the failed attempt's reads are not committed sources, and they only wake
+the watcher (F3, D7). The executable spec walks the same set: once the cold
+gate opens it validates the committed frontier in its order, and its
+retry snapshot is only compared, never walked.
+
+The evidence `RE` keeps per relation a membership in `C` and in `T` and two
+ranks: `rC`, the position in the committed frontier, and `rT`, the position
+in the open execution, assigned from a counter at the first read. `ok`
+makes `rT` the committed rank; `fail` keeps `rC` and leaves `rT` unread.
+`RE` represents R4-T1's evidence on every history (`rep_ev`): `rC` ranks
+`C`, and while running `rT` ranks `T`. The decisions see only comparisons
+of ranks, never their values. Two admissible histories are
+indistinguishable exactly when their rank evidences agree on the phase, on
+`C`, on every comparison of `rC` inside `C`, on `C ∪ T` at idle, and while
+running on `T` and every comparison of `rT` inside `T` (`t4_nerode`). Per
+relation:
+
+| phase | relation | ranks the decisions read |
+|---|---|---|
+| idle | committed | `rC` |
+| idle | failed-only | none: membership only |
+| running | `C ∖ T` | `rC` |
+| running | `T ∖ C` | `rT` |
+| running | `C ∩ T` | `rC` and `rT` |
+
+`t4_dual` is the witness: run `C = [a, b]` and `T = [b, a]`. The history
+is told apart from the one with `C` reversed (after `fail`, `valSet` is
+`[a, b]`) and from the one with `T` reversed (after `ok`, `valSet` is
+`[b, a]`), and no single rank per relation orders both `C` and `T`. So an
+evidence with one rank field, overwritten at a relation's first acceptance
+in each attempt, holds `T`'s order on `C ∩ T` once the run has re-read
+them, and after a failure it must widen to `⊤` or validate in the wrong
+order. The dual order is transient (`t4_idle_one_rank`): at idle `rT` is
+never read, so it dies at `ok` (it became `rC`) and at `fail`, and a
+relation only the failed attempt read needs no rank. This answers O6: order
+by (phase, rank), with `C`'s rank kept through the run, and no widening.
+
+The theorem counts comparisons, not fields. A representation may keep one
+order as a list and the other as a field, or recover the open execution's
+order from the tracking prefix. Where it keeps the two orders, and at what
+cost, is G-identity's question and is not claimed here.
+
+For a computed the second coordinate is not needed: a failed computed
+executes on its next demand without validating (D2), so `C`'s order is never
+read after a failure, and while running only `T`'s order is live. R4-D1 has
+one consumer kind, so this is stated, not proved. For an established
+watcher P4 and D7 validate `C` after the failure even though the execution
+is already owed (F4), so the validation still has effects: the order of
+pulls (L-ord-1) and which error is reported.
+
+**A second runtime deviation.** The runtime validates `C ∩ T` after a
+failed watcher run in the failed attempt's order: a re-read relation moves
+into the attempt's prefix, and the frontier's own order for it is not kept.
+Program: a watcher reads `t`, then computeds `A` and `B`; a run after a
+change to `t` reads `t`, `B`, `A` and throws; then the sources of `A` and
+`B` change so that both throw. The executable spec's delivery reports `A`'s
+error and the runtime reports `B`'s. Unlike F3's case, the contract and the
+executable spec already decide this one, so no contract wording is needed.
+No contract test executes it yet (the test freeze is in force).
+
 ---
 
 ## 11. Stop-condition check
@@ -1469,8 +1534,10 @@ a theorem here.
 - **O5.** I2 (D6 extensionally): confirm that D6's "keeps the version" is
   read for its information content. Otherwise alternative encodings need a
   contract wording change. This document proposes none.
-- **O6.** Rank validity after a failed attempt: widen to `⊤`, or order by
-  (phase, rank)? This composes with R4.
+- **O6 (answered by R4-T4).** Rank validity after a failed attempt: widen
+  to `⊤`, or order by (phase, rank)? Order by (phase, rank), provided the
+  committed rank survives the run: while running, `C ∩ T` needs both ranks;
+  at idle only the committed one.
 - **O7.** Version against per-relation "changed" bit: is this a pure cost
   trade-off (producer write against fan-out), with equal information up to
   the strict refinement of §8.3?
@@ -1546,7 +1613,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | R4-T1 **(proved, `R4/T1.lean`)** | `R4-D1`, the phase as base | the one-slot evidence `E = (phase, C, T)` (`T`: the failed attempt's reads at idle, the open execution's reads while running; `start` empties it) computes the reference on every admissible history (`ev_spec`). Its Nerode classes are exact (`t1_nerode`): two histories agree on phase, `wake`, `owe` and `valSet` after every common admissible continuation iff same phase, same `C` in order, and at idle the same set `C ∪ T`, while running the same `T` in order; every distinction is separated at once or after one `ok`. Corollaries: while running `lastFailed` is dead (`t1_failed_dead`); at idle, whether a committed relation was re-read by the failed attempt does not matter (`t1_reread_forgettable`) | semantic | a decision that needs a distinction the evidence drops | general |
 | R4-T2 **(proved, `R4/T2.lean`)** | `R4-T1` | identity is a projection of provenance: `rel = Live (ev h)` and constant on Nerode classes (`t2_projection`, `t2_no_extra`), provenance strictly finer (`t2_strict`); a materialized identity updated by `stepI` stays `Live` (`t2_materialized`); the identity view is autonomous at `read`, `fail`, `unlink`, `dispose` (`t2_autonomous`; `fail` keeps it unchanged) and not at `start` and `ok`, on reachable histories (`t2_cross_start`, `t2_cross_ok`): the cross-term is exactly the two pruning points | abstraction soundness | — | general |
 | R4-T3 **(proved, `R4/T3.lean`)** | `R4-T1`, R1; one established watcher; assumptions R4-A5 (CONTRACT F3), R4-A6 | versions with provenance. The evidence `E3 = (E, D, fresh)` computes the readout of a reference machine (v_C in `dep`, v_S start versions, v_T first observations, v_F cold baselines, `due` = `prepareWatcherRun`) on every admissible history (`t3_spec`); exact Nerode classes (`t3_nerode`); versions enter only as one staleness bit per relation against one baseline (`t3_versions`). The committed version is dead while running, including on `C ∩ T`, and after a failure (`t3_committed_dead_running`, `t3_committed_dead_cold`); the tentative and failure versions are live (`t3_tentative_live`, `t3_retry_live`); R4-A5's four cases (`t3_owed_survives`, `t3_seen_consumed`, `t3_unread_survives`, `t3_new_seen`) | semantic | a decision that needs a second version on one relation | general |
-| R4-T4 | `R4-T1`, R2 | rank with provenance (O6) | semantic | — | after R4-T3 |
+| R4-T4 **(proved, `R4/T4.lean`)** | `R4-T1`, R2 (ranks compared at use, §9.4) | rank with provenance (O6). The evidence `RE` (memberships, `rC`, `rT`, counter) represents R4-T1's evidence on every history (`rep_ev`); exact Nerode classes read through rank comparisons (`t4_nerode`): `rC` inside `C` always, `rT` inside `T` only while running; `rT` is dead at idle (`t4_idle_one_rank`); `C = [a, b]`, `T = [b, a]` needs both orders and no single rank orders both (`t4_dual`) | semantic | a decision that reads `T`'s order at idle | general |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (gate) G-identity | `M_linked`, H-ord | in `M_R2b` (and `M_R2a`) a relation's identity is its read-order position, so rank access is free and the model is `M_ranked`/`M_dense` by construction. Any claim about `M_linked` (H-ord, the `(M_linked, Single)` side of L-T2.12) needs an opaque identity type, with rank available only through the machine's capabilities | definition | — | before H-ord or L-T2.12 |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
@@ -1568,8 +1635,12 @@ Phase 0 is accepted. No library choice is made here. For each item:
    until the machine-family layer (its row); next is R4, from R4-D1
    (§10.1). Within R4: the reference model first, then the failure, wake
    and prune decisions (R4-T1), then the product hypothesis (R4-T2), then
-   the compositions with R1 and R2 (R4-T3, R4-T4). R4-T1 to R4-T3 are
-   proved; R4-T4 is next.
+   the compositions with R1 and R2 (R4-T3, R4-T4). R4-T1 to R4-T4 are
+   proved. **Runtime conformance (2026-12-10):** one known runtime
+   conformance gap against the clarified F3/P3 semantics, captured by an
+   expected-failure contract test; and a second, found by R4-T4 (validation
+   order after a failed watcher run, §10.1), not yet captured by a test. A
+   green CI run does not mean the runtime conforms to the contract.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
 `M_dense` name machines.)
