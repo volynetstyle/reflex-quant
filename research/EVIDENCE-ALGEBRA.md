@@ -991,7 +991,7 @@ change" under `Set(S)` already costs `|S|` probes.
 
 | representation of U | machine | cost of `Q_∃` | lower bound |
 |---|---|---|---|
-| ⊤ (no evidence) | any | d | d (R2a-LB) |
+| ⊤ (no evidence) | any (no capability needed) | ≤ 2d: the reference walk, `head` then `next` | d (R2a-LB) |
 | `Single(w)`, a pointer to w | any (`edgeIdentity`) | 1 | 1 |
 | `Set`: an intrusive list through the members (a head pointer in `v`, one link per member) | any (`edgeIdentity`) | k probes + (k + 1) pointer steps | k |
 | `Set`: a membership bit on each member only | all three, no `auxIndex` | Θ(d): the members must be found | d, already at S = ∅ and x = 0: an unvisited record may be a member with x = 1, so the bits alone are evidence `⊤` until read |
@@ -1252,13 +1252,14 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-T2.4 **(proved, `R2a/Address.lean`)** | `M_R2a(d)`, U as membership bits only (`BitsOnly`: the family of representations over all `S` differs only in the bits, and each bit is membership) | every strategy that decides `Q_∃` for every `S` and every `x ∈ γ(Set(S))` reads every relation record (its change fact or its bit) on `S = ∅`, `x = 0`; so it makes ≥ d steps there. Legality is not assumed and `jump` is allowed, so this holds on `M_dense` too | query complexity | a strategy finding the members in fewer visits | general |
 | L-T2.5 **(proved, `R2a/Semantics.lean`)** | `M_R2a(d)` | the precision order `Single ⊑ Set ⊑ Interval ⊑ ⊤`, `Prefix ⊑ ⊤` (γ inclusions) | abstraction soundness | an x in a smaller γ outside a larger one | yes |
 | L-T2.6 **(proved, `R2a/Semantics.lean`)** | `M_R2a(d)`, a mark event | soundness of `step#` on a mark for the current-Quant, `Set` and `Interval` transitions; soundness of revoke on unlink (for any reindexing of the surviving relations) | abstraction soundness | an x reached by a mark that falls outside `γ(step#)` | yes |
-| L-T2.7 **(proved, `R2a/Address.lean`)** | `M_R2a(d)` | Interval: every correct strategy costs ≥ span (L-T2.1); with lo and hi pointers a legal, correct strategy costs ≤ 2·span + 1; no worst-case separation from ⊤ at k = 2 (the hull of the first and last relation costs ≥ d) | query complexity | — | general |
+| L-T2.7 **(proved, `R2a/Address.lean`)** | `M_R2a(d)` | Interval: every correct strategy costs ≥ span (L-T2.1); with lo and hi pointers a legal, correct strategy costs ≤ 2·span + 1; no worst-case separation from ⊤ at k = 2: for d ≥ 2 the first and last relation are distinct, and their hull is Θ(d), between d and 2d, as is ⊤. The ⊤ upper bound is the reference walk: correct under every γ, legal on every machine, ≤ 2d steps (`any_ub`, `top_theta`) | query complexity | — | general |
 | L-T2.8 | `M_R2b(d)`, adversarial pull oracle | L-ord-1: a correct strategy's pull sequence equals `σ_ref`'s | semantic | a reordered or extra pull with equal `obs` under every program | `decide` for d ≤ 3 with a finite oracle family |
 | L-T2.9 | `M_R2b(d)` | L-ord-2: pure probes commute in pull-free segments; a pre-pull answer about `eⱼ` is the reference judgement after `pull(eᵢ)` iff `j < i` | semantic | the D6 counterexample, if the "iff" fails | yes |
 | L-T2.10 | `M_R2b(d)`, the pair `(M_ranked, Set(S))` | cost ≤ \|S\| probes + \|S\| pulls + O(k log k) ordering | query complexity | — | general |
 | L-T2.11 | `M_R2b(d)`, interruption at i | continuation equivalence: starting from `U_next` is observationally equivalent to D8's full ordered revalidation | semantic + abstraction soundness | a configuration where a skipped relation would have been pulled | yes |
 | (not admitted) H-ord | `M_linked` | Ω(d) to order k ≥ 2 members | — | — | not claimed; a statement about `M_linked` only |
-| (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance | query complexity | — | after L-T2.1–L-T2.11 |
+| (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance | query complexity | — | after L-T2.1–L-T2.11, and after gate G-slots |
+| (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (deferred) R4 | — | product soundness and componentwise transitions (§10) | abstraction soundness | — | after R2 |
 
 **Order of formalization.**
@@ -1269,7 +1270,9 @@ Phase 0 is accepted. No library choice is made here. For each item:
    L-T2.*. Interval and other k-cause evidence come only here. Within R2a:
    semantics and `γ` first (L-T2.2, L-T2.5, L-T2.6), then representation and
    legality (L-T2.3, L-T2.4, L-T2.7). R2b (L-T2.8 onward) only after R2a has
-   been reviewed.
+   been reviewed. `Word` (a position or count up to `d`) is R2a's scalar; if
+   R2b needs logical versions, they get their own type rather than a wider
+   `Word`.
 3. R4 comes after review of R2.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and

@@ -27,7 +27,7 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R2a/Model.lean` | `M_R2a(d)`: `Q_∃`, `Q_first`, abstractions and `γ_U`, the record machine with bounded slots, representation predicates, run-relative legality, `σ_ref` |
 | `QuantEvidence/R2a/LB.lean` | L-T2.1 (proved) for the `OneFact` class; `σ_ref` decides `Q_∃` |
 | `QuantEvidence/R2a/Semantics.lean` | L-T2.2, L-T2.5, L-T2.6 (proved) |
-| `QuantEvidence/R2a/Address.lean` | L-T2.3, L-T2.4, L-T2.7 (proved) |
+| `QuantEvidence/R2a/Address.lean` | L-T2.3, L-T2.4, L-T2.7 (proved); `⊤ = Θ(d)` through the reference walk |
 
 The `#eval` lines in `R1/Model.lean` are sanity runs, not proofs. There is no
 `sorry` and no `native_decide`. Stage 1 theorems use only `propext` and

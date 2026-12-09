@@ -219,12 +219,15 @@ theorem t2_7_lb (rep : Rep d P N) (lo hi : Fin d) :
     ((List.nodup_finRange d).sublist (List.filter_sublist)) σ hσ'
   exact ⟨x, ⟨(interval_iff_set lo hi x).2 hx, trivial⟩, hc⟩
 
-/-- L-T2.7 (b). No worst-case separation from `⊤` at `k = 2`: the interval
-hull of the first and the last relation is all of them, so its cost is at
-least `d`, as for no evidence at all. -/
-theorem t2_7_no_separation (rep : Rep d P N) (n : Nat) (hd : d = n + 1) :
+/-- L-T2.7 (b). No worst-case separation from `⊤` at `k = 2`: for `d ≥ 2`
+the first and the last relation are two distinct causes, their interval hull
+is all relations, so its cost is at least `d`, as for no evidence at all. The
+matching upper bound is `top_ub` below. -/
+theorem t2_7_no_separation (rep : Rep d P N) (n : Nat) (hn : 0 < n) (hd : d = n + 1) :
+    (⟨0, by omega⟩ : Fin d) ≠ ⟨n, by omega⟩ ∧
     (sys rep).CAtLeast (task rep)
       (dom.γ (.interval ⟨0, by omega⟩ ⟨n, by omega⟩)) (fun _ => True) d := by
+  refine ⟨fun h => by simp only [Fin.mk.injEq] at h; omega, ?_⟩
   have hspan : span (d := d) ⟨0, by omega⟩ ⟨n, by omega⟩ = List.finRange d := by
     unfold span
     rw [List.filter_eq_self]
@@ -328,5 +331,78 @@ theorem t2_7_ub (rep : Rep d P N) (c : Caps) (hc : c.edgeIdentity = true)
   · intro x _
     simp only [ProbeSys.cost, intervalWalk, ProbeSys.run, ans, hhi, hlo, List.length_cons]
     have := (spec x).2.1; omega
+
+/-! ## `⊤`: the reference walk is a linear upper bound -/
+
+theorem walkFrom_cost_legal (rep : Rep d P N) (c : Caps) (x : Cfg d) :
+    ∀ n i, d - i = n → ∀ held : List (Fin d), (∀ h : i < d, (⟨i, h⟩ : Fin d) ∈ held) →
+      ((sys rep).run (walkFrom i) x).acts.length ≤ 2 * (d - i) - 1 ∧
+      LegalRun c rep x held (walkFrom i) := by
+  intro n
+  induction n with
+  | zero =>
+    intro i hn held _
+    rw [walkFrom]
+    simp [show ¬ i < d by omega, ProbeSys.run, LegalRun]
+  | succ n ih =>
+    intro i hn held hh
+    have hi : i < d := by omega
+    have hhi := hh hi
+    rw [walkFrom]
+    simp only [hi, ↓reduceDIte]
+    cases hx : x ⟨i, hi⟩
+    · by_cases hs : i + 1 < d
+      · have hsucc : succ (⟨i, hi⟩ : Fin d) = some ⟨i + 1, hs⟩ := by simp [succ, hs]
+        have := ih (i + 1) (by omega) (held ++ [⟨i + 1, hs⟩]) (fun _ => by simp)
+        simp only [ProbeSys.run, sys, ans, hx, hs, ↓reduceIte, LegalRun, gainOf, hsucc,
+          Option.toList_some, List.append_nil, List.length_cons] at this ⊢
+        exact ⟨by omega, hhi, hhi, this.2⟩
+      · simp only [ProbeSys.run, sys, ans, hx, hs, ↓reduceIte, LegalRun, List.length_cons,
+          List.length_nil]
+        exact ⟨by omega, hhi, trivial⟩
+    · simp only [ProbeSys.run, sys, ans, hx, LegalRun, List.length_cons, List.length_nil]
+      exact ⟨by omega, hhi, trivial⟩
+
+/-- `σ_ref` is legal on every machine (it needs no capability: `head`, then
+`next` from a held relation) and makes at most `2d` steps for `d ≥ 1`. -/
+theorem ref_cost_legal (rep : Rep d P N) (c : Caps) (hd : 0 < d) (x : Cfg d) :
+    (sys rep).cost ref x ≤ 2 * d ∧ LegalRun c rep x [] ref := by
+  have hfirst : (first : Option (Fin d)) = some ⟨0, hd⟩ := by simp [first, hd]
+  have := walkFrom_cost_legal rep c x d 0 (by omega) [⟨0, hd⟩] (fun _ => by simp)
+  simp only [ProbeSys.cost, ref, ProbeSys.run, sys, ans, LegalRun, gainOf, hfirst,
+    Option.toList_some, List.nil_append, List.length_cons] at this ⊢
+  exact ⟨by omega, trivial, this.2⟩
+
+/-- Upper bound under any evidence: `σ_ref` is correct for every `γ`, legal on
+every machine, and costs at most `2d`. No evidence can make validation dearer
+than this. -/
+theorem any_ub (rep : Rep d P N) (c : Caps) (hd : 0 < d) (a : Abs d) :
+    (sys rep).Correct (task rep) (dom.γ a) ref ∧ Legal c rep (dom.γ a) ref ∧
+    (sys rep).WCAtMost ref (dom.γ a) (2 * d) :=
+  ⟨ref_correct rep _, fun x _ => (ref_cost_legal rep c hd x).2,
+    fun x _ => (ref_cost_legal rep c hd x).1⟩
+
+/-- `⊤ = Θ(d)`: at most `2d` (the reference walk), at least `d` (L-T2.1 with
+`S` all relations). -/
+theorem top_theta (rep : Rep d P N) (hd : 0 < d) :
+    (sys rep).CAtMost (task rep) (dom.γ .top) (fun _ => True) (2 * d) ∧
+    (sys rep).CAtLeast (task rep) (dom.γ .top) (fun _ => True) d := by
+  refine ⟨⟨ref, ref_correct rep _, fun x _ => (ref_cost_legal rep M_linked hd x).1⟩, ?_⟩
+  intro σ hσ
+  have hσ' : (sys rep).Correct (task rep) (dom.γ (.set (List.finRange d))) σ :=
+    fun x _ => hσ x fun _ _ => trivial
+  obtain ⟨x, _, hc⟩ := t2_1 rep (List.finRange d) (List.nodup_finRange d) σ hσ'
+  rw [List.length_finRange] at hc
+  exact ⟨x, ⟨fun _ _ => trivial, trivial⟩, hc⟩
+
+/-- L-T2.7 (b), both sides: for `d ≥ 2`, `Interval` over two distinct causes at
+the ends is `Θ(d)`, the same as `⊤`. -/
+theorem t2_7_interval_eq_top (rep : Rep d P N) (n : Nat) (hn : 0 < n) (hd : d = n + 1) :
+    (sys rep).CAtLeast (task rep)
+      (dom.γ (.interval ⟨0, by omega⟩ ⟨n, by omega⟩)) (fun _ => True) d ∧
+    (sys rep).CAtMost (task rep)
+      (dom.γ (.interval ⟨0, by omega⟩ ⟨n, by omega⟩)) (fun _ => True) (2 * d) := by
+  refine ⟨(t2_7_no_separation rep n hn hd).2, ref, ref_correct rep _, fun x _ => ?_⟩
+  exact (ref_cost_legal rep M_linked (by omega) x).1
 
 end QuantEvidence.R2a
