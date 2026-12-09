@@ -1,0 +1,6 @@
+name = "quant-evidence"
+version = "0.1.0"
+defaultTargets = ["QuantEvidence"]
+
+[[lean_lib]]
+name = "QuantEvidence"

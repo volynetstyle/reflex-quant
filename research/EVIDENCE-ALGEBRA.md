@@ -275,6 +275,35 @@ evidence refines it.
 over `(pol, u)`. Its unique coarsest congruence is `⋂_pol ≈_{Q_pol}`. This
 is the notion used for kernel evidence in the rest of this document.
 
+**Phase 1 correction (2026-12-09).** As stated above, step (2) of N1 is
+false whenever a stimulus has more than one completion.
+
+*Counterexample.* Take `H₁ = H₂ = H`. A callback that runs during `a` draws
+from hidden state, so `H·a` has two completions `H′` and `H″` that differ
+in what the callback returned. Nothing forces `H′ ≈_Q H″`. The same
+happens with two host policies.
+
+The proof sketch fails at "`Q(P,H′,u)` equals `Q(P,H,a·u)`": the right-hand
+side may be undefined while the left-hand side is defined.
+
+*Correction.* The environment moves from the history into the continuation.
+
+- A continuation is a sequence of pairs `(a, e)`: a stimulus and the
+  environment it runs under (hidden-state draws and host policy for that
+  stimulus), drawn fresh for each stimulus.
+- With `e` fixed, the completion is unique (I3), so `Q(P, H, c)` is a total
+  function into `V ∪ {inadmissible}`.
+- `≈_Q` quantifies over all such `c`. Right congruence is stated for the same
+  `(a, e)` on both sides.
+
+N1 is then Myhill–Nerode over the alphabet `Stim × Env`, and N1′ is no
+longer a separate corollary: policy is part of `e`.
+
+An environment may depend on anything that happened before. A rich enough
+hidden state can encode any per-stimulus behaviour, so this loses no
+generality. The Lean frame (`formal/QuantEvidence/Frame.lean`) uses this
+form.
+
 **Proposition N2 (relational: no canonical coarsest).** For relational
 sufficiency, the sufficient partitions have no unique coarsest element in
 general.
