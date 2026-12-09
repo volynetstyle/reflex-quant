@@ -18,7 +18,8 @@ Discipline for the generic R2 models (a grep gate checks it, see the README):
 * identities are of a type variable with `[DecidableEq _]` and no other
   instance; `Fin` is never the identity type;
 * `Fin` appears only for slot indices, bounded words, positions inside a
-  frontier, and the calibration `R = Fin d` (`Frontier.fin`);
+  frontier, the calibration `R = Fin d` (`Frontier.fin`), and concrete
+  counterexamples at a fixed type (L-T2.9 at `Fin 2`);
 * a constructive strategy is defined without the frontier, so its theorems
   read `∀ F` after the strategy is fixed: it is chosen before the order is.
 -/

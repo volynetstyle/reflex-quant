@@ -1535,6 +1535,44 @@ committed validation order and first error") executes it as `it.fails`
 until the runtime changes. It is `t4_dual` on running code: one rank
 coordinate per relation cannot keep both orders.
 
+**Where the second order lives (open: gate G-representation).** R4-T4 says
+the open order is information while running; it does not say how a
+representation holds it. Three classes are defined here and none is chosen:
+
+- **A, explicit coordinate.** Each relation read by the open execution
+  carries its place in `T` (a rank `rT`, a second link, a counter value)
+  next to `C`'s structure. The cost is a field per relation and its writes.
+- **B, reconstruction.** No second coordinate: `T`'s order is recovered
+  when needed from something the runtime keeps anyway, such as the open
+  execution's tracking prefix. The cost moves to the reads that recover it.
+- **C, divergence only.** Keep `C` (for example the intrusive list) and only
+  `Δ`, where `T` departs from it. `Diverged(C, T) :≡ C ≠ T`; `Δ = ∅` when
+  `T = C`. Lifecycle: `start` (no `Δ`), `read` in `C`'s order (no change),
+  the first read out of `C`'s order or of a relation not in `C` (the first
+  splice: `Δ` becomes nonempty), `ok` (`T` becomes `C`, `Δ` is dropped),
+  `fail` (`Δ` is dropped: at idle `T`'s order is dead, `t4_idle_one_rank`).
+  `Δ` is transient: it lives only while running and while `T ≠ C`. One
+  point is open in the definition itself: while running, `T` is a growing
+  prefix, so a run that re-reads `C` in order has `T ≠ C` until its last
+  read; the predicate that matches "no splice yet" is "`T` is an in-order
+  prefix of `C`", and which one the class uses is part of the gate.
+
+Each class must still meet `t4_residual` (an injective image of `T`'s order
+at fixed `C`); they differ in cost and lifetime, which this document does not
+compare yet.
+
+**Composition with versions (hypothesis, not claimed).** R4-T3 proved that
+versions enter only as one staleness bit per relation against one live
+baseline (`t3_versions`), with start versions `v_S` and the open
+execution's first observations `v_T`. The target is that the order
+dimension (R4-T4) and the version dimension compose componentwise as
+`(C, v_S) → (C, T, v_T)`: the open order and the open versions begin
+together at `start` and end together at `ok`. At `fail` they need not:
+`T`'s order dies (`t4_idle_one_rank`) while failure baselines stay live
+(`t3_retry_live`), so whether the composition is componentwise there is part
+of the hypothesis. It is recorded for the product question of §10 and is
+not proved.
+
 ---
 
 ## 11. Stop-condition check
@@ -1648,7 +1686,9 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | R4-T3 **(proved, `R4/T3.lean`)** | `R4-T1`, R1; one established watcher; assumptions R4-A5 (CONTRACT F3), R4-A6 | versions with provenance. The evidence `E3 = (E, D, fresh)` computes the readout of a reference machine (v_C in `dep`, v_S start versions, v_T first observations, v_F cold baselines, `due` = `prepareWatcherRun`) on every admissible history (`t3_spec`); exact Nerode classes (`t3_nerode`); versions enter only as one staleness bit per relation against one baseline (`t3_versions`). The committed version is dead while running, including on `C ∩ T`, and after a failure (`t3_committed_dead_running`, `t3_committed_dead_cold`); the tentative and failure versions are live (`t3_tentative_live`, `t3_retry_live`); R4-A5's four cases (`t3_owed_survives`, `t3_seen_consumed`, `t3_unread_survives`, `t3_new_seen`) | semantic | a decision that needs a second version on one relation | general |
 | R4-T4 **(proved, `R4/T4.lean`)** | `R4-T1`, R2 (ranks compared at use, §9.4) | rank with provenance (O6). The evidence `RE` (memberships, `rC`, `rT`, counter) represents R4-T1's evidence on every history (`rep_ev`); exact Nerode classes read through rank comparisons (`t4_nerode`): `rC` inside `C` always, `rT` inside `T` only while running; `rT` is dead at idle (`t4_idle_one_rank`); `C = [a, b]`, `T = [b, a]` needs both orders and no single rank orders both (`t4_dual`). Generalized over opaque identities (G-identity): a running history is determined by the pair (committed order, open order), `(k!)²` classes on `k` relations (`t4_orders`, `t4_orders_frontier`); at a fixed `C` every sufficient evidence is injective in `T`'s order (`t4_residual`). No claim on how or at what cost the second order is stored | semantic | a decision that reads `T`'s order at idle | general |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
-| (gate) G-identity | `M_linked`, H-ord | in `M_R2b` (and `M_R2a`) a relation's identity is its read-order position, so rank access is free and the model is `M_ranked`/`M_dense` by construction. Any claim about `M_linked` (H-ord, the `(M_linked, Single)` side of L-T2.12) needs an opaque identity type, with rank available only through the machine's capabilities | definition | — | before H-ord or L-T2.12 |
+| (gate) G-identity **(closed 2026-12-10, `Identity.lean`, `GIdentity.lean`)** | `M_linked`, H-ord | before the gate, a relation's identity in `M_R2a`/`M_R2b` was its read-order position, so rank access was free and the model was `M_ranked`/`M_dense` by construction. Closed by: (1) relation identity in R2 is opaque, a type with equality only (the grep gate `formal/gid-gate.sh` checks the generic files); (2) the read order is an explicit object (`Frontier`), `rankOf`/`head`/`next` its meta-functions; (3) no strategy obtains a rank except through `rankAccess` or traversal: only `rank` answers a position (`ans_pos`, `sem_pos`), and a run legal on `M_linked` reads no rank and makes no `jump` (GID-T1: `gid_t1_a`, `gid_t1_b`); (4) L-T2.1 – L-T2.11 hold over opaque identities, and the calibration `R = Fin d` recovers the positional `Q∃`, `Q_first`, regions, `dom`, the reference and L-T2.1 (`R2a/Calibration.lean`); (5) L-T2.10 pays ≤ k rank reads on `M_ranked`, and its walk is not legal on `M_linked` (`setWalk_ranked`, `setWalk_not_linked`); (6) no bound for ordering a sparse Set on `M_linked` is claimed (H-ord); (7) R4-T4's dual-order necessity is stated over the same opaque identities (`t4_orders`, `t4_residual`) | definition | — | before H-ord or L-T2.12 |
+| (gate) G-representation | R4-T4, `M_linked`/`M_ranked` | where the open order lives while running (§10.1): A explicit coordinate, B reconstruction, C divergence only (`Diverged(C, T)`, `Δ = ∅` when `T = C`, lifecycle start/read/first splice/ok/fail, transient: only while running and `T ≠ C`). Each must meet `t4_residual`; no class is chosen and no cost is compared yet | definition | — | before any claim on the cost of keeping both orders |
+| (not admitted) H-vcomp | R4-T3, R4-T4 | the order and version dimensions compose componentwise, `(C, v_S) → (C, T, v_T)`, beginning at `start` and ending at `ok` together; behaviour at `fail` (order dies, failure baselines live) is part of the hypothesis | — | — | hypothesis; part of R4's product question (§10) |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
 | (deferred) R4 | — | product soundness and componentwise transitions (§10) | abstraction soundness | — | after R2 |
 
@@ -1674,7 +1714,11 @@ Phase 0 is accepted. No library choice is made here. For each item:
    against the contract as written, found by R4-T4 (validation order and
    first error after a failed watcher run, §10.1). Each is captured by an
    expected-failure contract test. A green CI run does not mean the runtime
-   conforms to the contract.
+   conforms to the contract. **G-identity (2026-12-10):** closed (its
+   row): R2 is stated over opaque identities, with the positional model as a
+   calibration instance, and R4-T4 over the same identities. Next is
+   G-representation (open, no class chosen); H-ord and H-vcomp are not
+   claimed.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
 `M_dense` name machines.)
