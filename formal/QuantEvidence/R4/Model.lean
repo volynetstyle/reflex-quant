@@ -64,7 +64,7 @@ def splitLast (p : Ev S → Bool) : List (Ev S) → Option (List (Ev S) × Ev S 
 a repeat read adds nothing (T2). -/
 def track (acc : List S) : Ev S → List S
   | .read s => if s ∈ acc then acc else acc ++ [s]
-  | .unlink s => acc.erase s
+  | .unlink s => acc.filter (fun t => t != s)
   | _ => acc
 
 /-- The sources a segment of history read, in first-read order, minus the
@@ -132,8 +132,10 @@ def legal (pre : List (Ev S)) : Ev S → Bool
   | .unlink _ => true
   | .dispose => !disposed pre
 
-def Adm (h : List (Ev S)) : Prop :=
-  ∀ k (hk : k < h.length), legal (h.take k) h[k] = true
+/-- Admissible histories: every event is legal after the prefix before it. -/
+inductive Adm : List (Ev S) → Prop
+  | nil : Adm []
+  | snoc {h : List (Ev S)} {e : Ev S} : Adm h → legal h e = true → Adm (h ++ [e])
 
 /-! ## Decisions -/
 

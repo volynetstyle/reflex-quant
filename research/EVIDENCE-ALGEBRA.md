@@ -1289,16 +1289,25 @@ failures.
   re-entry coincides with `start`. A validation failure between re-entry and
   execution (D7) is outside R4-D1.
 
-**Predictions for R4-T1 and R4-T2 (not claimed).**
+**R4-T1 (proved).** The decisions, with the phase as base, are maintained by
+`E = (phase, C, T)` with one slot `T`: the last failed attempt's reads at
+idle, the open execution's reads while running; `start` empties it. The
+Nerode classes are exactly:
 
-- `lastFailed` is dead while an execution is open (now built into `rel`):
-  no decision during the execution or at its end reads it, so `lastFailed`
-  and `current` share one slot. R4-T1 must prove it.
-- Per relation, the decisions need three classes at idle
-  (`committed`, `lastFailed ∖ committed`, none) and four while running
-  (`committed ∩ current`, `current ∖ committed`, `committed ∖ current`,
-  none). A committed relation re-read by an execution that then fails
-  needs no memory of that attempt for these decisions.
+| phase | what must be kept |
+|---|---|
+| idle | `C` in order (`Q_val`), and the set `C ∪ T` (`Q_wake`) |
+| running | `C` in order, and `T` in order (`ok` makes it the frontier) |
+| disposed | nothing |
+
+So per relation: three classes at idle (committed, failed-only, none) and
+four while running (`C ∩ T`, `T ∖ C`, `C ∖ T`, none); no attempt
+generation. The last failed attempt is dead once an execution is open, and a
+committed relation re-read by an attempt that then fails needs no memory of
+that attempt. These are statements about the decisions of R4-D1, which have
+no versions: the composition with R1 (R4-T3) can still add a distinction.
+
+**Prediction for R4-T2 (not claimed).**
 - Identity is a function of provenance (`live = committed ∨ lastFailed ∨
   current`). So `A_id × A_prov` is a reduced product, and identity's own
   transitions at `ok` and `fail` (pruning) read provenance: the two do not
@@ -1411,7 +1420,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | (not admitted) H-ord | `M_linked` | Ω(d) to order k ≥ 2 members | — | — | not claimed; a statement about `M_linked` only |
 | (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance. Returning to it also requires the **evidence lifecycle**: in `M_R2b` `mark` and `elist` only grow, which proves one validation episode but is not a steady state (over a long life k → d and the sparse bound is lost). Define acquire/mark → validate → consume/revoke, and prove that cleaning the list keeps it sound (it composes with L-T2.6's revoke and O8). Not a separate gate: part of L-T2.12 | query complexity | — | after R4, after gates G-slots, G-identity and G-compute, with the evidence lifecycle |
 | R4-D1 **(defined, `formal/QuantEvidence/R4/Model.lean`)** | one consumer, sources `S` | reference provenance model over histories: `committed`, `lastFailed`, `current`, `phase`; decisions `Q_wake`, `Q_owe`, `Q_val`; assumptions R4-A1 to R4-A4 (§10.1) | definition | — | — |
-| R4-T1 | `R4-D1` | which per-relation distinctions each decision needs (Nerode classes of the reference, per phase), and a finite-state evidence that maintains them | semantic | a decision that needs a distinction the evidence drops | general |
+| R4-T1 **(proved, `R4/T1.lean`)** | `R4-D1`, the phase as base | the one-slot evidence `E = (phase, C, T)` (`T`: the failed attempt's reads at idle, the open execution's reads while running; `start` empties it) computes the reference on every admissible history (`ev_spec`). Its Nerode classes are exact (`t1_nerode`): two histories agree on phase, `wake`, `owe` and `valSet` after every common admissible continuation iff same phase, same `C` in order, and at idle the same set `C ∪ T`, while running the same `T` in order; every distinction is separated at once or after one `ok`. Corollaries: while running `lastFailed` is dead (`t1_failed_dead`); at idle, whether a committed relation was re-read by the failed attempt does not matter (`t1_reread_forgettable`) | semantic | a decision that needs a distinction the evidence drops | general |
 | R4-T2 | `R4-T1` | the product hypothesis: `A_id × A_prov`, componentwise transitions or an explicit cross-term with its own gate audit | abstraction soundness | — | general |
 | R4-T3, R4-T4 | `R4-T1`, R1, R2 | first observation with provenance (which version a post-failure validation compares against); rank with provenance (O6) | semantic | — | after R4-T2 |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
