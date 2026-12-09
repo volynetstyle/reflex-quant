@@ -836,10 +836,11 @@ histories. Each event gets its own local preservation proof:
 - busy and `s` read: `b` is "a change after the first read of the current
   activation".
 
-The quiescent formula is the first case. Every partial history is
-well-placed, which the model proves: a read happens only in an activation,
-and an exit happens only after a read. So the invariant needs no extra
-hypothesis.
+The quiescent formula is the first case. Preservation needs one
+**sufficient placement invariant**, which is not a grammar of the trace
+language: a read happens only in an activation, and an exit happens only
+after a read. The model proves that every partial history satisfies it, so
+the invariant needs no extra hypothesis.
 
 **The three in-attempt states are base × residual.** The states
 `{unread, read-unchanged, read-changed}` are `(K₀.readNow, b)`. The
@@ -978,6 +979,9 @@ They differ in precision only.
 ∎ For every machine in which a pure probe reveals at most one `xᵢ`
 (§3.1), so for all three named machines. It depends on the abstraction, not
 on a representation.
+
+The adversary's worst case is the all-clean configuration: certifying "no
+change" under `Set(S)` already costs `|S|` probes.
 
 - With `S = D` (that is, `⊤`) this gives `d`, the known no-evidence
   bound.
@@ -1216,9 +1220,9 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-D4 | evidence map; sufficiency along continuations; base-relative sufficiency and refinement over `β = K₀`; relational sufficiency over reachable fibres; strategic sufficiency |
 | L-D5 | `CompletedNerodeEq`; `Distinguishes` (both decisions defined and different); right congruence over `(Stim, Env)`; refinement now; maintainability over `Ev`, plain and over a base (`MaintainableOver`: the update may read `β` before the event); non-congruence, plain and over a base |
 | L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary (no false refinement follows from soundness) |
-| L-D7 | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T` |
-| L-D8 | extensional and operational recoverability relative to `B` |
-| L-D9 | `M_R1`; `M_R2a(d)`; `M_R2b(d)` with a pull oracle supplied by the adversary |
+| L-D7 **(formal: `Probe.lean`, `Machine.lean`)** | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T`. In Lean: a strategy is a finite tree (ask a probe, continue on its answer, or stop), so its next step is a function of the answers so far only; `run` threads the configuration and collects the probe sequence and `obs`; `WC` and `C_T` are stated as `≥ n` / `≤ n` predicates. Maintenance cost is `upkeep : U → Nat` over the model's graph updates `U`. The record base is realized per model, because the records are the model's own. |
+| L-D8 **(formal: `Recover.lean`)** | extensional and operational recoverability relative to `B`. Operational at budget `c`: a strategy returns the task's decision and `E`, its decision part is correct, and its total cost is ≤ `c` |
+| L-D9 | `M_R1`; `M_R2a(d)` **(formal: `R2a/Model.lean`: configurations, `Q_∃`, `Q_first`, the §9.2 abstractions with `γ_U`, the record machine with evidence fields `Rep`, legality per capability record, `σ_ref`)**; `M_R2b(d)` with a pull oracle supplied by the adversary |
 
 ### Theorems
 
@@ -1235,7 +1239,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-T1.3 **(proved, `R1/Invariant.lean`, `R1/Theorems.lean`, `t1_3_*`)** | `M_R1` | the one-bit residual with the §8.3 table is maintainable over `K₀`, and `(K₀, b)` is sufficient for `Q_exec`; on every partial history `owes = ¬hasRun ∨ b` | semantic | a run where `¬hasRun ∨ b` disagrees with `owes` | phase invariant over partial histories, preserved per event (§8.3) |
 | L-T1.4 **(proved, `R1/Theorems.lean`, `t1_4_*`)** | `M_R1` | (a) the global quiescent quotient of `≈_{Q_exec}` has exactly four classes, indexed by `(s, owes)`; (b) for a fixed `K₀` with `hasRun`, the residual quotient has exactly two classes, and one without | semantic | (a) a fifth class or a merge of two; (b) a third residual class | general, with explicit representatives |
 | L-T1.5 **(proved, `R1/Theorems.lean`, `t1_5_*`)** | `M_R1`, all partial histories | `ρVer` strictly refines the bit over `K₀` (`K₀` carries the control phase and the reads so far); corollaries on busy and on quiescent histories | meta | two histories with equal `K₀` and `ρVer` and different bits; or no pair with equal bit and different `ρVer` | general; strictness by an explicit pair |
-| L-T2.1 | `M_R2a(d)`, evidence `Set(S)`, any machine whose pure probe reveals at most one `xᵢ` | R2a-LB: every correct strategy for `Q_∃` has worst-case cost ≥ \|S\| | query complexity | a strategy with fewer probes that is correct on `γ` | general (adversary induction); `decide` for d ≤ 3 optional |
+| L-T2.1 **(proved, `R2a/LB.lean`)** | `M_R2a(d)`, evidence `Set(S)`, any machine whose pure probe reveals at most one `xᵢ` (`OneFact`: each probe's answer depends on at most one coordinate) | R2a-LB: every correct strategy for `Q_∃` has worst-case cost ≥ \|S\|, attained already at the all-clean configuration. The record machine is in the class for every evidence representation, and legality is not assumed, so the bound holds for all three named machines | query complexity | a strategy with fewer probes that is correct on `γ` | general (adversary); no `decide` |
 | L-T2.2 | `M_R2a(d)` | R2a-obs: with no effectful probes, `obs(validation)` is a function of `Q_∃` alone | semantic | a configuration where `Q_first` changes `obs` | yes |
 | L-T2.3 | `M_R2a(d)`, a machine with `edgeIdentity`, U addressed by pointers or an intrusive list | upper bound \|S\| probes + \|S\| pointer steps | query complexity | — | general |
 | L-T2.4 | `M_R2a(d)`, each named machine without `auxIndex`, U as membership bits only | worst case ≥ d record visits | query complexity | a strategy finding the members in fewer visits | general; small d by `decide` |
