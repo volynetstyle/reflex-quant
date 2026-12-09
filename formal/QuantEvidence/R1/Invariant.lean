@@ -13,28 +13,34 @@ In an activation, `owes t` is by definition "a change after the first read of
 the current activation", so this one clause states the meaning of `b` in
 every phase. The other clauses are what that needs.
 
-The invariant is preserved by every event that is well placed for its phase
-(`ok`: reads only inside an activation; the body returns only after reading
-`s`). That every partial history is well placed is proved once, from the
-shape of one stimulus's response.
+The invariant is preserved by every event that meets the sufficient
+placement condition `ok` (reads only inside an activation; the body returns
+only after reading `s`). It is not a trace grammar. That every partial
+history satisfies it is proved once, from the shape of one stimulus's
+response.
 -/
 
 set_option linter.unusedSimpArgs false
 
 namespace QuantEvidence.R1
 
-/-! ## Well-placed events -/
+/-! ## Sufficient placement invariant
 
-/-- An event is well placed for the base before it. -/
+`Placed` is not a grammar of the trace language. It states only the two
+placement facts the L-T1.3 invariant needs to be preserved: a read happens
+inside an activation, and an exit follows a read of the activation. Every
+partial history satisfies it (`partial_placed`); nothing is assumed. -/
+
+/-- The placement condition on one event, judged on the base before it. -/
 def ok (k : K0) : Ev → Prop
   | .read _ => k.busy = true
   | .exit _ => k.busy = true ∧ k.readNow = true
   | _ => True
 
-/-- Traces whose every event is well placed. -/
-inductive WF : List Ev → Prop
-  | nil : WF []
-  | snoc {t : List Ev} {e : Ev} : WF t → ok (πK₀ t) e → WF (t ++ [e])
+/-- Traces whose every event meets `ok`. -/
+inductive Placed : List Ev → Prop
+  | nil : Placed []
+  | snoc {t : List Ev} {e : Ev} : Placed t → ok (πK₀ t) e → Placed (t ++ [e])
 
 theorem full_snoc (t : List Ev) (e : Ev) : full (t ++ [e]) = (full t).push e := by
   simp [full, List.foldl_append]
@@ -171,22 +177,22 @@ theorem inv_push (f : Full) (x : Ref) (e : Ev) (hi : Inv f x) (hok : ok f.k e) :
            generalize decide (fo < ver) = d at * <;>
            cases d <;> cases hasRun <;> cases ar <;> (revert hbr hun harn harr; decide))
 
-theorem wf_inv {t : List Ev} (h : WF t) : Inv (full t) (refFold t) := by
+theorem placed_inv {t : List Ev} (h : Placed t) : Inv (full t) (refFold t) := by
   induction h with
   | nil => exact inv_init
   | snoc _ hok ih =>
     rw [full_snoc, refFold_snoc]
     exact inv_push _ _ _ ih hok
 
-/-! ## Partial histories are well placed -/
+/-! ## Partial histories satisfy `Placed` -/
 
-/-- Every event of `w`, run from base `k`, is well placed. -/
+/-- Every event of `w`, run from base `k`, meets `ok`. -/
 def okRun : K0 → List Ev → Prop
   | _, [] => True
   | k, e :: w => ok k e ∧ okRun (k0Step k e) w
 
-theorem wf_append {h : List Ev} (hw : WF h) :
-    ∀ {w : List Ev}, okRun (πK₀ h) w → ∀ x, x <+: w → WF (h ++ x) := by
+theorem placed_append {h : List Ev} (hw : Placed h) :
+    ∀ {w : List Ev}, okRun (πK₀ h) w → ∀ x, x <+: w → Placed (h ++ x) := by
   intro w
   induction w generalizing h with
   | nil =>
@@ -197,7 +203,7 @@ theorem wf_append {h : List Ev} (hw : WF h) :
     obtain ⟨hok, ho'⟩ := ho
     rcases prefix_cons_cases hx with rfl | ⟨x', rfl, hx'⟩
     · simpa using hw
-    · have hw' : WF (h ++ [e]) := WF.snoc hw hok
+    · have hw' : Placed (h ++ [e]) := Placed.snoc hw hok
       have := ih hw' (by rw [πK₀_append]; exact ho') x' hx'
       simpa using this
 
@@ -207,12 +213,12 @@ theorem okRun_stepOut (k : K0) (hb : k.busy = false) (ow v : Bool) (n : Nat) (m 
   cases a <;> cases ow <;> cases m <;>
     simp [okRun, ok, k0Step, stepOut, bodyTrace, hb]
 
-theorem reach_wf {h : List frame.Ev} (hr : frame.Reach () h) :
-    (∀ t, t <+: h → WF t) ∧ (πK₀ h).busy = false := by
+theorem reach_placed {h : List frame.Ev} (hr : frame.Reach () h) :
+    (∀ t, t <+: h → Placed t) ∧ (πK₀ h).busy = false := by
   induction hr with
   | nil =>
     refine ⟨fun t ht => ?_, rfl⟩
-    rw [List.prefix_nil.mp ht]; exact WF.nil
+    rw [List.prefix_nil.mp ht]; exact Placed.nil
   | @step h w a m _ hs ih =>
     obtain ⟨hpre, hb⟩ := ih
     have hw : w = stepOut (owes h) (sval h) (lastValue h) m a := by
@@ -223,13 +229,13 @@ theorem reach_wf {h : List frame.Ev} (hr : frame.Reach () h) :
     refine ⟨fun t ht => ?_, by rw [πK₀_append]; exact hb'⟩
     rcases prefix_append_cases ht with hl | ⟨x, hx, rfl⟩
     · exact hpre t hl
-    · exact wf_append (hpre h (List.prefix_refl h)) ho x hx
+    · exact placed_append (hpre h (List.prefix_refl h)) ho x hx
 
-theorem partial_wf {t : List Ev} (hp : frame.IsPartial () t) : WF t := by
+theorem partial_placed {t : List Ev} (hp : frame.IsPartial () t) : Placed t := by
   obtain ⟨u, hr, ht⟩ := hp
-  exact (reach_wf hr).1 t ht
+  exact (reach_placed hr).1 t ht
 
-theorem wf_snoc_inv {t : List Ev} {e : Ev} (h : WF (t ++ [e])) : WF t ∧ ok (πK₀ t) e := by
+theorem placed_snoc_inv {t : List Ev} {e : Ev} (h : Placed (t ++ [e])) : Placed t ∧ ok (πK₀ t) e := by
   generalize hl : t ++ [e] = l at h
   cases h with
   | nil => simp at hl
@@ -242,6 +248,6 @@ theorem wf_snoc_inv {t : List Ev} {e : Ev} (h : WF (t ++ [e])) : WF t ∧ ok (π
 
 /-- The phase invariant on every partial history. -/
 theorem partial_inv {t : List Ev} (hp : frame.IsPartial () t) : Inv (full t) (refFold t) :=
-  wf_inv (partial_wf hp)
+  placed_inv (partial_placed hp)
 
 end QuantEvidence.R1

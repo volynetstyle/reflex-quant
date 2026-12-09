@@ -143,8 +143,8 @@ def δVer (k : K0) (x : Nat × Nat) (e : Ev) : Nat × Nat :=
 /-- L-T1.2 (a). Over `K₀`, the first-version residual is maintainable. -/
 theorem t1_2_maintainable : frame.MaintainableOver () πK₀ ρVer δVer := by
   intro h e hp
-  obtain ⟨hw, hok⟩ := wf_snoc_inv (partial_wf hp)
-  have hi := wf_inv hw
+  obtain ⟨hw, hok⟩ := placed_snoc_inv (partial_placed hp)
+  have hi := placed_inv hw
   simp only [ρVer, πK₀, full_snoc, Full.push, δVer]
   cases e with
   | read v =>
@@ -195,7 +195,7 @@ def summ (ow v : Bool) (m : Mode) : Stim → Bool × Bool
 theorem refFold_reach {h : List Ev} (hr : frame.Reach () h) :
     refFold h = { es := (πK₀ h).hasRun, ar := (πK₀ h).hasRun, ow := owes h, sv := sval h } := by
   have hi := partial_inv (reach_partial hr)
-  have hb := (reach_wf hr).2
+  have hb := (reach_placed hr).2
   have hrf := refFold_eq h
   rcases hx : refFold h with ⟨es, ar, ow, sv⟩
   rw [hx] at hrf hi
@@ -325,11 +325,13 @@ theorem t1_5_refines : frame.RefinesOver (frame.IsPartial ()) πK₀ ρVer ρBit
 theorem t1_5_refines_reach : frame.RefinesOver (frame.Reach ()) πK₀ ρVer ρBit :=
   fun p₁ p₂ hk hv => t1_5_refines (reach_partial p₁) (reach_partial p₂) hk hv
 
-def hNoRun : List Ev :=
+/-- Same `K₀` and bit as `g₁`, after two committed changes of `s` that cancel
+out before the first run of `c`. The versions count them; the bit does not. -/
+def hFlipBeforeRun : List Ev :=
   [.stim (.write true), .stim (.write false), .stim .demand, .enter, .read false, .read false,
    .exit 0, .value 0]
 
-theorem reach_hNoRun : frame.Reach () hNoRun := by
+theorem reach_hFlipBeforeRun : frame.Reach () hFlipBeforeRun := by
   have r₁ := reach_w₁
   have r₂ : frame.Reach () ([Ev.stim (.write true)] ++ [Ev.stim (.write false)]) :=
     Reach.step (a := Stim.write false) (e := (Mode.N : frame.Env ())) r₁ (by decide)
@@ -337,8 +339,8 @@ theorem reach_hNoRun : frame.Reach () hNoRun := by
 
 /-- L-T1.5, strictness: same `K₀`, same bit, different versions. -/
 theorem t1_5_strict :
-    frame.Reach () g₁ ∧ frame.Reach () hNoRun ∧
-    πK₀ g₁ = πK₀ hNoRun ∧ ρBit g₁ = ρBit hNoRun ∧ ρVer g₁ ≠ ρVer hNoRun :=
-  ⟨reach_g₁, reach_hNoRun, by decide, by decide, by decide⟩
+    frame.Reach () g₁ ∧ frame.Reach () hFlipBeforeRun ∧
+    πK₀ g₁ = πK₀ hFlipBeforeRun ∧ ρBit g₁ = ρBit hFlipBeforeRun ∧ ρVer g₁ ≠ ρVer hFlipBeforeRun :=
+  ⟨reach_g₁, reach_hFlipBeforeRun, by decide, by decide, by decide⟩
 
 end QuantEvidence.R1
