@@ -1200,7 +1200,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-D2 | frame: `Prog`, `Env` (resolved external context per stimulus), `Stim`, `Ev`, `out`; reference `step`; continuation as `(Stim × Env)*`; `cont`, `Reach`, partial histories, `Allowed` |
 | L-D3 | state decision `Q` as a total function into `Option V`; `none` is the inadmissible sink |
 | L-D4 | evidence map; sufficiency along continuations; base-relative sufficiency and refinement over `β = K₀`; relational sufficiency over reachable fibres; strategic sufficiency |
-| L-D5 | `CompletedNerodeEq`; `Distinguishes` (both decisions defined and different); right congruence over `(Stim, Env)`; refinement now; maintainability over `Ev`; non-congruence witness |
+| L-D5 | `CompletedNerodeEq`; `Distinguishes` (both decisions defined and different); right congruence over `(Stim, Env)`; refinement now; maintainability over `Ev`, plain and over a base (`MaintainableOver`: the update may read `β` before the event); non-congruence, plain and over a base |
 | L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary (no false refinement follows from soundness) |
 | L-D7 | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T` |
 | L-D8 | extensional and operational recoverability relative to `B` |
@@ -1210,13 +1210,13 @@ Phase 0 is accepted. No library choice is made here. For each item:
 
 | id | premises | statement | kind | if false | finite |
 |---|---|---|---|---|---|
-| L-T0.1 | any frame, any readout | N1 (corrected, §2.7): `CompletedNerodeEq` is an equivalence, a right congruence over `(Stim, Env)`, refines the decision now and one-step admissibility, and contains every relation with these properties | meta | a relation with these properties not contained in it | general proof |
+| L-T0.1 **(proved, `formal/QuantEvidence/N1.lean`)** | any frame, any readout | N1 (corrected, §2.7): `CompletedNerodeEq` is an equivalence, a right congruence over `(Stim, Env)`, refines the decision now and one-step admissibility, and contains every relation with these properties | meta | a relation with these properties not contained in it | general proof |
 | (absorbed) L-T0.2 | — | N1′ is the special case where policy is part of `Env` | — | — | — |
 | L-T0.3 | relational `Allowed` | N2: no unique coarsest sufficient partition, by the explicit triple | meta | — | yes |
 | L-T0.4 | the same triple | pairwise disjointness is sufficient but not necessary for insufficiency | meta | — | yes |
 | L-T0.5 | relational `Allowed` | per-`u` sufficiency does not imply strategic sufficiency | meta | if no counterexample exists, a proof of the converse instead | yes, once built |
 | L-T1.0 | `M_R1`, `h` reachable and quiescent | observational link: `execNow h = exec` iff, under every mode, the response to `demand` from `h` enters the body | semantic | a reachable `h` where the state decision and the callback count disagree | general (case analysis on `step`) |
-| L-T1.1 | `M_R1`, `P_R1` | `H₁`, `H₂` are reachable; `K₀` alone, `(K₀, ρLast)` and `(K₀, ρLastBusy)` each merge them; `Distinguishes execNow H₁ H₂ ε` | semantic | a projection in the list that separates them, or equal decisions | yes (closed terms) |
+| L-T1.1 **(proved, `formal/QuantEvidence/R1/T1.lean`)** | `M_R1`, `P_R1` | `H₁`, `H₂` are reachable; `K₀` alone, `(K₀, ρLast)` and `(K₀, ρLastBusy)` each merge them; `Distinguishes execNow H₁ H₂ ε` | semantic | a projection in the list that separates them, or equal decisions | yes (closed terms) |
 | L-T1.2 | `M_R1` | the first-version residual is maintainable over `K₀`, and `NonCongruent` over the base without the activation's reads | semantic / meta | a δ over the reduced base | yes (explicit pair) |
 | L-T1.3 | `M_R1` | the one-bit residual with the §8.3 table is maintainable over `K₀`, and `(K₀, b)` is sufficient for `Q_exec`; on reachable quiescent histories `owes = ¬hasRun ∨ b` | semantic | a run where `¬hasRun ∨ b` disagrees with `owes` | induction over `Reach`; a bounded run of 1818 histories agreed (evaluation) |
 | L-T1.4 | `M_R1` | (a) the global quiescent quotient of `≈_{Q_exec}` has exactly four classes, indexed by `(s, owes)`; (b) for a fixed `K₀` with `hasRun`, the residual quotient has exactly two classes, and one without | semantic | (a) a fifth class or a merge of two; (b) a third residual class | general, with explicit representatives |

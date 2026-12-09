@@ -160,7 +160,7 @@ def step (h : List Ev) (m : Mode) : Stim → Option (List Ev)
       some [.stim .demand, .value (lastValue h)]
 
 /-- `M_R1` as a frame. One program; the environment is a mode. -/
-def frame : Frame where
+abbrev frame : Frame where
   Prog := Unit
   Env := fun _ => Mode
   Stim := Stim

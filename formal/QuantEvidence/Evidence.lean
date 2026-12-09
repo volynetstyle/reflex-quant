@@ -91,6 +91,39 @@ def NonCongruent (π : F.EvidenceMap A) : Prop :=
     F.IsPartial P (h₁ ++ [e]) ∧ F.IsPartial P (h₂ ++ [e]) ∧
     π h₁ = π h₂ ∧ π (h₁ ++ [e]) ≠ π (h₂ ++ [e])
 
+/-- L-D5. Maintainability over the base `β`: the update of the residual may
+read the base before the event. This is the form a runtime uses: `K₀` is
+current state, so an update rule may consult it. -/
+def MaintainableOver (β : F.EvidenceMap B) (π : F.EvidenceMap A)
+    (δ : B → A → F.Ev → A) : Prop :=
+  ∀ {h : List F.Ev} {e : F.Ev}, F.IsPartial P (h ++ [e]) →
+    π (h ++ [e]) = δ (β h) (π h) e
+
+/-- Non-congruence over the base: equal base and equal residual, different
+residual after the same event. -/
+def NonCongruentOver (β : F.EvidenceMap B) (π : F.EvidenceMap A) : Prop :=
+  ∃ (h₁ h₂ : List F.Ev) (e : F.Ev),
+    F.IsPartial P (h₁ ++ [e]) ∧ F.IsPartial P (h₂ ++ [e]) ∧
+    β h₁ = β h₂ ∧ π h₁ = π h₂ ∧ π (h₁ ++ [e]) ≠ π (h₂ ++ [e])
+
+/-- A non-congruence witness rules out every base-reading update. -/
+theorem not_maintainableOver_of_nonCongruentOver {β : F.EvidenceMap B}
+    {π : F.EvidenceMap A} (hn : F.NonCongruentOver P β π) :
+    ¬ ∃ δ, F.MaintainableOver P β π δ := by
+  rintro ⟨δ, hδ⟩
+  obtain ⟨h₁, h₂, e, p₁, p₂, hβ, hπ, hne⟩ := hn
+  exact hne (by rw [hδ p₁, hδ p₂, hβ, hπ])
+
+/-- A witness of necessity separates the completed relation. -/
+theorem not_completedNerodeEq_of_distinguishes {r : F.Readout V}
+    {h₁ h₂ : List F.Ev} {c : F.Cont P} (hd : F.Distinguishes P r h₁ h₂ c) :
+    ¬ F.CompletedNerodeEq P r h₁ h₂ := by
+  intro hn
+  obtain ⟨v₁, v₂, q₁, q₂, hne⟩ := hd
+  have := hn c
+  rw [q₁, q₂] at this
+  exact hne (Option.some.inj this)
+
 end Frame
 
 /-! ## Relational notions over an abstract outcome family (§2.6, §2.7)
