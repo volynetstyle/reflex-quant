@@ -1,0 +1,148 @@
+import QuantEvidence.Probe
+
+/-!
+# `M_R2b(d)` (L-D9, R2b part)
+
+Spec §9.4. A computed `v` with committed relations `e₀ … e_{d-1}` in read
+order. A relation's source is either settled (its change fact is read by one
+pure probe) or pending (its fact is learned only by `pull`, which runs user
+code). The pull oracle is supplied by the adversary.
+
+What this file fixes, and what it leaves to the oracle:
+
+* A pull of a pending source runs the oracle. The oracle returns the answer,
+  the configuration after the callbacks, and the observable trace. Callback
+  writes (changes of other relations' facts or pending state) and hidden world
+  state live in that transition, so D6 has a place to live.
+* After a pull the pulled source is settled, and its fact records the answer
+  (`changed` ↦ 1, `unchanged` ↦ 0; after `threw` the oracle's fact stands).
+* A pull of a settled source runs no user code: it answers its fact, changes
+  nothing and emits nothing. This is the contract's cutoff, not an oracle
+  choice.
+
+Not modelled yet: disposal of `v` by a callback, the payload of a throw, and
+addressing (any relation can be probed or pulled; addressing was R2a's
+question). Relations are numbered from 0.
+-/
+
+namespace QuantEvidence.R2b
+
+variable {d : Nat} {W : Type}
+
+/-- The answer of a pull with respect to the relation that pulled. -/
+inductive Res where
+  | unchanged
+  | changed
+  | threw
+  deriving DecidableEq, Repr
+
+/-- Observable tokens. Probe identity and observable identity are kept apart:
+`enter i` is what a program may emit when the callback of source `i` runs;
+`out n` is any other output. -/
+inductive Tok (d : Nat) where
+  | enter (i : Fin d)
+  | out (n : Nat)
+  deriving DecidableEq, Repr
+
+/-- A configuration: pending flags, change facts of settled relations, and the
+oracle's hidden world state. -/
+structure Cfg (d : Nat) (W : Type) where
+  pending : Fin d → Bool
+  x : Fin d → Bool
+  w : W
+
+/-- The pull oracle: the effect of running the pending source `i`'s
+callbacks from a configuration. -/
+structure Oracle (d : Nat) (W : Type) where
+  run : Fin d → Cfg d W → Res × Cfg d W × List (Tok d)
+
+def upd (f : Fin d → Bool) (i : Fin d) (b : Bool) : Fin d → Bool :=
+  fun j => if j = i then b else f j
+
+/-- The pulled source is settled, and its fact records the answer. -/
+def settle (i : Fin d) (r : Res) (c : Cfg d W) : Cfg d W :=
+  { c with
+    pending := upd c.pending i false
+    x := match r with
+      | .unchanged => upd c.x i false
+      | .changed => upd c.x i true
+      | .threw => c.x }
+
+inductive Act (d : Nat) where
+  /-- pure: read whether source `i` is pending, or its fact -/
+  | probe (i : Fin d)
+  /-- effectful: demand source `i` through the kernel -/
+  | pull (i : Fin d)
+  deriving DecidableEq, Repr
+
+inductive State where
+  | pending
+  | settled (b : Bool)
+
+inductive Ans where
+  | st (s : State)
+  | res (r : Res)
+
+def factRes (b : Bool) : Res := if b then .changed else .unchanged
+
+def sem (O : Oracle d W) : Act d → Cfg d W → Ans × Cfg d W × List (Tok d)
+  | .probe i, c => (.st (if c.pending i then .pending else .settled (c.x i)), c, [])
+  | .pull i, c =>
+    if c.pending i then
+      let o := O.run i c
+      (.res o.1, settle i o.1 o.2.1, o.2.2)
+    else (.res (factRes (c.x i)), c, [])
+
+/-- `M_R2b(d)` under oracle `O` as a probe system. -/
+abbrev sys (O : Oracle d W) : ProbeSys where
+  Cfg := Cfg d W
+  Act := Act d
+  Ans := Ans
+  Obs := Tok d
+  sem := sem O
+
+inductive Verdict where
+  | exec
+  | cutoff
+  | threw
+  deriving DecidableEq, Repr
+
+/-! ## The reference strategy (D1) -/
+
+/-- D1's walk from position `i`: read each source's state in read order; pull
+a pending one; stop at the first change (execute) or throw (interrupt, D8). -/
+def walkFrom (i : Nat) : Strat (Act d) Ans Verdict :=
+  if h : i < d then
+    .ask (.probe ⟨i, h⟩) fun a =>
+      match a with
+      | .st .pending =>
+        .ask (.pull ⟨i, h⟩) fun r =>
+          match r with
+          | .res .changed => .stop .exec
+          | .res .threw => .stop .threw
+          | _ => walkFrom (i + 1)
+      | .st (.settled true) => .stop .exec
+      | _ => walkFrom (i + 1)
+  else .stop .cutoff
+termination_by d - i
+
+def ref : Strat (Act d) Ans Verdict := walkFrom 0
+
+/-- The validation task under oracle `O`. `K₀` is the pending flags and the
+facts; the oracle's world state is not part of it. -/
+def task (O : Oracle d W) : (sys O).Task Verdict where
+  ref := ref
+  K₀ := (Fin d → Bool) × (Fin d → Bool)
+  πK₀ c := (c.pending, c.x)
+  soundLeft _ := True
+
+/-! ## The adversary's oracle families -/
+
+/-- Every pending source's callback announces itself with `enter i`, answers
+`ans i`, and writes nothing. -/
+def tokenOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, c, [.enter i])⟩
+
+/-- The same answers, no observable output at all. -/
+def silentOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, c, [])⟩
+
+end QuantEvidence.R2b

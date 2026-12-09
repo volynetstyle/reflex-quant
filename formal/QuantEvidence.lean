@@ -15,3 +15,5 @@ import QuantEvidence.R2a.Model
 import QuantEvidence.R2a.LB
 import QuantEvidence.R2a.Semantics
 import QuantEvidence.R2a.Address
+import QuantEvidence.R2b.Model
+import QuantEvidence.R2b.Order
