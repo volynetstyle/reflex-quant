@@ -1307,12 +1307,33 @@ committed relation re-read by an attempt that then fails needs no memory of
 that attempt. These are statements about the decisions of R4-D1, which have
 no versions: the composition with R1 (R4-T3) can still add a distinction.
 
-**Prediction for R4-T2 (not claimed).**
-- Identity is a function of provenance (`live = committed ∨ lastFailed ∨
-  current`). So `A_id × A_prov` is a reduced product, and identity's own
-  transitions at `ok` and `fail` (pruning) read provenance: the two do not
-  act as independent automata. The question for R4-T2 is whether this
-  cross-term is only this projection.
+**R4-T2 (proved).** Identity is not an independent evidence dimension at
+this layer: `rel` is `Live` of the provenance evidence (`C ∪ T` while live,
+∅ once disposed), and it is constant on Nerode classes, so it adds no
+information; provenance is strictly finer (a committed and a failed-only
+relation have the same identity and different futures). `A_id × A_prov`
+is therefore the reduced product `{(I, P) | I = Live P}`.
+
+Being a projection, identity's transition is always induced by
+provenance's. What R4-T2 settles is where it is **autonomous**, that is
+fixed by the identity view and the phase alone:
+
+| event | identity | autonomous |
+|---|---|---|
+| `read s` (running) | acquires `s` | yes |
+| `fail` | unchanged: the attempt's pairs stay as retry relations | yes |
+| `unlink s` | drops `s` | yes |
+| `dispose` | drops all | yes |
+| `start` (re-entry) | keeps `C`, drops the failed-only pairs (S5) | **no** |
+| `ok` | keeps `T`, drops the committed pairs not re-read (T1) | **no** |
+
+The two non-autonomous events are separated by reachable histories, and
+each needs one provenance membership per pair (`∈ C` at `start`, `∈ T` at
+`ok`). So the cross-term is exactly the two pruning points, and `fail`
+prunes nothing. A physical identity (edges, links, subscriber membership)
+is still needed for T2, S4 and cost; what R4-T2 says is that its state
+must be a faithful materialization of `Live P`, updated by `stepI`, which
+reads provenance only at those two events.
 
 ---
 
@@ -1421,7 +1442,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance. Returning to it also requires the **evidence lifecycle**: in `M_R2b` `mark` and `elist` only grow, which proves one validation episode but is not a steady state (over a long life k → d and the sparse bound is lost). Define acquire/mark → validate → consume/revoke, and prove that cleaning the list keeps it sound (it composes with L-T2.6's revoke and O8). Not a separate gate: part of L-T2.12 | query complexity | — | after R4, after gates G-slots, G-identity and G-compute, with the evidence lifecycle |
 | R4-D1 **(defined, `formal/QuantEvidence/R4/Model.lean`)** | one consumer, sources `S` | reference provenance model over histories: `committed`, `lastFailed`, `current`, `phase`; decisions `Q_wake`, `Q_owe`, `Q_val`; assumptions R4-A1 to R4-A4 (§10.1) | definition | — | — |
 | R4-T1 **(proved, `R4/T1.lean`)** | `R4-D1`, the phase as base | the one-slot evidence `E = (phase, C, T)` (`T`: the failed attempt's reads at idle, the open execution's reads while running; `start` empties it) computes the reference on every admissible history (`ev_spec`). Its Nerode classes are exact (`t1_nerode`): two histories agree on phase, `wake`, `owe` and `valSet` after every common admissible continuation iff same phase, same `C` in order, and at idle the same set `C ∪ T`, while running the same `T` in order; every distinction is separated at once or after one `ok`. Corollaries: while running `lastFailed` is dead (`t1_failed_dead`); at idle, whether a committed relation was re-read by the failed attempt does not matter (`t1_reread_forgettable`) | semantic | a decision that needs a distinction the evidence drops | general |
-| R4-T2 | `R4-T1` | the product hypothesis: `A_id × A_prov`, componentwise transitions or an explicit cross-term with its own gate audit | abstraction soundness | — | general |
+| R4-T2 **(proved, `R4/T2.lean`)** | `R4-T1` | identity is a projection of provenance: `rel = Live (ev h)` and constant on Nerode classes (`t2_projection`, `t2_no_extra`), provenance strictly finer (`t2_strict`); a materialized identity updated by `stepI` stays `Live` (`t2_materialized`); the identity view is autonomous at `read`, `fail`, `unlink`, `dispose` (`t2_autonomous`; `fail` keeps it unchanged) and not at `start` and `ok`, on reachable histories (`t2_cross_start`, `t2_cross_ok`): the cross-term is exactly the two pruning points | abstraction soundness | — | general |
 | R4-T3, R4-T4 | `R4-T1`, R1, R2 | first observation with provenance (which version a post-failure validation compares against); rank with provenance (O6) | semantic | — | after R4-T2 |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (gate) G-identity | `M_linked`, H-ord | in `M_R2b` (and `M_R2a`) a relation's identity is its read-order position, so rank access is free and the model is `M_ranked`/`M_dense` by construction. Any claim about `M_linked` (H-ord, the `(M_linked, Single)` side of L-T2.12) needs an opaque identity type, with rank available only through the machine's capabilities | definition | — | before H-ord or L-T2.12 |
