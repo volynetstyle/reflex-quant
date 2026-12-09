@@ -10,7 +10,8 @@ The bound is proved for a class of machines, not for one: every probe system on
 `Cfg d` whose probes are pure and each reveal at most one change fact
 (`OneFact`). The record machine of `M_R2a(d)` is in the class for every
 evidence representation and every capability record, so the bound holds for
-`M_linked`, `M_ranked` and `M_dense` alike. It does not even need the
+`M_linked`, `M_ranked` and `M_dense` alike, and for any content of the bounded
+slots. It does not even need the
 strategy to be legal on the machine: free addressing only helps a strategy,
 and the bound still holds.
 
@@ -20,7 +21,7 @@ therefore attained there: proving "nothing changed" already costs `|S|`.
 
 namespace QuantEvidence.R2a
 
-variable {d : Nat}
+variable {d P N : Nat}
 
 /-- A machine class for R2a: pure probes, each of which depends on at most one
 change fact. `supp a` names that fact; `none` means the answer depends on no
@@ -141,14 +142,14 @@ theorem lb_wc (M : OneFact d) (S : List (Fin d)) (hS : S.Nodup) (σ : Strat M.Ac
 /-! ## The record machine is in the class -/
 
 /-- The support of a record-machine step: only `probe i` reads a change fact. -/
-def supp : Act d → Option (Fin d)
+def supp : Act d P N → Option (Fin d)
   | .probe i => some i
   | _ => none
 
 /-- `M_R2a(d)`'s record machine, for any evidence representation, as a
 `OneFact` machine. Capabilities only restrict which strategies are legal. -/
-def record (rep : Rep d) : OneFact d where
-  Act := Act d
+def record (rep : Rep d P N) : OneFact d where
+  Act := Act d P N
   Ans := Ans d
   ans := ans rep
   supp := supp
@@ -156,11 +157,11 @@ def record (rep : Rep d) : OneFact d where
     cases a <;> simp only [ans]
     case probe i => rw [h i rfl]
 
-theorem record_sys (rep : Rep d) : (record rep).sys = sys rep := rfl
+theorem record_sys (rep : Rep d P N) : (record rep).sys = sys rep := rfl
 
 /-! ## The reference strategy decides `Q_∃` -/
 
-theorem walkFrom_dec (rep : Rep d) (x : Cfg d) :
+theorem walkFrom_dec (rep : Rep d P N) (x : Cfg d) :
     ∀ n i, d - i = n →
       (((sys rep).run (walkFrom i) x).dec = true ↔ ∃ j : Fin d, i ≤ j.val ∧ x j = true) := by
   intro n
@@ -196,7 +197,7 @@ theorem walkFrom_dec (rep : Rep d) (x : Cfg d) :
     · simp only [ProbeSys.run, sys, ans, hx, true_iff]
       exact ⟨⟨i, hi⟩, Nat.le_refl _, hx⟩
 
-theorem ref_dec (rep : Rep d) (x : Cfg d) :
+theorem ref_dec (rep : Rep d P N) (x : Cfg d) :
     ((sys rep).run ref x).dec = true ↔ Qex x := by
   have := walkFrom_dec rep x _ 0 rfl
   simp only [ref, ProbeSys.run, sys] at this ⊢
@@ -204,14 +205,14 @@ theorem ref_dec (rep : Rep d) (x : Cfg d) :
   exact ⟨fun ⟨j, _, h⟩ => ⟨j, h⟩, fun ⟨j, h⟩ => ⟨j, Nat.zero_le _, h⟩⟩
 
 /-- The reference strategy is correct, so `CAtLeast` below is not vacuous. -/
-theorem ref_correct (rep : Rep d) (γ : Cfg d → Prop) : (sys rep).Correct (task rep) γ ref :=
+theorem ref_correct (rep : Rep d P N) (γ : Cfg d → Prop) : (sys rep).Correct (task rep) γ ref :=
   fun _ _ => ⟨rfl, rfl, rfl, trivial⟩
 
 /-- L-T2.1 for `M_R2a(d)`: under any evidence representation, every strategy
 correct for the validation task under `Set(S)` costs at least `|S|` in the
 worst case. Legality on a machine is not assumed, so this holds for every
 capability record, in particular for `M_linked`, `M_ranked` and `M_dense`. -/
-theorem t2_1 (rep : Rep d) (S : List (Fin d)) (hS : S.Nodup) :
+theorem t2_1 (rep : Rep d P N) (S : List (Fin d)) (hS : S.Nodup) :
     (sys rep).CAtLeast (task rep) (dom.γ (Abs.set S)) (fun _ => True) S.length := by
   intro σ hσ
   have hd : ∀ x, dom.γ (Abs.set S) x → (((record rep).sys.run σ x).dec = true ↔ Qex x) := by

@@ -12,17 +12,18 @@ configuration and an observable trace.
 
 namespace QuantEvidence
 
-/-- A strategy for a decision task: a finite interactive tree. It asks a
-probe and continues with the answer, or stops with a decision.
+/-- A strategy for a decision task: a well-founded interactive tree. It asks
+a probe and continues with the answer, or stops with a decision. A node may
+have infinitely many branches (one per answer) and branches may have
+different depths; what the inductive type guarantees is that no execution
+path descends forever, so every run ends.
 
 This is the interactive transition system of §3.4 with its knowledge `κ` made
 implicit: the subtree reached is a function of the answers so far, and of
 nothing else. In particular it is never a function of unread fields: the
 evidence `B` is part of the configuration and is read only by probes.
 
-A transition system that always reaches a decision is the same thing as such a
-tree. A system that may run forever is not correct for any task (it reaches no
-decision), so nothing is lost by requiring finiteness. -/
+The model deliberately considers total well-founded strategies only. -/
 inductive Strat (Act Ans V : Type) : Type where
   | stop (v : V)
   | ask (a : Act) (k : Ans → Strat Act Ans V)

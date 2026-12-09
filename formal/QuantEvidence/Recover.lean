@@ -26,7 +26,10 @@ correct for the task, and it makes at most `c` probes.
 
 Correctness keeps `obs` equal to the reference strategy's, so recovery may
 use effectful probes only where they do not change `obs`. The budget is the
-total, so the price of recovery is `c` minus the task's own cost. -/
+joint total: recovery may reuse the probes the decision needs anyway, and
+there is no canonical split into "the task's" and "the recovery's" probes. A
+difference of optimal costs, if ever needed, is a derived comparison, not part
+of this definition. -/
 def OpRecoverable (T : M.Task V) (γ : M.Cfg → Prop) (E : M.Cfg → X) (c : Nat) : Prop :=
   ∃ σ : Strat M.Act M.Ans (V × X),
     M.Correct T γ (σ.map Prod.fst) ∧
