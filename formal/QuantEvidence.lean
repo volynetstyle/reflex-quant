@@ -17,3 +17,4 @@ import QuantEvidence.R2a.Semantics
 import QuantEvidence.R2a.Address
 import QuantEvidence.R2b.Model
 import QuantEvidence.R2b.Order
+import QuantEvidence.R2b.Temporal

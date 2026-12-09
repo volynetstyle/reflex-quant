@@ -122,11 +122,12 @@ theorem ref_effPulls (ans : Fin d → Res) (c : Cfg d W) :
       obtain ⟨a', b'⟩ := hag j (by omega)
       exact ⟨a.trans a', b.trans b'⟩
     have hsettle : ∀ r, ∀ j : Fin d, i + 1 ≤ j.val →
-        (settle ⟨i, hi⟩ r c').pending j = c'.pending j ∧ (settle ⟨i, hi⟩ r c').x j = c'.x j := by
+        (settle ⟨i, hi⟩ r (settled ⟨i, hi⟩ c')).pending j = c'.pending j ∧
+        (settle ⟨i, hi⟩ r (settled ⟨i, hi⟩ c')).x j = c'.x j := by
       intro r j hj
       have hne : j ≠ ⟨i, hi⟩ := fun h => by
         have := congrArg Fin.val h; simp only at this; omega
-      cases r <;> simp [settle, upd, hne]
+      cases r <;> simp [settle, settled, upd, hne]
     cases hpc : c.pending ⟨i, hi⟩
     · -- settled
       cases hxc : c.x ⟨i, hi⟩
@@ -200,7 +201,7 @@ def walkDup (i : Nat) : Strat (Act d) Ans Verdict :=
   else .stop .cutoff
 termination_by d - i
 
-theorem walkDup_eq (O : Oracle d W) :
+theorem walkDup_eq (O : Oracle d W) (hO : Settles O) :
     ∀ n i (c : Cfg d W), d - i = n →
       ((sys O).run (walkDup i) c).dec = ((sys O).run (walkFrom i) c).dec ∧
       ((sys O).run (walkDup i) c).obs = ((sys O).run (walkFrom i) c).obs ∧
@@ -221,23 +222,24 @@ theorem walkDup_eq (O : Oracle d W) :
       · simp only [ProbeSys.run, sem, hpc, hxc, Bool.false_eq_true, ↓reduceIte, List.nil_append]
         exact ih (i + 1) c (by omega)
       · simp [ProbeSys.run, sem, hpc, hxc]
-    · rcases hO : O.run ⟨i, hi⟩ c with ⟨r, c', τ⟩
+    · rcases hO' : O.run ⟨i, hi⟩ c with ⟨r, c', τ⟩
       cases r
       · -- unchanged: the second pull is of a settled source
         have hset : (settle ⟨i, hi⟩ Res.unchanged c').pending ⟨i, hi⟩ = false := by
-          simp [settle, upd]
+          have := hO ⟨i, hi⟩ c; rw [hO'] at this; simpa [settle] using this
         have := ih (i + 1) (settle ⟨i, hi⟩ .unchanged c') (by omega)
-        simp only [ProbeSys.run, sem, hpc, hO, ↓reduceIte, hset, Bool.false_eq_true,
+        simp only [ProbeSys.run, sem, hpc, hO', ↓reduceIte, hset, Bool.false_eq_true,
           List.nil_append] at this ⊢
         exact ⟨this.1, by rw [this.2.1], this.2.2⟩
-      · simp [ProbeSys.run, sem, hpc, hO]
-      · simp [ProbeSys.run, sem, hpc, hO]
+      · simp [ProbeSys.run, sem, hpc, hO']
+      · simp [ProbeSys.run, sem, hpc, hO']
 
-/-- The duplicate-pull strategy is correct for every oracle and every `γ`. -/
-theorem dup_correct (O : Oracle d W) (γ : Cfg d W → Prop) :
+/-- The duplicate-pull strategy is correct for every oracle that settles the
+sources it runs (the token family among them), and every `γ`. -/
+theorem dup_correct (O : Oracle d W) (hO : Settles O) (γ : Cfg d W → Prop) :
     (sys O).Correct (task O) γ (walkDup 0) := by
   intro c _
-  obtain ⟨h₁, h₂, h₃⟩ := walkDup_eq O _ 0 c rfl
+  obtain ⟨h₁, h₂, h₃⟩ := walkDup_eq O hO _ 0 c rfl
   exact ⟨h₂, h₁, by rw [h₃]; rfl, trivial⟩
 
 /-- … and its pulls are not `σ_ref`'s: with one pending relation that answers
@@ -253,7 +255,7 @@ theorem dup_pulls_ne :
     rw [walkDup]; simp [ProbeSys.run, isPull]
   have e₂ : ((sys O).run ref c).acts.filter isPull = [.pull 0] := by
     rw [ref, walkFrom]; simp only [show 0 < 1 by omega, ↓reduceDIte]
-    simp only [ProbeSys.run, sem, c, O, tokenOracle, ↓reduceIte, settle]
+    simp only [ProbeSys.run, sem, c, O, tokenOracle, ↓reduceIte, settle, settled]
     rw [walkFrom]; simp [ProbeSys.run, isPull]
   rw [e₁, e₂]; simp
 

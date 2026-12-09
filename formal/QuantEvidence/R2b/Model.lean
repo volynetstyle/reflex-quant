@@ -14,8 +14,14 @@ What this file fixes, and what it leaves to the oracle:
   the configuration after the callbacks, and the observable trace. Callback
   writes (changes of other relations' facts or pending state) and hidden world
   state live in that transition, so D6 has a place to live.
-* After a pull the pulled source is settled, and its fact records the answer
-  (`changed` ↦ 1, `unchanged` ↦ 0; after `threw` the oracle's fact stands).
+* The pulled relation is judged, for the current pass, by the pull's answer.
+  After `changed` or `unchanged` its fact records the answer, and the
+  oracle's configuration says whether the source is still owed: normally it is
+  settled, but a write its own callbacks made to its dependencies leaves it
+  owed to the next demand (P5), exactly like a passed relation (D6).
+* After `threw` the source is pending again: a failed computed executes on its
+  next demand (F1, D2), so a later pull of it runs user code again. Its fact is
+  kept.
 * A pull of a settled source runs no user code: it answers its fact, changes
   nothing and emits nothing. This is the contract's cutoff, not an oracle
   choice.
@@ -59,14 +65,19 @@ structure Oracle (d : Nat) (W : Type) where
 def upd (f : Fin d → Bool) (i : Fin d) (b : Bool) : Fin d → Bool :=
   fun j => if j = i then b else f j
 
-/-- The pulled source is settled, and its fact records the answer. -/
+/-- The configuration after a pull of the pending source `i` answered `r`,
+from the oracle's configuration `c`. On `changed` / `unchanged` the fact
+records the answer and the oracle's pending flag for `i` stands (settled, or
+owed again after a self-invalidating write). On `threw` the source is pending
+again and its fact is kept. -/
 def settle (i : Fin d) (r : Res) (c : Cfg d W) : Cfg d W :=
-  { c with
-    pending := upd c.pending i false
-    x := match r with
-      | .unchanged => upd c.x i false
-      | .changed => upd c.x i true
-      | .threw => c.x }
+  match r with
+  | .unchanged => { c with x := upd c.x i false }
+  | .changed => { c with x := upd c.x i true }
+  | .threw => { c with pending := upd c.pending i true }
+
+/-- The oracle settles every source it runs (no self-invalidation). -/
+def Settles (O : Oracle d W) : Prop := ∀ i c, (O.run i c).2.1.pending i = false
 
 inductive Act (d : Nat) where
   /-- pure: read whether source `i` is pending, or its fact -/
@@ -138,11 +149,17 @@ def task (O : Oracle d W) : (sys O).Task Verdict where
 
 /-! ## The adversary's oracle families -/
 
+/-- The source `i` settled, nothing else changed. -/
+def settled (i : Fin d) (c : Cfg d W) : Cfg d W := { c with pending := upd c.pending i false }
+
 /-- Every pending source's callback announces itself with `enter i`, answers
-`ans i`, and writes nothing. -/
-def tokenOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, c, [.enter i])⟩
+`ans i`, writes nothing, and leaves its source settled. -/
+def tokenOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, settled i c, [.enter i])⟩
 
 /-- The same answers, no observable output at all. -/
-def silentOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, c, [])⟩
+def silentOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, settled i c, [])⟩
+
+theorem token_settles (ans : Fin d → Res) : Settles (tokenOracle (W := W) ans) := by
+  intro i c; simp [tokenOracle, settled, upd]
 
 end QuantEvidence.R2b
