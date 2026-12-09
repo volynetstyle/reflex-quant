@@ -62,6 +62,7 @@ theorem obs_token (ans : Fin d → Res) (σ : Strat (Act d) Ans V) (c : Cfg d W)
     cases a with
     | probe i => simp [sem]
     | readMark i => simp [sem]
+    | member k => simp [sem]
     | pull i =>
       show (sem (tokenOracle ans) (.pull i) c).2.2 = _
       rw [token_pull]
@@ -227,7 +228,9 @@ theorem walkDup_eq (O : Oracle d W) (hO : Settles O) :
       cases r
       · -- unchanged: the second pull is of a settled source
         let c₁ : Cfg d W :=
-          { settle ⟨i, hi⟩ Res.unchanged c' with mark := fun j => c.mark j || m.contains j }
+          { settle ⟨i, hi⟩ Res.unchanged c' with
+            mark := fun j => c.mark j || m.contains j
+            elist := c.elist ++ newOf c.mark m }
         have hset : c₁.pending ⟨i, hi⟩ = false := by
           have := hO ⟨i, hi⟩ c; rw [hO'] at this; simpa [c₁, settle] using this
         have := ih (i + 1) c₁ (by omega)
@@ -251,7 +254,7 @@ theorem dup_correct (O : Oracle d W) (hO : Settles O) (γ : Cfg d W → Prop) :
 `unchanged`, `σ_ref` pulls once and the duplicate strategy twice. -/
 theorem dup_pulls_ne :
     let O : Oracle 1 Unit := tokenOracle fun _ => .unchanged
-    let c : Cfg 1 Unit := ⟨fun _ => true, fun _ => false, fun _ => false, ()⟩
+    let c : Cfg 1 Unit := ⟨fun _ => true, fun _ => false, fun _ => false, [], ()⟩
     ((sys O).run (walkDup 0) c).acts.filter isPull ≠ ((sys O).run ref c).acts.filter isPull := by
   intro O c
   have e₁ : ((sys O).run (walkDup 0) c).acts.filter isPull = [.pull 0, .pull 0] := by

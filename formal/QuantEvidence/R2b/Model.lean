@@ -32,6 +32,12 @@ What this file fixes, and what it leaves to the oracle:
   learns of a change. The evidence field `mark` is the kernel's: the oracle
   cannot set it, `sem` adds the marks to it. `Faithful` says the oracle cannot
   change a settled relation behind the evidence's back.
+* The evidence is also enumerable: the kernel keeps the marked relations in a
+  list `elist`, in the order they were marked. A mark of an already marked
+  relation does not append it again (the mark bit is the list's "linked"
+  flag), so the list never holds a relation twice. `member k` reads the
+  rank of the `k`-th entry; ranks are read-order positions, so rank access is
+  `O(1)` per entry (`M_ranked`).
 
 Not modelled yet: disposal of `v` by a callback, the payload of a throw, and
 addressing (any relation can be probed or pulled; addressing was R2a's
@@ -58,12 +64,13 @@ inductive Tok (d : Nat) where
   deriving DecidableEq, Repr
 
 /-- A configuration: pending flags, change facts of settled relations, the
-evidence's mark bits, and the oracle's hidden world state. `mark` is evidence,
-not `K₀`. -/
+evidence's mark bits and its list of marked relations, and the oracle's hidden
+world state. `mark` and `elist` are evidence, not `K₀`. -/
 structure Cfg (d : Nat) (W : Type) where
   pending : Fin d → Bool
   x : Fin d → Bool
   mark : Fin d → Bool
+  elist : List (Fin d)
   w : W
 
 /-- What running a pending source's callbacks did: the answer, the
@@ -81,6 +88,12 @@ structure Oracle (d : Nat) (W : Type) where
 
 def upd (f : Fin d → Bool) (i : Fin d) (b : Bool) : Fin d → Bool :=
   fun j => if j = i then b else f j
+
+/-- The relations a list of marks appends to the evidence list whose mark bits
+are `mk`: each one not yet marked, once. -/
+def newOf (mk : Fin d → Bool) : List (Fin d) → List (Fin d)
+  | [] => []
+  | j :: ms => if mk j then newOf mk ms else j :: newOf (upd mk j true) ms
 
 /-- The configuration after a pull of the pending source `i` answered `r`,
 from the oracle's configuration `c`. On `changed` / `unchanged` the fact
@@ -114,6 +127,8 @@ inductive Act (d : Nat) where
   | readMark (i : Fin d)
   /-- effectful: demand source `i` through the kernel -/
   | pull (i : Fin d)
+  /-- pure: read the rank of the `k`-th entry of the evidence list -/
+  | member (k : Nat)
   deriving DecidableEq, Repr
 
 inductive State where
@@ -124,17 +139,21 @@ inductive Ans where
   | st (s : State)
   | res (r : Res)
   | bit (b : Bool)
+  | mem (o : Option Nat)
 
 def factRes (b : Bool) : Res := if b then .changed else .unchanged
 
 def sem (O : Oracle d W) : Act d → Cfg d W → Ans × Cfg d W × List (Tok d)
   | .probe i, c => (.st (if c.pending i then .pending else .settled (c.x i)), c, [])
   | .readMark i, c => (.bit (c.mark i), c, [])
+  | .member k, c => (.mem ((c.elist[k]?).map Fin.val), c, [])
   | .pull i, c =>
     if c.pending i then
       let o := O.run i c
       (.res o.res,
-       { settle i o.res o.cfg with mark := fun j => c.mark j || o.marks.contains j },
+       { settle i o.res o.cfg with
+         mark := fun j => c.mark j || o.marks.contains j
+         elist := c.elist ++ newOf c.mark o.marks },
        o.obs)
     else (.res (factRes (c.x i)), c, [])
 

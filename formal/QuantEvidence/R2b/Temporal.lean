@@ -42,14 +42,16 @@ theorem t2_9_commute (O : Oracle d W) (j k : Fin d) (c : Cfg d W) :
 
 /-! ## (b) No reopening -/
 
-def pos : Act d → Fin d
-  | .probe i => i
-  | .readMark i => i
-  | .pull i => i
+/-- The relation an action reads, if any (`member` reads the evidence list). -/
+def pos : Act d → Option (Fin d)
+  | .probe i => some i
+  | .readMark i => some i
+  | .pull i => some i
+  | .member _ => none
 
 theorem t2_9_no_reopen (O : Oracle d W) :
     ∀ n i (c : Cfg d W), d - i = n →
-      ∀ a ∈ ((sys O).run (walkFrom i) c).acts, i ≤ (pos a).val := by
+      ∀ a ∈ ((sys O).run (walkFrom i) c).acts, ∀ j ∈ pos a, i ≤ j.val := by
   intro n
   induction n with
   | zero =>
@@ -61,29 +63,31 @@ theorem t2_9_no_reopen (O : Oracle d W) :
     have hi : i < d := by omega
     rw [walkFrom] at ha
     simp only [hi, ↓reduceDIte] at ha
-    have step : ∀ c', ∀ a ∈ ((sys O).run (walkFrom (i + 1)) c').acts, i ≤ (pos a).val :=
-      fun c' a ha => Nat.le_of_succ_le (ih (i + 1) c' (by omega) a ha)
+    have step : ∀ c', ∀ a ∈ ((sys O).run (walkFrom (i + 1)) c').acts, ∀ j ∈ pos a, i ≤ j.val :=
+      fun c' a ha j hj => Nat.le_of_succ_le (ih (i + 1) c' (by omega) a ha j hj)
+    have here : ∀ j ∈ (some ⟨i, hi⟩ : Option (Fin d)), i ≤ j.val := by
+      intro j hj; cases hj; exact Nat.le_refl _
     cases hpc : c.pending ⟨i, hi⟩
     · cases hxc : c.x ⟨i, hi⟩
       · simp only [ProbeSys.run, sem, hpc, hxc, Bool.false_eq_true, ↓reduceIte,
           List.mem_cons] at ha
         rcases ha with rfl | ha
-        · exact Nat.le_refl _
+        · exact here
         · exact step c a ha
       · simp only [ProbeSys.run, sem, hpc, hxc, List.mem_cons] at ha
         rcases ha with rfl | ha
-        · exact Nat.le_refl _
+        · exact here
         · simp [ProbeSys.run] at ha
     · rcases hO : O.run ⟨i, hi⟩ c with ⟨r, c', τ, m⟩
       cases r <;>
         simp only [ProbeSys.run, sem, hpc, hO, ↓reduceIte, List.mem_cons] at ha
       · rcases ha with rfl | rfl | ha
-        · exact Nat.le_refl _
-        · exact Nat.le_refl _
+        · exact here
+        · exact here
         · exact step _ a ha
       all_goals
         simp at ha
-        rcases ha with rfl | rfl <;> exact Nat.le_refl _
+        rcases ha with rfl | rfl <;> exact here
 
 /-! ## A writing program -/
 
@@ -96,7 +100,7 @@ def writer (i₀ jw : Fin d) (r : Res) : Oracle d W :=
 
 /-- All relations settled and unchanged, except `i`, which is pending. -/
 def onePending (i : Fin d) : Cfg d Unit :=
-  ⟨upd (fun _ => false) i true, fun _ => false, fun _ => false, ()⟩
+  ⟨upd (fun _ => false) i true, fun _ => false, fun _ => false, [], ()⟩
 
 /-! ## (c) Ahead -/
 

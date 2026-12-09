@@ -7,7 +7,7 @@ runtime, and nothing in `src/` depends on it.
 - Dependencies: none. No Mathlib.
 - Build: `lake build` in this folder.
 
-Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8, L-T2.9, L-T2.11.
+Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11.
 
 | file | spec items |
 |---|---|
@@ -28,10 +28,11 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R2a/LB.lean` | L-T2.1 (proved) for the `OneFact` class; `σ_ref` decides `Q_∃` |
 | `QuantEvidence/R2a/Semantics.lean` | L-T2.2, L-T2.5, L-T2.6 (proved) |
 | `QuantEvidence/R2a/Address.lean` | L-T2.3, L-T2.4, L-T2.7 (proved); `⊤ = Θ(d)` through the reference walk |
-| `QuantEvidence/R2b/Model.lean` | `M_R2b(d)`: pull oracle with state transition and trace, settle rule, D1 reference walk, token and silent oracle families |
+| `QuantEvidence/R2b/Model.lean` | `M_R2b(d)`: pull oracle with state transition and trace, settle rule, marks and the kernel's evidence list, D1 reference walk, token and silent oracle families |
 | `QuantEvidence/R2b/Order.lean` | adversarial observability; L-T2.8 (proved) as order necessity on effectful pulls; the literal all-pulls form refuted |
 | `QuantEvidence/R2b/Temporal.lean` | L-T2.9 (proved): commuting probes, no reopening, ahead / passed / self cases of D6, rerun after a throw |
 | `QuantEvidence/R2b/Continuation.lean` | L-T2.11 (proved): the pass invariant up to the cursor, `Prefix(i) ∪ marks` as a sound continuation, equivalence with D8's full revalidation |
+| `QuantEvidence/R2b/SetWalk.lean` | L-T2.10 (proved): enumerate → order by rank → D1 validation over the evidence list, with marks absorbed by rank during the walk; correctness, monotone cursor, cost ≤ k probes + k pulls + (k + 1 + #pulls) list reads |
 
 The `#eval` lines in `R1/Model.lean` are sanity runs, not proofs. There is no
 `sorry` and no `native_decide`. Stage 1 theorems use only `propext` and
