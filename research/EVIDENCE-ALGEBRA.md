@@ -1114,10 +1114,23 @@ U_next = { relations of the old region at or after i } ∪ { relations marked si
 
 In the ⊤-started walk this is `Prefix(i) ∪ marks`.
 
-*Equivalence sketch.* Starting the next demand from `U_next`, rather than
-from the head as D8 describes, is observationally equivalent. The skipped
-relations are settled and unmarked since, so the reference would probe them
-purely, find them unchanged, and pull nothing (L-ord-2).
+*Equivalence (L-T2.11, proved).* Starting the next demand from `U_next`,
+rather than from the head as D8 describes, is observationally equivalent.
+Along the reference pass every relation below the cursor is marked since or
+settled and unchanged, and a pull at the cursor keeps that, whatever it
+answers. So the skipped relations are settled and unchanged, and the
+reference would probe them purely, find them unchanged, and pull nothing.
+Marks made during the next demand are added to the region as they come.
+
+This needs one premise that the model must state: **a settled relation
+changes only together with a mark** (`Faithful`). The oracle of `M_R2b`
+therefore returns its marks separately from `obs`, and the evidence field is
+the kernel's, updated only from marks. Without that premise the equivalence
+fails for a reason unrelated to D8: a program could change a passed relation
+without the evidence learning of it.
+
+So `(U_now, U_next)` is derived operationally from two things: the cursor and
+the mark stream.
 
 **Claim (hypothesis, R2-U).** Singleton, cause set, interval, prefix
 continuation and `⊤` are representations of one object: **the part of D1
@@ -1250,7 +1263,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary (no false refinement follows from soundness) |
 | L-D7 **(formal: `Probe.lean`, `Machine.lean`)** | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T`. In Lean: a strategy is a well-founded interactive tree (ask a probe, continue on its answer, or stop; the model considers total strategies only), so its next step is a function of the answers so far only; legality on a machine is run-relative (only the answers actually given are followed); `run` threads the configuration and collects the probe sequence and `obs`; `WC` and `C_T` are stated as `≥ n` / `≤ n` predicates. Maintenance cost is `upkeep : U → Nat` over the model's graph updates `U`. The record base is realized per model, because the records are the model's own. |
 | L-D8 **(formal: `Recover.lean`)** | extensional and operational recoverability relative to `B`. Operational at budget `c`: a strategy returns the task's decision and `E`, its decision part is correct, and its total cost is ≤ `c` |
-| L-D9 | `M_R1`; `M_R2a(d)` **(formal: `R2a/Model.lean`: configurations, `Q_∃`, `Q_first`, the §9.2 abstractions with `γ_U`, the record machine with bounded evidence slots `Rep d P N` (word = position or count up to `d`), representation predicates per §9.3 row, run-relative legality per capability record, `σ_ref`)**; `M_R2b(d)` with a pull oracle supplied by the adversary **(formal: `R2b/Model.lean`: the oracle's transition returns the answer, the configuration after the callbacks and the trace; the pulled source is settled; a pull of a settled source runs nothing; tokens `enter i` keep observable identity apart from probe identity. After `threw` the source is pending again (F1, D2); after `changed` / `unchanged` the oracle says whether the source is still owed (a self-invalidating write, P5). Not yet modelled: disposal of `v`, throw payloads, addressing)** |
+| L-D9 | `M_R1`; `M_R2a(d)` **(formal: `R2a/Model.lean`: configurations, `Q_∃`, `Q_first`, the §9.2 abstractions with `γ_U`, the record machine with bounded evidence slots `Rep d P N` (word = position or count up to `d`), representation predicates per §9.3 row, run-relative legality per capability record, `σ_ref`)**; `M_R2b(d)` with a pull oracle supplied by the adversary **(formal: `R2b/Model.lean`: the oracle's transition returns the answer, the configuration after the callbacks and the trace; the pulled source is settled; a pull of a settled source runs nothing; tokens `enter i` keep observable identity apart from probe identity. A pull also returns its marks, apart from `obs`; the evidence's mark bits are updated only from them, and `Faithful` forbids changing a settled relation without a mark. After `threw` the source is pending again (F1, D2); after `changed` / `unchanged` the oracle says whether the source is still owed (a self-invalidating write, P5). Not yet modelled: disposal of `v`, throw payloads, addressing)** |
 
 ### Theorems
 
@@ -1277,7 +1290,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-T2.8 **(proved, `R2b/Order.lean`)** | `M_R2b(d)`, the adversary's token family (each pending source's callback emits `enter i`, answers a chosen `ans i`, writes nothing) | L-ord-1 as order necessity: a strategy correct for every program of the family makes exactly D1's *effectful* pulls (pulls of pending sources): the pending sources in read order up to the first decisive one, none skipped. The same holds on silent programs, which the strategy cannot tell apart. The literal form, equality of *all* pulls, is false: a second pull of a source already pulled is a pull of a settled source and runs nothing; `σ_ref` with such duplicates is correct for every oracle and pulls more (`dup_correct`, `dup_pulls_ne`) | semantic | a reordered or skipped effectful pull with equal `obs` | general |
 | L-T2.9 **(proved, `R2b/Temporal.lean`)** | `M_R2b(d)`, writing programs | L-ord-2: (a) pure probes commute; (b) from cursor `i` the reference never steps below `i` (no reopening); (c) for every `i < j` some program's `pull(eᵢ)` changes the answer about `eⱼ`, and a strategy that reuses its pre-pull answer is incorrect although its effectful pulls are exactly D1's; (d) a write to a passed `eⱼ` leaves the pass's verdict and is owed to the next demand; (e) `j = i`: the answer judges the pass, a self-invalidating write is owed next; after `threw` the next demand runs the source again | semantic | the D6 counterexample, if the "iff" fails | general for (a)–(c); explicit programs at d ≤ 2 for (c)–(e) |
 | L-T2.10 | `M_R2b(d)`, the pair `(M_ranked, Set(S))` | cost ≤ \|S\| probes + \|S\| pulls + O(k log k) ordering | query complexity | — | general |
-| L-T2.11 | `M_R2b(d)`, interruption at i | continuation equivalence: starting from `U_next` is observationally equivalent to D8's full ordered revalidation | semantic + abstraction soundness | a configuration where a skipped relation would have been pulled | yes |
+| L-T2.11 **(proved, `R2b/Continuation.lean`)** | `M_R2b(d)`, a `Faithful` oracle (a settled relation changes only together with a mark), the reference pass at cursor i, `pull(eᵢ)` | continuation equivalence: validating only `U_next = Prefix(i) ∪ marks`, in read order, with marks added as they come, gives D8's full ordered revalidation's verdict, `obs` and final state. The proof does not use the pull's outcome; D8 is the throw case | semantic + abstraction soundness | a configuration where a skipped relation would have been pulled | general |
 | (not admitted) H-ord | `M_linked` | Ω(d) to order k ≥ 2 members | — | — | not claimed; a statement about `M_linked` only |
 | (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance | query complexity | — | after L-T2.1–L-T2.11, and after gate G-slots |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |

@@ -26,6 +26,13 @@ What this file fixes, and what it leaves to the oracle:
   nothing and emits nothing. This is the contract's cutoff, not an oracle
   choice.
 
+* Reactive effects are explicit. A pull also returns the **marks** its
+  callbacks caused: the relations of `v` a write reached. Marks are kept apart
+  from `obs` (user-visible) and are the only channel through which evidence
+  learns of a change. The evidence field `mark` is the kernel's: the oracle
+  cannot set it, `sem` adds the marks to it. `Faithful` says the oracle cannot
+  change a settled relation behind the evidence's back.
+
 Not modelled yet: disposal of `v` by a callback, the payload of a throw, and
 addressing (any relation can be probed or pulled; addressing was R2a's
 question). Relations are numbered from 0.
@@ -50,17 +57,27 @@ inductive Tok (d : Nat) where
   | out (n : Nat)
   deriving DecidableEq, Repr
 
-/-- A configuration: pending flags, change facts of settled relations, and the
-oracle's hidden world state. -/
+/-- A configuration: pending flags, change facts of settled relations, the
+evidence's mark bits, and the oracle's hidden world state. `mark` is evidence,
+not `K₀`. -/
 structure Cfg (d : Nat) (W : Type) where
   pending : Fin d → Bool
   x : Fin d → Bool
+  mark : Fin d → Bool
   w : W
+
+/-- What running a pending source's callbacks did: the answer, the
+configuration after them, the observable trace, and the marks. -/
+structure Step (d : Nat) (W : Type) where
+  res : Res
+  cfg : Cfg d W
+  obs : List (Tok d)
+  marks : List (Fin d)
 
 /-- The pull oracle: the effect of running the pending source `i`'s
 callbacks from a configuration. -/
 structure Oracle (d : Nat) (W : Type) where
-  run : Fin d → Cfg d W → Res × Cfg d W × List (Tok d)
+  run : Fin d → Cfg d W → Step d W
 
 def upd (f : Fin d → Bool) (i : Fin d) (b : Bool) : Fin d → Bool :=
   fun j => if j = i then b else f j
@@ -77,11 +94,24 @@ def settle (i : Fin d) (r : Res) (c : Cfg d W) : Cfg d W :=
   | .threw => { c with pending := upd c.pending i true }
 
 /-- The oracle settles every source it runs (no self-invalidation). -/
-def Settles (O : Oracle d W) : Prop := ∀ i c, (O.run i c).2.1.pending i = false
+def Settles (O : Oracle d W) : Prop := ∀ i c, (O.run i c).cfg.pending i = false
+
+/-- No change behind the evidence's back. While source `i` runs, a settled
+relation `j ≠ i` keeps its state unless it is marked; and if the run leaves
+`i` itself owed (a self-invalidating write, answer not `threw`), `i` is
+marked. Pending relations are unproved anyway and may change freely. -/
+def Faithful (O : Oracle d W) : Prop :=
+  ∀ i c,
+    (∀ j, j ≠ i → c.pending j = false →
+      ((O.run i c).cfg.pending j = false ∧ (O.run i c).cfg.x j = c.x j) ∨
+      j ∈ (O.run i c).marks) ∧
+    ((O.run i c).res ≠ .threw → (O.run i c).cfg.pending i = true → i ∈ (O.run i c).marks)
 
 inductive Act (d : Nat) where
   /-- pure: read whether source `i` is pending, or its fact -/
   | probe (i : Fin d)
+  /-- pure: read the evidence's mark bit of relation `i` -/
+  | readMark (i : Fin d)
   /-- effectful: demand source `i` through the kernel -/
   | pull (i : Fin d)
   deriving DecidableEq, Repr
@@ -93,15 +123,19 @@ inductive State where
 inductive Ans where
   | st (s : State)
   | res (r : Res)
+  | bit (b : Bool)
 
 def factRes (b : Bool) : Res := if b then .changed else .unchanged
 
 def sem (O : Oracle d W) : Act d → Cfg d W → Ans × Cfg d W × List (Tok d)
   | .probe i, c => (.st (if c.pending i then .pending else .settled (c.x i)), c, [])
+  | .readMark i, c => (.bit (c.mark i), c, [])
   | .pull i, c =>
     if c.pending i then
       let o := O.run i c
-      (.res o.1, settle i o.1 o.2.1, o.2.2)
+      (.res o.res,
+       { settle i o.res o.cfg with mark := fun j => c.mark j || o.marks.contains j },
+       o.obs)
     else (.res (factRes (c.x i)), c, [])
 
 /-- `M_R2b(d)` under oracle `O` as a probe system. -/
@@ -154,12 +188,19 @@ def settled (i : Fin d) (c : Cfg d W) : Cfg d W := { c with pending := upd c.pen
 
 /-- Every pending source's callback announces itself with `enter i`, answers
 `ans i`, writes nothing, and leaves its source settled. -/
-def tokenOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, settled i c, [.enter i])⟩
+def tokenOracle (ans : Fin d → Res) : Oracle d W :=
+  ⟨fun i c => ⟨ans i, settled i c, [.enter i], []⟩⟩
 
 /-- The same answers, no observable output at all. -/
-def silentOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => (ans i, settled i c, [])⟩
+def silentOracle (ans : Fin d → Res) : Oracle d W := ⟨fun i c => ⟨ans i, settled i c, [], []⟩⟩
 
 theorem token_settles (ans : Fin d → Res) : Settles (tokenOracle (W := W) ans) := by
   intro i c; simp [tokenOracle, settled, upd]
+
+theorem token_faithful (ans : Fin d → Res) : Faithful (tokenOracle (W := W) ans) := by
+  intro i c
+  refine ⟨fun j hj hp => Or.inl ?_, fun _ h => ?_⟩
+  · simp [tokenOracle, settled, upd, hj, hp]
+  · simp [tokenOracle, settled, upd] at h
 
 end QuantEvidence.R2b

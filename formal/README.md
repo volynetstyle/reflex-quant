@@ -7,7 +7,7 @@ runtime, and nothing in `src/` depends on it.
 - Dependencies: none. No Mathlib.
 - Build: `lake build` in this folder.
 
-Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8, L-T2.9.
+Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8, L-T2.9, L-T2.11.
 
 | file | spec items |
 |---|---|
@@ -31,9 +31,10 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R2b/Model.lean` | `M_R2b(d)`: pull oracle with state transition and trace, settle rule, D1 reference walk, token and silent oracle families |
 | `QuantEvidence/R2b/Order.lean` | adversarial observability; L-T2.8 (proved) as order necessity on effectful pulls; the literal all-pulls form refuted |
 | `QuantEvidence/R2b/Temporal.lean` | L-T2.9 (proved): commuting probes, no reopening, ahead / passed / self cases of D6, rerun after a throw |
+| `QuantEvidence/R2b/Continuation.lean` | L-T2.11 (proved): the pass invariant up to the cursor, `Prefix(i) ∪ marks` as a sound continuation, equivalence with D8's full revalidation |
 
 The `#eval` lines in `R1/Model.lean` are sanity runs, not proofs. There is no
 `sorry` and no `native_decide`. Stage 1 theorems use only `propext` and
-`Quot.sound`. Most R2a theorems also use `Classical.choice`. No proof here
+`Quot.sound`. Most R2a and R2b theorems also use `Classical.choice`. No proof here
 introduces it: it comes in through core library lemmas about lists and `Fin`
-(`List.erase`, `List.mem_filter` and the like).
+(`List.erase`, `List.mem_filter`, `List.contains` and the like).

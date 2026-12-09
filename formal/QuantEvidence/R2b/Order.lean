@@ -28,13 +28,13 @@ def effPulls (O : Oracle d W) : Strat (Act d) Ans V → Cfg d W → List (Fin d)
   | .ask a k, c =>
     (match a with
      | .pull i => if c.pending i then [i] else []
-     | .probe _ => []) ++
+     | _ => []) ++
     effPulls O (k (sem O a c).1) (sem O a c).2.1
 
 /-- The pull actions of a run, effectful or not. -/
 def isPull : Act d → Bool
   | .pull _ => true
-  | .probe _ => false
+  | _ => false
 
 /-! ## Adversarial observability -/
 
@@ -61,6 +61,7 @@ theorem obs_token (ans : Fin d → Res) (σ : Strat (Act d) Ans V) (c : Cfg d W)
     congr 1
     cases a with
     | probe i => simp [sem]
+    | readMark i => simp [sem]
     | pull i =>
       show (sem (tokenOracle ans) (.pull i) c).2.2 = _
       rw [token_pull]
@@ -222,14 +223,18 @@ theorem walkDup_eq (O : Oracle d W) (hO : Settles O) :
       · simp only [ProbeSys.run, sem, hpc, hxc, Bool.false_eq_true, ↓reduceIte, List.nil_append]
         exact ih (i + 1) c (by omega)
       · simp [ProbeSys.run, sem, hpc, hxc]
-    · rcases hO' : O.run ⟨i, hi⟩ c with ⟨r, c', τ⟩
+    · rcases hO' : O.run ⟨i, hi⟩ c with ⟨r, c', τ, m⟩
       cases r
       · -- unchanged: the second pull is of a settled source
-        have hset : (settle ⟨i, hi⟩ Res.unchanged c').pending ⟨i, hi⟩ = false := by
-          have := hO ⟨i, hi⟩ c; rw [hO'] at this; simpa [settle] using this
-        have := ih (i + 1) (settle ⟨i, hi⟩ .unchanged c') (by omega)
-        simp only [ProbeSys.run, sem, hpc, hO', ↓reduceIte, hset, Bool.false_eq_true,
+        let c₁ : Cfg d W :=
+          { settle ⟨i, hi⟩ Res.unchanged c' with mark := fun j => c.mark j || m.contains j }
+        have hset : c₁.pending ⟨i, hi⟩ = false := by
+          have := hO ⟨i, hi⟩ c; rw [hO'] at this; simpa [c₁, settle] using this
+        have := ih (i + 1) c₁ (by omega)
+        simp only [ProbeSys.run, sem, hpc, hO', ↓reduceIte,
           List.nil_append] at this ⊢
+        simp only [show (settle ⟨i, hi⟩ Res.unchanged c').pending ⟨i, hi⟩ = false from hset,
+          Bool.false_eq_true, ↓reduceIte, List.nil_append]
         exact ⟨this.1, by rw [this.2.1], this.2.2⟩
       · simp [ProbeSys.run, sem, hpc, hO']
       · simp [ProbeSys.run, sem, hpc, hO']
@@ -246,7 +251,7 @@ theorem dup_correct (O : Oracle d W) (hO : Settles O) (γ : Cfg d W → Prop) :
 `unchanged`, `σ_ref` pulls once and the duplicate strategy twice. -/
 theorem dup_pulls_ne :
     let O : Oracle 1 Unit := tokenOracle fun _ => .unchanged
-    let c : Cfg 1 Unit := ⟨fun _ => true, fun _ => false, ()⟩
+    let c : Cfg 1 Unit := ⟨fun _ => true, fun _ => false, fun _ => false, ()⟩
     ((sys O).run (walkDup 0) c).acts.filter isPull ≠ ((sys O).run ref c).acts.filter isPull := by
   intro O c
   have e₁ : ((sys O).run (walkDup 0) c).acts.filter isPull = [.pull 0, .pull 0] := by

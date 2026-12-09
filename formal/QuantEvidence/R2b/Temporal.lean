@@ -44,6 +44,7 @@ theorem t2_9_commute (O : Oracle d W) (j k : Fin d) (c : Cfg d W) :
 
 def pos : Act d → Fin d
   | .probe i => i
+  | .readMark i => i
   | .pull i => i
 
 theorem t2_9_no_reopen (O : Oracle d W) :
@@ -73,7 +74,7 @@ theorem t2_9_no_reopen (O : Oracle d W) :
         rcases ha with rfl | ha
         · exact Nat.le_refl _
         · simp [ProbeSys.run] at ha
-    · rcases hO : O.run ⟨i, hi⟩ c with ⟨r, c', τ⟩
+    · rcases hO : O.run ⟨i, hi⟩ c with ⟨r, c', τ, m⟩
       cases r <;>
         simp only [ProbeSys.run, sem, hpc, hO, ↓reduceIte, List.mem_cons] at ha
       · rcases ha with rfl | rfl | ha
@@ -90,11 +91,12 @@ theorem t2_9_no_reopen (O : Oracle d W) :
 becomes 1) and answer `r`; every other source answers `r` and writes nothing.
 Every source announces itself and is left settled. -/
 def writer (i₀ jw : Fin d) (r : Res) : Oracle d W :=
-  ⟨fun i c => (r, (if i = i₀ then { settled i c with x := upd c.x jw true } else settled i c),
-    [.enter i])⟩
+  ⟨fun i c => ⟨r, (if i = i₀ then { settled i c with x := upd c.x jw true } else settled i c),
+    [.enter i], if i = i₀ then [jw] else []⟩⟩
 
 /-- All relations settled and unchanged, except `i`, which is pending. -/
-def onePending (i : Fin d) : Cfg d Unit := ⟨upd (fun _ => false) i true, fun _ => false, ()⟩
+def onePending (i : Fin d) : Cfg d Unit :=
+  ⟨upd (fun _ => false) i true, fun _ => false, fun _ => false, ()⟩
 
 /-! ## (c) Ahead -/
 
@@ -164,7 +166,7 @@ theorem t2_9_passed :
 
 /-- A source whose own callbacks invalidate it: it answers `unchanged`,
 announces itself, and stays pending. -/
-def selfInvalidating : Oracle d W := ⟨fun i c => (.unchanged, c, [.enter i])⟩
+def selfInvalidating : Oracle d W := ⟨fun i c => ⟨.unchanged, c, [.enter i], [i]⟩⟩
 
 /-- `j = i`, `d = 1`: the pass judges `e₀` by the answer and ends in cutoff; the
 next demand runs the source's callbacks again. -/
