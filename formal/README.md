@@ -30,11 +30,11 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R2a/Semantics.lean` | L-T2.2, L-T2.5, L-T2.6 (proved) |
 | `QuantEvidence/R2a/Address.lean` | L-T2.3, L-T2.4, L-T2.7 (proved); `⊤ = Θ(d)` through the reference walk |
 | `QuantEvidence/R2a/Calibration.lean` | the positional model restated; the opaque model at `R = Fin d` gives its `Q_∃`, `Q_first`, regions, structure steps and verdict; `rank` answers the position |
-| `QuantEvidence/R2b/Model.lean` | `M_R2b(d)`: pull oracle with state transition and trace, settle rule, marks and the kernel's evidence list, D1 reference walk, token and silent oracle families |
+| `QuantEvidence/R2b/Model.lean` | `M_R2b`: opaque identities over a frontier, pull oracle with state transition and trace, settle rule, marks and the kernel's evidence list (`member` answers an identity), `head` / `next` / `rank` and legality per machine, D1 reference walk, token and silent oracle families |
 | `QuantEvidence/R2b/Order.lean` | adversarial observability; L-T2.8 (proved) as order necessity on effectful pulls; the literal all-pulls form refuted |
 | `QuantEvidence/R2b/Temporal.lean` | L-T2.9 (proved): commuting probes, no reopening, ahead / passed / self cases of D6, rerun after a throw |
 | `QuantEvidence/R2b/Continuation.lean` | L-T2.11 (proved): the pass invariant up to the cursor, `Prefix(i) ∪ marks` as a sound continuation, equivalence with D8's full revalidation |
-| `QuantEvidence/R2b/SetWalk.lean` | L-T2.10 (proved): enumerate → order by rank → D1 validation over the evidence list, with marks absorbed by rank during the walk; correctness, monotone cursor, cost ≤ k probes + k pulls + (k + 1 + #pulls) list reads |
+| `QuantEvidence/R2b/SetWalk.lean` | L-T2.10 (proved): enumerate with a rank read per entry → order by rank → D1 validation over the evidence list, with marks absorbed by rank during the walk; correctness, read order of what it probes and pulls, cost on `M_ranked` ≤ k probes + k pulls + k rank reads + (k + 1 + #pulls) list reads |
 | `QuantEvidence/R4/Model.lean` | R4-D1: the reference provenance model over histories (`committed`, `lastFailed`, `current`, `phase`), admissibility, the decisions `wake`, `owe`, `valSet` |
 | `QuantEvidence/R4/T1.lean` | R4-T1 (proved): the one-slot evidence `(phase, C, T)` computes the reference; exact Nerode classes of the decisions; the failed attempt is dead while running; a committed re-read needs no attempt memory |
 | `QuantEvidence/R4/T2.lean` | R4-T2 (proved): identity as the projection `Live` of provenance; the materialized identity update `stepI`; autonomous at `read`, `fail`, `unlink`, `dispose`, a cross-term exactly at `start` and `ok` |
