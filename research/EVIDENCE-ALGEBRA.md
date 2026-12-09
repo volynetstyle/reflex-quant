@@ -1078,7 +1078,18 @@ two:
 - `r(e) ≤ i`, **passed**: by D6 it is not reopened for this demand. It must
   be kept for the next demand.
 
-So the evidence is a **pair** of regions, `(U_now, U_next)`. Current Quant
+So the evidence is a **pair** of regions, `(U_now, U_next)`.
+
+**What the reference itself carries (L-T2.9).** The reference walk needs the
+world (pending flags and facts) and the cursor, nothing more. Every relation
+the walk has passed was judged "unchanged", because the walk stops at the
+first change, so the current-pass judgement of a passed relation carries no
+information. One fact vector then holds "judged unchanged now" and "owed
+next" at once, given the cursor: `U_next` is the passed relations whose fact
+or pending flag is set, `U_now` the relations at or after the cursor not
+proved settled and unchanged. The pair is needed by *evidence*, which cannot
+recompute these sets cheaply (R2a), and whose mark transition must know the
+cursor at mark time. Current Quant
 widens `U_now` to the ordered rest of the walk and keeps a fresh cause only
 when the walk ends clean after a single mark.
 
@@ -1229,7 +1240,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary (no false refinement follows from soundness) |
 | L-D7 **(formal: `Probe.lean`, `Machine.lean`)** | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T`. In Lean: a strategy is a well-founded interactive tree (ask a probe, continue on its answer, or stop; the model considers total strategies only), so its next step is a function of the answers so far only; legality on a machine is run-relative (only the answers actually given are followed); `run` threads the configuration and collects the probe sequence and `obs`; `WC` and `C_T` are stated as `≥ n` / `≤ n` predicates. Maintenance cost is `upkeep : U → Nat` over the model's graph updates `U`. The record base is realized per model, because the records are the model's own. |
 | L-D8 **(formal: `Recover.lean`)** | extensional and operational recoverability relative to `B`. Operational at budget `c`: a strategy returns the task's decision and `E`, its decision part is correct, and its total cost is ≤ `c` |
-| L-D9 | `M_R1`; `M_R2a(d)` **(formal: `R2a/Model.lean`: configurations, `Q_∃`, `Q_first`, the §9.2 abstractions with `γ_U`, the record machine with bounded evidence slots `Rep d P N` (word = position or count up to `d`), representation predicates per §9.3 row, run-relative legality per capability record, `σ_ref`)**; `M_R2b(d)` with a pull oracle supplied by the adversary **(formal: `R2b/Model.lean`: the oracle's transition returns the answer, the configuration after the callbacks and the trace; the pulled source is settled; a pull of a settled source runs nothing; tokens `enter i` keep observable identity apart from probe identity. Not yet modelled: disposal of `v`, throw payloads, addressing)** |
+| L-D9 | `M_R1`; `M_R2a(d)` **(formal: `R2a/Model.lean`: configurations, `Q_∃`, `Q_first`, the §9.2 abstractions with `γ_U`, the record machine with bounded evidence slots `Rep d P N` (word = position or count up to `d`), representation predicates per §9.3 row, run-relative legality per capability record, `σ_ref`)**; `M_R2b(d)` with a pull oracle supplied by the adversary **(formal: `R2b/Model.lean`: the oracle's transition returns the answer, the configuration after the callbacks and the trace; the pulled source is settled; a pull of a settled source runs nothing; tokens `enter i` keep observable identity apart from probe identity. After `threw` the source is pending again (F1, D2); after `changed` / `unchanged` the oracle says whether the source is still owed (a self-invalidating write, P5). Not yet modelled: disposal of `v`, throw payloads, addressing)** |
 
 ### Theorems
 
@@ -1254,7 +1265,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-T2.6 **(proved, `R2a/Semantics.lean`)** | `M_R2a(d)`, a mark event | soundness of `step#` on a mark for the current-Quant, `Set` and `Interval` transitions; soundness of revoke on unlink (for any reindexing of the surviving relations) | abstraction soundness | an x reached by a mark that falls outside `γ(step#)` | yes |
 | L-T2.7 **(proved, `R2a/Address.lean`)** | `M_R2a(d)` | Interval: every correct strategy costs ≥ span (L-T2.1); with lo and hi pointers a legal, correct strategy costs ≤ 2·span + 1; no worst-case separation from ⊤ at k = 2: for d ≥ 2 the first and last relation are distinct, and their hull is Θ(d), between d and 2d, as is ⊤. The ⊤ upper bound is the reference walk: correct under every γ, legal on every machine, ≤ 2d steps (`any_ub`, `top_theta`) | query complexity | — | general |
 | L-T2.8 **(proved, `R2b/Order.lean`)** | `M_R2b(d)`, the adversary's token family (each pending source's callback emits `enter i`, answers a chosen `ans i`, writes nothing) | L-ord-1 as order necessity: a strategy correct for every program of the family makes exactly D1's *effectful* pulls (pulls of pending sources): the pending sources in read order up to the first decisive one, none skipped. The same holds on silent programs, which the strategy cannot tell apart. The literal form, equality of *all* pulls, is false: a second pull of a source already pulled is a pull of a settled source and runs nothing; `σ_ref` with such duplicates is correct for every oracle and pulls more (`dup_correct`, `dup_pulls_ne`) | semantic | a reordered or skipped effectful pull with equal `obs` | general |
-| L-T2.9 | `M_R2b(d)` | L-ord-2: pure probes commute in pull-free segments; a pre-pull answer about `eⱼ` is the reference judgement after `pull(eᵢ)` iff `j < i` | semantic | the D6 counterexample, if the "iff" fails | yes |
+| L-T2.9 **(proved, `R2b/Temporal.lean`)** | `M_R2b(d)`, writing programs | L-ord-2: (a) pure probes commute; (b) from cursor `i` the reference never steps below `i` (no reopening); (c) for every `i < j` some program's `pull(eᵢ)` changes the answer about `eⱼ`, and a strategy that reuses its pre-pull answer is incorrect although its effectful pulls are exactly D1's; (d) a write to a passed `eⱼ` leaves the pass's verdict and is owed to the next demand; (e) `j = i`: the answer judges the pass, a self-invalidating write is owed next; after `threw` the next demand runs the source again | semantic | the D6 counterexample, if the "iff" fails | general for (a)–(c); explicit programs at d ≤ 2 for (c)–(e) |
 | L-T2.10 | `M_R2b(d)`, the pair `(M_ranked, Set(S))` | cost ≤ \|S\| probes + \|S\| pulls + O(k log k) ordering | query complexity | — | general |
 | L-T2.11 | `M_R2b(d)`, interruption at i | continuation equivalence: starting from `U_next` is observationally equivalent to D8's full ordered revalidation | semantic + abstraction soundness | a configuration where a skipped relation would have been pulled | yes |
 | (not admitted) H-ord | `M_linked` | Ω(d) to order k ≥ 2 members | — | — | not claimed; a statement about `M_linked` only |
