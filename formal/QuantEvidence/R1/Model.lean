@@ -206,87 +206,28 @@ the committed value of `c`, whether `c` has run (its relation set is `{s}`
 once it has), and the current activation with its reads so far.
 
 Evidence is studied over this base: a residual map only has to separate
-histories that `K₀` does not.
-
-Statistics over a trace, computed by one fold. Versions count committed
-changes of `s` (I1: a version is a committed change history; a counter is one
-encoding of it). -/
-
-structure Stats where
-  /-- current value of `s` -/
-  s : Bool := false
-  /-- number of committed changes of `s` so far -/
-  ver : Nat := 0
-  /-- last committed value of `c` -/
-  cval : Nat := 0
-  /-- `c` has executed at least once -/
-  hasRun : Bool := false
-  /-- an activation of `c` is in progress -/
-  busy : Bool := false
-  /-- the current (or last) attempt has read `s` -/
-  readInAttempt : Bool := false
-  /-- version at the most recent read of `s` -/
-  lastObs : Nat := 0
-  /-- version at the first read of the most recent attempt that has read `s` -/
-  firstObs : Nat := 0
-  /-- some write reached `s` while the current (or last) attempt was running -/
-  wroteInAttempt : Bool := false
-  deriving DecidableEq, Repr
-
-def Stats.push (st : Stats) (e : Ev) : Stats :=
-  let st :=
-    match writeVal e with
-    | some v =>
-      if v != st.s then { st with s := v, ver := st.ver + 1 } else st
-    | none => st
-  match e with
-  | .enter =>
-    { st with hasRun := true, busy := true, readInAttempt := false,
-              wroteInAttempt := false }
-  | .read _ =>
-    { st with
-      lastObs := st.ver,
-      firstObs := if st.readInAttempt then st.firstObs else st.ver,
-      readInAttempt := true }
-  | .write _ => { st with wroteInAttempt := true }
-  | .exit r => { st with cval := r, busy := false }
-  | _ => st
-
-def stats (h : List Ev) : Stats := h.foldl Stats.push {}
+histories that `K₀` does not. -/
 
 /-- The base `K₀`. -/
 structure K0 where
-  s : Bool
-  cval : Nat
-  hasRun : Bool
-  busy : Bool
+  s : Bool := false
+  cval : Nat := 0
+  hasRun : Bool := false
+  /-- an activation of `c` is in progress -/
+  busy : Bool := false
   /-- the current activation has read `s` (false when no activation) -/
-  readNow : Bool
+  readNow : Bool := false
   deriving DecidableEq, Repr
 
-def πK₀ (h : List Ev) : K0 :=
-  let st := stats h
-  { s := st.s, cval := st.cval, hasRun := st.hasRun, busy := st.busy,
-    readNow := st.busy && st.readInAttempt }
-
-/-- Residual: last observed version + current version. -/
-def ρLast (h : List Ev) : Nat × Nat :=
-  let st := stats h; (st.lastObs, st.ver)
-
-/-- Residual: `ρLast` + "a write reached `s` during the attempt". -/
-def ρLastBusy (h : List Ev) : (Nat × Nat) × Bool :=
-  (ρLast h, (stats h).wroteInAttempt)
-
-/-- Residual version evidence: first observed version of the current (or
-last) attempt + current version. Its "unread" case is carried by
-`K₀.readNow`. -/
-def ρVer (h : List Ev) : Nat × Nat :=
-  let st := stats h; (st.firstObs, st.ver)
-
-/-- `K₀` without the activation's reads so far. Used only to show what the
-first-observation number needs from the base (L-T1.2). -/
-def πK₀NoReads (h : List Ev) : Bool × Nat × Bool × Bool :=
-  let k := πK₀ h; (k.s, k.cval, k.hasRun, k.busy)
+/-- `K₀` after one more event. It reads only `K₀`. -/
+def k0Step (k : K0) (e : Ev) : K0 :=
+  match e with
+  | .stim (.write v) => { k with s := v }
+  | .write v => { k with s := v }
+  | .enter => { k with hasRun := true, busy := true, readNow := false }
+  | .read _ => { k with readNow := k.busy }
+  | .exit r => { k with cval := r, busy := false, readNow := false }
+  | _ => k
 
 /-! ## The one-bit residual of §8.3
 
@@ -310,10 +251,81 @@ def bStep (k : K0) (b : Bool) (e : Ev) : Bool :=
     if v != k.s then (if k.busy then b || k.readNow else true) else b
   | _ => b
 
-/-- The bit along a history; the base is recomputed from the prefix. -/
-def ρBit (h : List Ev) : Bool :=
-  (h.foldl (fun (acc : List Ev × Bool) e => (acc.1 ++ [e], bStep (πK₀ acc.1) acc.2 e))
-    ([], false)).2
+/-! ## All evidence in one fold
+
+`Full` carries the base, the bit and the version statistics the other
+residual maps read. Versions count committed changes of `s` (I1: a version is
+a committed change history; a counter is one encoding of it). -/
+
+structure Full where
+  k : K0 := {}
+  b : Bool := false
+  /-- number of committed changes of `s` so far -/
+  ver : Nat := 0
+  /-- version at the most recent read of `s` -/
+  lastObs : Nat := 0
+  /-- version at the first read of the most recent attempt that has read `s` -/
+  firstObs : Nat := 0
+  /-- the current (or last) attempt has read `s` -/
+  readInAttempt : Bool := false
+  /-- some write reached `s` while the current (or last) attempt was running -/
+  wroteInAttempt : Bool := false
+  deriving DecidableEq, Repr
+
+def verStep (k : K0) (ver : Nat) (e : Ev) : Nat :=
+  match writeVal e with
+  | some v => if v != k.s then ver + 1 else ver
+  | none => ver
+
+def lastObsStep (ver lastObs : Nat) : Ev → Nat
+  | .read _ => ver
+  | _ => lastObs
+
+def firstObsStep (readInAttempt : Bool) (ver firstObs : Nat) : Ev → Nat
+  | .read _ => if readInAttempt then firstObs else ver
+  | _ => firstObs
+
+def readInAttemptStep (r : Bool) : Ev → Bool
+  | .enter => false
+  | .read _ => true
+  | _ => r
+
+def wroteInAttemptStep (w : Bool) : Ev → Bool
+  | .enter => false
+  | .write _ => true
+  | _ => w
+
+def Full.push (f : Full) (e : Ev) : Full :=
+  { k := k0Step f.k e
+    b := bStep f.k f.b e
+    ver := verStep f.k f.ver e
+    lastObs := lastObsStep f.ver f.lastObs e
+    firstObs := firstObsStep f.readInAttempt f.ver f.firstObs e
+    readInAttempt := readInAttemptStep f.readInAttempt e
+    wroteInAttempt := wroteInAttemptStep f.wroteInAttempt e }
+
+def full (h : List Ev) : Full := h.foldl Full.push {}
+
+def πK₀ (h : List Ev) : K0 := (full h).k
+
+/-- The one-bit residual. -/
+def ρBit (h : List Ev) : Bool := (full h).b
+
+/-- Residual: last observed version + current version. -/
+def ρLast (h : List Ev) : Nat × Nat := ((full h).lastObs, (full h).ver)
+
+/-- Residual: `ρLast` + "a write reached `s` during the attempt". -/
+def ρLastBusy (h : List Ev) : (Nat × Nat) × Bool := (ρLast h, (full h).wroteInAttempt)
+
+/-- Residual version evidence: first observed version of the current (or
+last) attempt + current version. Its "unread" case is carried by
+`K₀.readNow`. -/
+def ρVer (h : List Ev) : Nat × Nat := ((full h).firstObs, (full h).ver)
+
+/-- `K₀` without the activation's reads so far. Used only to show what the
+first-observation number needs from the base (L-T1.2). -/
+def πK₀NoReads (h : List Ev) : Bool × Nat × Bool × Bool :=
+  let k := πK₀ h; (k.s, k.cval, k.hasRun, k.busy)
 
 /-! ## Sanity runs (evaluation, not proof) -/
 

@@ -824,8 +824,22 @@ Update table. `δ` reads the base before the event: `K₀.s` to judge
 
 A bounded run over every reachable history of up to five stimuli (all
 modes and all writes, 1818 histories) agrees with the reference judgement:
-`owes = ¬hasRun ∨ b`. This was an evaluation, not a proof (L-T1.3 is the
-proof obligation).
+`owes = ¬hasRun ∨ b`. That run was an evaluation. L-T1.3 now proves the
+formula on every partial history (see below).
+
+**Phase invariant (L-T1.3).** The proof does not unfold whole stimuli. It
+keeps one invariant over partial histories, the prefixes of reachable
+histories. Each event gets its own local preservation proof:
+
+- not busy: `b` is the historical obligation;
+- busy and `s` unread: `b = 0`;
+- busy and `s` read: `b` is "a change after the first read of the current
+  activation".
+
+The quiescent formula is the first case. Every partial history is
+well-placed, which the model proves: a read happens only in an activation,
+and an exit happens only after a read. So the invariant needs no extra
+hypothesis.
 
 **The three in-attempt states are base × residual.** The states
 `{unread, read-unchanged, read-changed}` are `(K₀.readNow, b)`. The
@@ -1215,12 +1229,12 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-T0.3 | relational `Allowed` | N2: no unique coarsest sufficient partition, by the explicit triple | meta | — | yes |
 | L-T0.4 | the same triple | pairwise disjointness is sufficient but not necessary for insufficiency | meta | — | yes |
 | L-T0.5 | relational `Allowed` | per-`u` sufficiency does not imply strategic sufficiency | meta | if no counterexample exists, a proof of the converse instead | yes, once built |
-| L-T1.0 | `M_R1`, `h` reachable and quiescent | observational link: `execNow h = exec` iff, under every mode, the response to `demand` from `h` enters the body | semantic | a reachable `h` where the state decision and the callback count disagree | general (case analysis on `step`) |
+| L-T1.0 **(proved, `formal/QuantEvidence/R1/Theorems.lean`, `t1_0`)** | `M_R1`, any `h` | observational link: for each mode, `execNow h = exec` iff the response to `demand` from `h` enters the body | semantic | an `h` where the state decision and the callback count disagree | general (case analysis on `step`) |
 | L-T1.1 **(proved, `formal/QuantEvidence/R1/T1.lean`)** | `M_R1`, `P_R1` | `H₁`, `H₂` are reachable; `K₀` alone, `(K₀, ρLast)` and `(K₀, ρLastBusy)` each merge them; `Distinguishes execNow H₁ H₂ ε` | semantic | a projection in the list that separates them, or equal decisions | yes (closed terms) |
-| L-T1.2 | `M_R1` | the first-version residual is maintainable over `K₀`, and `NonCongruent` over the base without the activation's reads | semantic / meta | a δ over the reduced base | yes (explicit pair) |
-| L-T1.3 | `M_R1` | the one-bit residual with the §8.3 table is maintainable over `K₀`, and `(K₀, b)` is sufficient for `Q_exec`; on reachable quiescent histories `owes = ¬hasRun ∨ b` | semantic | a run where `¬hasRun ∨ b` disagrees with `owes` | induction over `Reach`; a bounded run of 1818 histories agreed (evaluation) |
-| L-T1.4 | `M_R1` | (a) the global quiescent quotient of `≈_{Q_exec}` has exactly four classes, indexed by `(s, owes)`; (b) for a fixed `K₀` with `hasRun`, the residual quotient has exactly two classes, and one without | semantic | (a) a fifth class or a merge of two; (b) a third residual class | general, with explicit representatives |
-| L-T1.5 | `M_R1`, all partial histories | `ρVer` strictly refines the bit over `K₀` (`K₀` carries the control phase and the reads so far); corollaries on busy and on quiescent histories | meta | two histories with equal `K₀` and `ρVer` and different bits; or no pair with equal bit and different `ρVer` | general; strictness by an explicit pair |
+| L-T1.2 **(proved, `R1/Theorems.lean`, `t1_2_*`)** | `M_R1` | the first-version residual is maintainable over `K₀` on all partial histories, and `NonCongruentOver` the base without the activation's reads | semantic / meta | a δ over the reduced base | general; non-congruence by an explicit pair |
+| L-T1.3 **(proved, `R1/Invariant.lean`, `R1/Theorems.lean`, `t1_3_*`)** | `M_R1` | the one-bit residual with the §8.3 table is maintainable over `K₀`, and `(K₀, b)` is sufficient for `Q_exec`; on every partial history `owes = ¬hasRun ∨ b` | semantic | a run where `¬hasRun ∨ b` disagrees with `owes` | phase invariant over partial histories, preserved per event (§8.3) |
+| L-T1.4 **(proved, `R1/Theorems.lean`, `t1_4_*`)** | `M_R1` | (a) the global quiescent quotient of `≈_{Q_exec}` has exactly four classes, indexed by `(s, owes)`; (b) for a fixed `K₀` with `hasRun`, the residual quotient has exactly two classes, and one without | semantic | (a) a fifth class or a merge of two; (b) a third residual class | general, with explicit representatives |
+| L-T1.5 **(proved, `R1/Theorems.lean`, `t1_5_*`)** | `M_R1`, all partial histories | `ρVer` strictly refines the bit over `K₀` (`K₀` carries the control phase and the reads so far); corollaries on busy and on quiescent histories | meta | two histories with equal `K₀` and `ρVer` and different bits; or no pair with equal bit and different `ρVer` | general; strictness by an explicit pair |
 | L-T2.1 | `M_R2a(d)`, evidence `Set(S)`, any machine whose pure probe reveals at most one `xᵢ` | R2a-LB: every correct strategy for `Q_∃` has worst-case cost ≥ \|S\| | query complexity | a strategy with fewer probes that is correct on `γ` | general (adversary induction); `decide` for d ≤ 3 optional |
 | L-T2.2 | `M_R2a(d)` | R2a-obs: with no effectful probes, `obs(validation)` is a function of `Q_∃` alone | semantic | a configuration where `Q_first` changes `obs` | yes |
 | L-T2.3 | `M_R2a(d)`, a machine with `edgeIdentity`, U addressed by pointers or an intrusive list | upper bound \|S\| probes + \|S\| pointer steps | query complexity | — | general |

@@ -5,3 +5,6 @@ import QuantEvidence.N1
 import QuantEvidence.Abstract
 import QuantEvidence.R1.Model
 import QuantEvidence.R1.T1
+import QuantEvidence.R1.Lemmas
+import QuantEvidence.R1.Invariant
+import QuantEvidence.R1.Theorems
