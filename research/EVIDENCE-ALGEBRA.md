@@ -1,0 +1,1124 @@
+# Evidence algebra: Phase 0 specification
+
+Status: **Phase 0, accepted 2026-12-09.** No runtime, test, contract or
+Lean change accompanies this document. It defines the objects that a later
+Lean model will formalize, and it lists the theorems that model must carry.
+The first Lean stage is limited to the definitions and the R1 calibration
+(§13).
+
+## 0. Object of study and what is frozen
+
+**Frozen inputs** (blob hashes of the working tree on 2026-12-09, equal to
+`HEAD` 48185b0):
+
+| file | last commit | blob |
+|---|---|---|
+| `CONTRACT.md` | fa49b27 | 468e8991bbd240c99b8d3338e975a94a235064b2 |
+| `ARCHITECTURE.md` | 6e0d457 | fe14e3d9476b5d3369bc3a5cb5fc564083a6acb2 |
+| `AGENTS.md` | a4a5571 | fd4b53747ba854e733dbab9daf601e918aca2ba0 |
+
+**Sources of truth.**
+
+- `CONTRACT.md` is the only source of semantic obligations and structural
+  bounds.
+- `AGENTS.md` gives the research frame: a mechanism enters only on a
+  contract violation or a provable structural or asymptotic problem.
+- `ARCHITECTURE.md` gives the admission rule, the cost discipline and the
+  chain *semantic necessity → runtime evidence → asymptotic separation →
+  empirical viability*.
+
+**Not sources.** The current `src/` is one known encoding of evidence. Field
+and flag names (`Node.ver`, `Edge.ver`, `witness`, `UNCERTIFIED`, …) appear
+below only in columns marked *current encoding*, for orientation. No
+obligation is derived from them. Other runtimes are counterexample
+generators only.
+
+**Earlier results.** This specification does not redefine previously
+recorded proof results about the kernel. Where it reuses one as an
+instance, it says so and does not restate the proof.
+
+**Names.** In this document **C1** always means CONTRACT's precondition
+("no demand on an evaluation in progress"). R1–R4 are this document's
+research items. They are not CONTRACT items.
+
+**The object.** For a fixed contract, this document studies two things.
+
+- **Semantic layer.** Which information about the past every correct
+  runtime must keep.
+- **Probe layer.** What it costs to decide the contract's questions from a
+  given piece of evidence, when the state is not free to inspect.
+
+The abstract-interpretation layer connects the two: evidence is an abstract
+value, and a shortcut is allowed when the decision is constant on that
+value's concretization.
+
+---
+
+## 1. Interpretive assumptions
+
+These are readings of the frozen text. Every later result depends on them,
+and each is open to review (§12).
+
+- **I1 (version as history).** P1 says "change is a version fact. Decided by
+  `Object.is` at commit". This document reads *version* as the committed
+  change history of a source, not as a numeric counter. Numeric counters are
+  one encoding of it.
+- **I2 (D6 extensionally).** D6 says a relation "keeps the version of its
+  source's first successful observation". This document reads it
+  extensionally: the relation's evidence must answer every later question
+  exactly as that version would. If the literal reading is intended, any
+  other encoding needs a contract wording change through CONTRACT's own
+  adoption procedure. This document proposes no such change.
+- **I3 (kernel determinacy).** Inside the admissible domain (§2.2), once the
+  host's scheduling choices are fixed, the contract fixes every kernel
+  choice (D1, D2, D6–D8 resolve the cases the invariants leave open). The
+  only freedom left is host policy and the conventions ARCHITECTURE names,
+  such as sibling order. **Assumption, to be audited item by item.**
+
+---
+
+## 2. Semantic evidence layer
+
+### 2.1 Programs
+
+A **program** `P = (Init, Cb)` consists of:
+
+- `Init`, the top-level driver: a finite sequence of top-level API calls,
+  issued from outside any callback;
+- `Cb`, a finite family of callbacks: computed bodies, watcher bodies,
+  cleanups, batch bodies, `update` functions, `untracked` bodies.
+
+A callback is a **deterministic interaction** with the kernel. Given the
+hidden state `σ ∈ Σ` and the answers to its kernel calls so far, it does one
+of three things:
+
+- issues its next kernel call: read, write, peek, dispose, batch, effect
+  creation, untracked;
+- returns a value;
+- throws.
+
+It may also update `σ`.
+
+`Σ` models hidden JavaScript state. The kernel cannot see it, and CONTRACT
+(Failure) says it supplies no evidence. Nondeterminism in real JavaScript is
+modelled by the choice of the initial `σ`.
+
+### 2.2 Histories, continuations, admissible domain
+
+**Events.** The event alphabet `Ev` has two kinds of event.
+
+- **Top-level stimuli** `Stim ⊂ Ev`: create a node, read or peek a node,
+  write a signal, dispose, batch open and close, `effect()` call. Each is
+  issued by the driver.
+- **Internal events**: callback entry and exit (with value or error), and
+  kernel calls made inside callbacks.
+
+Kernel decisions are not events. Their consequences are: which callbacks
+enter, with what arguments, and what values and errors return.
+
+**Runs.** `Runs(P, pol)` is the set of complete event sequences that P can
+produce under host scheduling policy `pol` and that satisfy every CONTRACT
+invariant. CONTRACT defines this set. `test/support/contract-spec.ts` and the
+API tests are partial oracles for it.
+
+**History.** A finite prefix of a run. A history is **quiescent** when no
+callback is active at its end.
+
+**Continuation.** A finite sequence `u ∈ Stim*` of top-level stimuli. The
+responses to `u` (callbacks, values, errors) are not part of `u`.
+
+**Policies.** `Pol` is the set of host scheduling strategies the contract
+allows: when to deliver, and in which order among siblings. A policy may
+depend on the history. A continuation is evaluated under any policy that is
+consistent with the choices already in H.
+
+**Admissible domain `Adm`.** A triple `(P, H, u)` is admissible when, for
+every `pol ∈ Pol` consistent with H, every run extending H by `u` satisfies
+all of the following:
+
+- **A1.** C1 holds. A program that breaks C1 is excluded: production gives
+  it no defined result.
+- **A2.** Execution is synchronous and single-threaded.
+- **A3.** No native stack exhaustion occurs, which is CONTRACT's failure
+  boundary.
+- **A4.** The host satisfies ARCHITECTURE's non-reentrant wake
+  precondition.
+- **A5.** Only the public API is used.
+
+### 2.3 Observables and `Allowed`
+
+`obs(ρ)` projects a run onto what user code and the driver can observe:
+
+- callback entries, with their arguments (for example a computed's `prev`);
+- the values and errors returned to callers;
+- errors that reach top level;
+- top-level return values.
+
+Kernel internals, timing and memory are not observable.
+
+```text
+Allowed(P, H, u) = { obs(ρ after H) | pol ∈ Pol consistent with H,
+                                      ρ ∈ Runs(P, pol) extends H by u }
+```
+
+By I3, the elements of `Allowed` differ only through host policy and
+conventions.
+
+### 2.4 Kernel decisions
+
+A **kernel decision** is a partial deterministic function
+
+```text
+Q : (P, H, u) ⇀ V
+```
+
+It is defined only where `(P, H, u) ∈ Adm` **and** its value is the same
+under every admissible policy. Host policy is therefore excluded by
+construction (§2.6). Examples:
+
+| decision | value |
+|---|---|
+| `Q_exec(c)` | after `u`, does the next demand of `c` execute its body (`exec`) or return its committed value (`cutoff`)? |
+| `Q_pulls(c)` | the sequence of source pulls that the next validation of `c` performs, and its outcome |
+| `Q_rel(s, c)` | at a tracked read of `s` in the current attempt of `c`: the live relation for the pair, or `none` (T2) |
+| `Q_wake(w)` | the set of sources whose committed change makes watcher `w` eligible for delivery |
+
+Graph-integrity obligations (T2, S4) are decisions over the kernel's graph
+update, not over observables. Their correctness is the invariant itself.
+
+### 2.5 Evidence as projection
+
+An **evidence map** is any function `π : Hist → A_π`. It merges two
+histories when
+
+```text
+H₁ ≡_π H₂  ⟺  π(H₁) = π(H₂)
+```
+
+Classes are `[H]_π`. The document compares evidence maps, never fields.
+
+### 2.6 Sufficiency
+
+**Deterministic, one step.** `π` is sufficient for `Q` on a set `D` when
+
+```text
+∀ H₁, H₂ ∈ D. π(H₁) = π(H₂) ⇒ Q(P,H₁,ε) = Q(P,H₂,ε)
+```
+
+**Deterministic, along continuations (Q-sufficiency).** For all histories of
+the same `P`:
+
+```text
+H₁ ≡_π H₂  ⇒  ∀ u. ( adm(H₁,u) ⇔ adm(H₂,u) )
+                 ∧ ( adm ⇒ Q(P,H₁,u) = Q(P,H₂,u) )
+```
+
+**Scheduler-uniform (the kernel notion).** The kernel does not choose the
+policy, so its evidence must suffice for every policy. Let `Q_pol` be the
+deterministic decision under a fixed policy. The kernel notion is
+Q-sufficiency for the combined decision `(pol, u) ↦ Q_pol(P, H, u)`. A
+continuation is then a pair `(pol, u)`.
+
+**Relational (the whole-system notion).** A class `C` is sufficient when
+
+```text
+∀ u.  ⋂ { Allowed(P, H, u) | H ∈ C }  ≠  ∅
+```
+
+and `π` is relationally sufficient when every one of its classes is.
+
+- If two histories of a class have **disjoint** `Allowed` sets for some `u`,
+  the class is insufficient. That is a sufficient counterexample.
+- It is **not** a complete criterion. Three histories with `Allowed` sets
+  `{a,b}`, `{b,c}`, `{a,c}` intersect pairwise, but not all three together
+  (§2.7).
+
+**Sequential consistency (open).** The relational condition picks a common
+outcome for each `u` on its own. A runtime must pick prefix-consistently: its
+response to `u·u′` must extend its response to `u`. Define **strategic
+sufficiency** as the existence of a response policy
+`R : A_π × Stim* → traces` that is prefix-consistent, with
+`R(π(H), u) ∈ Allowed(P, H, u)` for every H. Strategic sufficiency implies
+per-`u` sufficiency. The converse is expected to fail, and a counterexample
+is to be constructed (§12, O3).
+
+### 2.7 Observational equivalence and the coarsest congruence
+
+For a deterministic `Q`, define
+
+```text
+H₁ ≈_Q H₂  ⟺  ∀ u. ( adm(H₁,u) ⇔ adm(H₂,u) ) ∧ ( adm ⇒ Q(P,H₁,u) = Q(P,H₂,u) )
+```
+
+**Proposition N1 (deterministic: exists and is unique).**
+
+1. `≈_Q` is an equivalence.
+2. It is a right congruence for stimuli: if `H₁ ≈_Q H₂` and `a ∈ Stim`,
+   then `H₁′ ≈_Q H₂′` for any completions `H₁′` of `H₁·a` and `H₂′` of
+   `H₂·a`.
+3. It refines `ker Q(·, ε)` and admissibility.
+4. Every equivalence with properties 2 and 3 is contained in `≈_Q`.
+
+So `≈_Q` is the unique coarsest such equivalence, and any Q-sufficient
+evidence refines it.
+
+*Proof sketch.*
+
+- (1) holds by definition.
+- (2) Q is policy-independent where it is defined, so `Q(P,H′,u)` equals
+  `Q(P,H,a·u)` for every completion `H′`. The equivalence then follows.
+- (3) Take `u = ε`.
+- (4) Induct on `|u|`. A right congruence that refines `ker Q(·,ε)` keeps
+  agreeing after each stimulus.
+
+**Corollary N1′ (kernel).** The scheduler-uniform notion is deterministic
+over `(pol, u)`. Its unique coarsest congruence is `⋂_pol ≈_{Q_pol}`. This
+is the notion used for kernel evidence in the rest of this document.
+
+**Proposition N2 (relational: no canonical coarsest).** For relational
+sufficiency, the sufficient partitions have no unique coarsest element in
+general.
+
+*Counterexample.* Take three histories, one continuation, and `Allowed`
+sets `{a,b}`, `{b,c}`, `{a,c}`.
+
+- Each of `{H₁,H₂ | H₃}`, `{H₂,H₃ | H₁}` and `{H₁,H₃ | H₂}` is sufficient
+  and maximal.
+- Merging all three is insufficient.
+
+So Myhill–Nerode is **not** transferred to relational `Allowed`. Whether
+Quant's actual contract contains such a triple is open (O2). Kernel
+evidence does not need it, by N1′.
+
+### 2.8 Online maintenance
+
+A runtime sees internal events, not just stimuli at quiescent points.
+Evidence `π` is **maintainable** over an alphabet `Ev′` when some `δ`
+satisfies
+
+```text
+π(H·e) = δ(π(H), e)    for every admissible H·e, e ∈ Ev′
+```
+
+Equivalently, `≡_π` is a right congruence over `Ev′`. Here `e` is the event
+as the kernel sees it: never `σ`.
+
+- The coarsest *Q-sufficient* evidence (N1) is a congruence only for
+  stimuli at quiescent points.
+- Evidence a runtime can maintain must be a congruence over internal events
+  too. It may therefore have to be strictly finer inside activations. R1
+  (§8) shows such a case.
+- The cost of `δ` belongs to the probe layer.
+
+---
+
+## 3. Probe / query-cost layer
+
+### 3.1 Machine models (a parameter of every cost theorem)
+
+ARCHITECTURE's admission rule requires an asymptotic claim to declare "the
+input size, the unit of work and what is excluded". **Neither CONTRACT nor
+ARCHITECTURE fixes a machine.** This document therefore fixes no single
+"machine of Quant". Every cost claim names its machine `M`, and its lower
+bounds read
+
+```text
+M ⊨ LB(Q, E, F)        (task Q, evidence E, family F, under machine M)
+```
+
+never as a bound on every possible implementation.
+
+**Common base.** The kernel-visible state is a finite set of **records**:
+nodes, relations, a bounded number of global registers, and a work stack.
+
+- Each record has a bounded number of fields.
+- A field holds a scalar or a pointer.
+- One step reads or writes one field of a record already held, through a
+  pointer in hand or a register.
+- Every aggregate fact over histories (a count, a summary, a membership bit,
+  a cause) is a field, and so is **part of the evidence under study**, never
+  part of the machine.
+
+This base is the model in which ARCHITECTURE's access discipline is phrased
+("fields of a node or edge already in hand, then dependent pointer loads,
+bounded searches, whole-list walks and allocation").
+
+**Capability record.** A machine is the base plus a record of capabilities.
+They concern how relations are *reached*, not what is known about history:
+
+| capability | values | meaning |
+|---|---|---|
+| `edgeIdentity` | yes / no | a field may hold a pointer to a relation record, so evidence can name a relation directly |
+| `rankAccess` | `O(1)` / `scan` / `none` | the position of a relation in its consumer's read order: a field (`O(1)`), computable by walking (`scan`), or unavailable |
+| `randomEdgeAccess` | yes / no | the i-th relation of a consumer is reachable in O(1) (dense storage) |
+| `pureProbeCost` | 1 | one pure probe (§3.3) costs one unit; fixed |
+| `pullEffectful` | yes | `pull` runs user code; fixed by the contract, not a parameter |
+| `auxIndex` | none / named | an auxiliary structure over relations, with its maintenance cost stated |
+
+**Named machines.**
+
+| machine | `edgeIdentity` | `rankAccess` | `randomEdgeAccess` | `auxIndex` |
+|---|---|---|---|---|
+| `M_linked` | yes | `scan` | no | none |
+| `M_ranked` | yes | `O(1)` | no | none |
+| `M_dense` | yes | `O(1)` | yes | none |
+
+**Capabilities are not free.** A capability must be maintained under the
+graph's own updates: relation insert, unlink, reorder and failure-time
+pruning (for example ranks under T1 topology change, dense storage under
+S4). Its maintenance cost is a cost term of the machine, charged where the
+updates happen, and stated with every claim that uses the capability.
+
+**Comparisons are over pairs.** A cost comparison is between pairs
+`(M, E)`, for example `(M_linked, Single)` against `(M_ranked, Set)`. A
+change of storage layout (for example dense or ranked dependencies) is then
+a change of machine capability, after which other evidence algorithms become
+available. It is compared as a pair, never as "another data structure" for
+the same evidence.
+
+**Scope of a lower bound.** A lower bound states the class of machines it
+holds for. R2a-LB (§9.3) holds for every machine in which a pure probe
+reveals at most one relation's change fact, because any aggregate over
+change facts is evidence. Addressing bounds (§9.3, §9.4) name their
+machine.
+
+### 3.2 State split
+
+The full concrete state is `(K₀, Σ)`.
+
+- `K₀` is the **history-free graph state** the contract talks about. For
+  each node: its kind, live or disposed, its committed value (the current
+  value for a signal), and its committed relations in first-read order. For
+  each active activation: its consumer and its reads so far.
+- `K₀` contains no versions, flags, causes, ranks or generations. Those are
+  evidence.
+- `R₀` is the realization of `K₀` as records of M, with no evidence fields:
+  nodes, relation records in two intrusive orders, and the activation stack.
+- An **evidence set** `B` adds fields to `R₀`. The evidence a runtime keeps
+  is the pair `(R₀, B)`.
+
+### 3.3 Probes
+
+- **Pure probe.** Read one field of a held record, including the fields of
+  `B`, or follow one pointer. It runs no user code, and `K₀`, `Σ` and `B`
+  are unchanged.
+- **Effectful probe.** `pull(n)`: demand node n's current value through the
+  kernel (its validation and, if owed, its execution).
+  - It may run callbacks, which emit an observable trace `τ`.
+  - It may change `K₀` and `Σ`, and change `B` through the kernel's own
+    evidence transitions, for example marks caused by writes in callbacks.
+  - It may dispose nodes.
+  - It answers `changed`, `unchanged` or `threw(err)` with respect to the
+    relation that pulled it.
+  - Within the validation task it is atomic at the validator's level: its
+    internal work is charged to n, never to the validator, as ARCHITECTURE
+    requires exclusions to be stated. Nested composition of strategies is
+    open (O9).
+
+### 3.4 Strategies
+
+A strategy for a decision task is an **interactive transition system** over
+configurations `(K₀, Σ, B, κ)`, where `κ` is the strategy's transient
+knowledge (its transcript). A step is one of:
+
+```text
+(K₀, Σ, B, κ)  --pure ρ / ans-->        (K₀, Σ, B, κ·ans)
+(K₀, Σ, B, κ)  --pull n / (ans, τ)-->   (K₀′, Σ′, step#(B, events of τ), κ·ans)
+(K₀, Σ, B, κ)  --stop v-->              decision v
+```
+
+The next action is a function of `(B as read so far, κ)`. It is never a
+function of `Σ` or of unread fields.
+
+### 3.5 Correctness relative to the reference strategy
+
+For each task the contract fixes a **reference strategy** `σ_ref`. For
+computed validation, it is D1's ordered walk with D6's judgement times; for
+watcher delivery, P4's whole-committed-set validation with D7. A strategy
+`σ` is **correct under evidence `a`** when, for every configuration
+consistent with `a` (§4):
+
+- `obs(σ) = obs(σ_ref)`;
+- both reach the same decision;
+- both leave the same `K₀`;
+- the evidence left behind is sound (§4.2).
+
+### 3.6 Cost
+
+- `Cost(σ, P, h)`: the number of probes σ makes from the configuration
+  reached by `(P, h)`, under unit weights per probe kind, with the stated
+  exclusions.
+- **Worst case on a family** `F`: `WC(σ, a, F) = sup` of the cost over the
+  configurations of `γ(a) ∩ F`.
+- **Complexity of evidence `a` for task T**: `C_T(a, F) = inf` over correct
+  σ of `WC(σ, a, F)`.
+- **Cost(P, h, Q)**, as requested: `Cost(σ, P, h)` for a stated correct σ.
+  It is always reported with σ, F, the unit and the exclusions.
+
+### 3.7 Two kinds of recoverability
+
+Both are relative to a **base** evidence set `B`. An unqualified
+"recoverable" is not used.
+
+- **Extensional recoverability from B.** `E = f ∘ π_{K₀,B}`: E is a function
+  of the history-free graph state plus B. Access is free by definition.
+- **Operational recoverability from B at budget c.** Some strategy over
+  `(R₀, B)` computes `E(h)` with at most `c` probes **inside a correct
+  strategy for the task at hand**. Effectful probes are allowed only where
+  `σ_ref` itself makes them, so recovery may not change `obs`.
+
+The two notions differ, as these facts show.
+
+| fact | extensionally recoverable from `R₀` | operationally recoverable from `R₀` |
+|---|---|---|
+| "a live relation for (s, c) exists" | yes | Θ(d) pure probes per read; with S3 this forces per-pass evidence |
+| "source of relation e committed a change since e's observation" | no: it is history (P1, A→B→A) | no |
+| "pending computed source n will change when pulled" | no: it depends on `Σ` and future user code | only by `pull(n)`, and only where D1 allows that pull |
+
+### 3.8 Order lemmas for validation
+
+**L-ord-1 (effectful order).** In the configurations of `γ(a)`, under
+programs the adversary chooses, every correct σ issues exactly `σ_ref`'s
+pull sequence: the same nodes in the same order.
+
+*Sketch.* Choose programs in which every pending source runs an observable
+callback when pulled. A pull σ makes that `σ_ref` does not, or a swapped
+pair, then changes `obs`. Pulls that turn out to run no callback (a cutoff)
+are unobservable. But σ cannot know this in advance, so the lemma is a
+worst-case statement over programs.
+
+- For a computed (D1), `σ_ref`'s sequence is the pending committed sources
+  in read order, up to the first that changes or throws.
+- For a watcher (P4, D7), it is every pending committed source in read
+  order, up to the first that throws.
+
+**L-ord-2 (pure probes commute, within limits).**
+
+- (a) Inside a pull-free segment, pure probes commute, because `K₀`, `Σ`
+  and `B` do not change.
+- (b) Across `pull(eᵢ)`, a pure answer about relation `eⱼ` obtained before
+  the pull is still the reference judgement after it **iff `j < i`**. D6:
+  the walk "does not reopen a source the walk has already passed". For
+  `j > i`, D6 judges `eⱼ` "at its version then", so a callback write during
+  the pull can change the answer.
+- (c) So a pure answer about a relation ahead of the walk can be reused
+  after a pull only with evidence that no change reached the validator
+  during the pull.
+
+*Counterexample to blind reuse.* `pull(e₁)` runs a callback that writes the
+source of `e₃`. σ had probed `e₃` before the pull and reuses "unchanged".
+`σ_ref` executes. This is D6's second case.
+
+**D1 constrains the order of effectful probes. It does not constrain pure
+probes, except through (b).**
+
+---
+
+## 4. Abstract-interpretation layer
+
+### 4.1 Domains
+
+- **Concrete domain C.** Admissible `(P, H)`. For the probe layer, the
+  configurations `(K₀, Σ)` they reach.
+- **Abstract domain A.** Evidence values, with `γ : A → 𝒫(C)`.
+  - For an exact projection, `γ(a) = π⁻¹(a)`.
+  - For approximate evidence (cause set, interval, prefix), `γ` is its own
+    concretization (§9).
+- **Order.** `a₁ ⊑ a₂ ⟺ γ(a₁) ⊆ γ(a₂)`. A smaller concretization is more
+  precise.
+  - `⊤` is the least precise value, with `γ(⊤)` = all of C (or of the
+    task's family).
+  - `⊥` is the most precise, with `γ(⊥) = ∅`.
+
+### 4.2 Transitions and soundness
+
+The concrete step is
+
+```text
+step(X, e) = { H·e | H ∈ X, H·e admissible }
+```
+
+An abstract transition `step# : A × Ev → A` is **sound** when
+
+```text
+step(γ(a), e) ⊆ γ(step#(a, e))
+```
+
+### 4.3 Shortcut criteria
+
+- **Deterministic `Q`.** A shortcut that decides `Q` from `a` with no
+  further probes is allowed iff `Q` is constant and defined on `γ(a)`.
+- **Kernel (scheduler-uniform).** The same, for `Q_pol` under every `pol`.
+- **Relational (whole system).** For every `u`, the intersection
+  `⋂_{H ∈ γ(a)} Allowed(P, H, u)` is nonempty. The strategic version
+  replaces "for every u" by a prefix-consistent response policy on abstract
+  states (§2.6).
+- **Partial shortcut.** If `Q` is not constant on `γ(a)`, the evidence
+  narrows the family the probe strategy must resolve. Its value is then a
+  cost (§3.6), not a decision.
+
+### 4.4 Operation vocabulary
+
+| operation | form | soundness condition |
+|---|---|---|
+| **acquire** | `a ↦ a′`, `a′ ⊏ a` | justified by a concrete fact the event establishes. Example: a completed validation proves every relation settled. |
+| **refine** | narrow by a probe answer | `γ(a′) ⊇ { x ∈ γ(a) | x consistent with the answer }` |
+| **merge (join)** | `a ⊔ b` | `γ(a ⊔ b) ⊇ γ(a) ∪ γ(b)` |
+| **meet** | `a ⊓ b` | `γ(a ⊓ b) ⊇ γ(a) ∩ γ(b)`. Only when both `a` and `b` are sound for the same state. |
+| **preserve** | `step#(a, e) = a` | `step(γ(a), e) ⊆ γ(a)` |
+| **revoke / widen** | `step#(a, e) = a′ ⊒ a` | always at least as sound as `a`; it costs precision only |
+| **consume** | a decision reads `a`; the next evidence follows from the decision's concrete effect | soundness of the next value |
+
+**Rule N (no unjustified narrowing).** A transition with
+`γ(step#(a,e)) ⊊ γ(a)` must name the concrete fact carried by `e` that
+excludes the dropped configurations.
+
+*Example of a violation.* "Retract staleness when a source returns to its
+old value" narrows without justification. Under P1, A→B→A is a change, so
+value equality excludes nothing.
+
+---
+
+## 5. Status vocabulary
+
+Statuses describe **information and cost**, never a mechanism. "The current
+implementation uses it" is not a status.
+
+| status | meaning |
+|---|---|
+| **semantically required** | Without equivalent information, two admissible histories that the evidence does not distinguish need different answers from a deterministic (kernel) decision. Shown by a distinguishing pair or set with one continuation. |
+| **sufficient** | The evidence makes the decision constant on its concretization (§4.3), and it is maintainable (§2.8). No minimality is claimed. |
+| **extensionally recoverable (from B)** | `E = f ∘ π_{K₀,B}` (§3.7). |
+| **operationally recoverable (from B, at budget c)** | A correct strategy recovers E within c probes (§3.7). |
+| **structurally / asymptotically required** | Semantics stays correct without the evidence, but cost differs. Two sub-cases: |
+| — *bound-required* | Without it, a CONTRACT bound S1–S8 fails (for example S3, S5). This is a contract obligation. |
+| — *separation-admitted* | No bound fails, but an asymptotic separation is proved on an admissible family under a named machine M (§3.1): an upper bound for the candidate, a lower bound or explicit worst case for the baseline (ARCHITECTURE, "Admission on asymptotic separation"). |
+| **hypothesis** | A candidate for coarser or cheaper evidence, without a complete proof or without the gate audit (§6). |
+
+---
+
+## 6. Gates a claim must pass before any representation work
+
+1. **Distinguishability.** For a *required* claim: a minimal distinguishing
+   pair (or set, for relational claims) and one continuation.
+2. **Sufficiency.** The predicate the evidence guarantees, plus every event
+   that could break it: write, second mark, nested execution, topology
+   change, failure, unlink, interrupted validation, disposal. For each
+   event, either the invariant is preserved or the evidence is revoked.
+3. **No false refinement.** Rule N for every narrowing transition.
+4. **Fallback.** A correct path when the evidence is lost or widened. Its
+   cost separates *semantic* from *structural* necessity.
+5. **Adversarial composition.** Check against repeat reads, ABA, writes
+   during a body, writes during a validation before and after the walk
+   position, nested activations, failure before and after an established
+   obligation, committed and tentative relations, unlink of a relation the
+   evidence names, and disposal.
+
+---
+
+## 7. Map: obligation → decision → evidence → probe cost
+
+Statuses marked **(R1)** are established in §8. Every other row is a
+**candidate classification** that has to pass §6.
+
+| obligation | decision Q (or integrity predicate) | information and status | current encoding (orientation only) | probe-cost claim |
+|---|---|---|---|---|
+| **T1** exact tracking | `Q_wake`, `Q_exec`: which committed changes concern c | The source set of c's last successful attempt (∪ the last attempt for watchers, F3). It is part of `K₀` because the contract names relations. Semantically required. Sketch: a branch on hidden state reads `a` or `b` with equal `K₀` values otherwise; `write(b); demand(c)` executes in one history only. | relation records, two intrusive orders | O(1) per relation reached from a change |
+| **T2** uniqueness, **S2** | `Q_rel(s,c)` at a read | Extensionally recoverable from `R₀`. Operationally Θ(d) per read by scan. Bound-required per-pass evidence (S3). | cursor, tags, temporary index | O(d + r) per attempt (the S3 bound; no new claim here) |
+| **T3** nesting, **S6** | the activation that receives a read | The activation stack and per-activation read position, in `K₀`. S6 bounds its save and restore. | `active`, `cursor`, work stack | O(1) save/restore per nesting |
+| **P1** change is a version fact | `Q_chg(e)`: has e's source committed a change since e's observation? | Per relation, "changed since observation". Not extensionally recoverable: A→B→A against no write, with equal `K₀`. **Semantically required** (R1 family). | `Node.ver` and the observed version on the relation | Version: O(1) write at the producer, one pure probe per relation. Per-relation bit: O(fan-out) per change. The choice is open (O7). |
+| **P2** cutoff | `Q_exec` after a computed source re-ran to an equal value | `Q_chg` at computed sources, plus the committed value (in `K₀`) | as P1 | as P1 |
+| **P3** glitch freedom | Is c's committed value possibly stale at a read? | "Some transitive source changed since c's last validation". Not extensionally recoverable. **Hypothesis H-P3:** push invalidation (marks) is *separation-admitted*, not semantically required, given P1 evidence. A full ordered cone validation at every read, and polling of every watcher, are expected to be observationally equivalent. Needs a proof. | Stale, Dirty, marks | Θ(cone) per read without it, O(1) per clean read with it |
+| **P4** validate is not execute | `Q_pulls(w)` for a delivery | The committed set (provenance, R4) and read order | generations | Pulls of every pending committed source are unavoidable (L-ord-1); settled ones can be skipped only with evidence |
+| **P5 + D6** | `Q_exec(c)` after an attempt | Per relation, "changed after this attempt's first observation". **Semantically required (R1).** In-attempt maintenance also needs the phase "read in this attempt?" (R1). | first observed version, unread tags, cursor | one update per first read, none per repeat |
+| **D1** existential validation | `Q_pulls(c)`, `Q_exec(c)` | The region of relations not proved settled. Cause evidence is *separation-admitted*. The singleton form is the current encoding; its soundness is not re-proved here. k-cause forms are in §9. | `witness`, Uncertified | §9 |
+| **D2 / F1** failed computed | `Q_exec` after a failed body | One bit per node, "last attempt failed ⇒ owes execution". Semantically required. Pair: an attempt that read exactly the committed set and threw, against no attempt. `K₀` is equal; `demand` executes only in the first. | Dirty after failure | O(1) |
+| **F2** failed read | Does a read that threw create a relation? | No evidence: an ordering of operations (resolve, then record) | — | — |
+| **F3** failed watcher wake set | `Q_wake(w)` after failure | Per relation, committed or last-attempt (provenance). Required jointly with S5. | generations | R4 |
+| **F4** obligation survives | `Q_exec` | Expected to need no new class beyond P1/P5 and D2. Candidate. | — | — |
+| **D7** watcher validation barrier | the next delivery's validation set | Per-watcher owed execution (as F4). Scheduling is host policy (excluded). | — | — |
+| **D8** interrupted validation | `Q_exec`, `Q_pulls` at the next demand | **Dependent on P3 evidence.** In a no-push model every read validates fully, so no bit is needed. With push invalidation, an "unproved" marker is needed. D8's last sentence is the soundness side condition of a propagation shortcut ("stop at an already pending node"). | Unverified | §9.5: continuation evidence |
+| **F5** first error | per operation | Transient, host/operation-level | — | — |
+| **W1, W4, W5** | host lifecycle | Host policy, or surface plus kernel detach. Excluded from kernel decisions. | host | — |
+| **W2** self-invalidation | redelivery owed | P5 at watcher level; exact cutoff by P1 | — | — |
+| **W3** disposal | `Q_live(n)` | Live or disposed, in `K₀` | `fn = null` | O(1) |
+| **S1** | stable read path | Tracking evidence must answer `Q_rel` for in-order reads with no allocation and no lookup | cursor | O(1) per stable read |
+| **S3** | tracking | Bound-required per-pass evidence | — | O(d + r) |
+| **S4** | graph size | Every evidence store must be O(live relations). This constrains §9's sets and ranks. | — | — |
+| **S5** | repeated failures | Provenance (R4) | generations | — |
+| **S7** | walks | Any evidence walk, including H-P3's full cone, must be iterative | work stack | — |
+| **S8** | host queue | Host | — | — |
+| **C1** | — | Defines `Adm` (A1). Not a decision. | dev diagnostic | — |
+
+---
+
+## 8. R1 calibration (P5, D6)
+
+R1 checks the definitions. Its distinguishing pair is a known witness. The
+new content is the projection table (§8.2) and the maintainability analysis
+(§8.3).
+
+### 8.1 Model `M_R1`
+
+- One signal `s` with values in {0, 1}, and one computed `c`.
+- **Program `P_R1`.** The body of `c` chooses a mode from hidden state σ.
+  The kernel cannot see the mode.
+  - **N:** `read s; read s; return 0`
+  - **A:** `read s; write s ← 1−s; read s; return 0`
+  - **B:** `write s ← 1−s; read s; read s; return 0`
+- The body returns **0 in every mode**, so histories differ in the
+  execution obligation, never in a value.
+- **Observables:** body entries (the callback count) and values returned to
+  top-level reads.
+- **Stimuli:** `demand` (a top-level read of c) and `write(s)`.
+
+**Histories.** Both share the prefix
+`create s=0; create c; demand (mode N); write s←1`. Then:
+
+```text
+H₁ = prefix · demand · exec(c)[ R(s) · W(s) · R(s) · ret 0 ]     (mode A)
+H₂ = prefix · demand · exec(c)[ W(s) · R(s) · R(s) · ret 0 ]     (mode B)
+```
+
+Both end quiescent. The program is the same; only σ differs.
+
+**Continuation.** `u = demand`.
+
+**Decisions.**
+
+- `Q_exec(H₁, u) = exec` by P5: a change after the first observation, and a
+  reread does not discharge it.
+- `Q_exec(H₂, u) = cutoff`. D6 validates an execution as of its start, and
+  its first observation saw the written version; then P2 and D1 apply.
+  CONTRACT states this side only through D6's first sentence.
+- Callback counts: `+1` against `+0`. The value is 0 in both.
+
+### 8.2 Projections
+
+| evidence π | `π(H₁) = π(H₂)`? | sufficient for `Q_exec`? |
+|---|---|---|
+| `K₀` (values, relations, committed value) | equal: same number of writes, same value, relation {s} | no |
+| last observed version per relation + current version | equal | no |
+| the above + "a write reached c during the attempt" | equal: the write reached a busy subscriber in both | no |
+| first observed version per relation + current version | differs (0 against 1 relative to the attempt) | yes at quiescence, **but not maintainable** (§8.3) |
+| per relation `b` = "changed after this attempt's first observation" | differs | yes |
+
+**Minimal required difference.** For the relation `(s, c)` after the
+attempt, whether `s` committed a change after the attempt's first successful
+read of `s`. Status: **semantically required** (equivalent information).
+The numeric version is not required.
+
+### 8.3 Congruence and update obligation
+
+Inside an attempt, take the internal events `R(s)` (a tracked read), `W(s)`
+(a committed change) and `commit`.
+
+**"First version" without a phase marker is not maintainable.** Take two
+in-attempt histories that agree on the stored first-version number. In one,
+`s` was already read in this attempt. In the other, the number is left from
+an earlier attempt. On `R(s)`, the first must keep its value and the second
+must overwrite it, so no `δ` exists. The phase ("read in this attempt?")
+must be part of the evidence. Every encoding needs an "unread" value, or an
+equivalent position fact.
+
+**The coarsest maintainable in-attempt evidence**, per relation, takes
+values `{unread, read-unchanged, read-changed}`:
+
+| state \ event | `R(s)` | `W(s)` | `commit` |
+|---|---|---|---|
+| `unread` | `read-unchanged` | `unread` (D6: a change before the first observation owes nothing) | relation dropped (T1) |
+| `read-unchanged` | `read-unchanged` | `read-changed` | quiescent `clean` |
+| `read-changed` | `read-changed` (P5: a reread does not discharge) | `read-changed` | quiescent `owes` |
+
+**Quiescent quotient for `Q_exec`** (N1). Two classes, `{owes, clean}`.
+
+- A top-level `write(s)` maps `clean → owes` and `owes → owes`.
+- `demand` from `owes` starts an attempt.
+- "Never run" falls into `owes` for `Q_exec`. It is separated only by the
+  full observable (the `prev` argument).
+
+**Versions are a strict refinement.** The pair (first observed version or
+"unread", current version) is maintainable and sufficient. It also
+separates histories by the number of changes, which `Q_exec` never needs.
+Choosing it over the per-relation bit is a cost-layer decision (write cost
+at the producer against fan-out), outside Phase 0 (O7).
+
+### 8.4 Template carried to Lean
+
+The template is:
+
+1. Model: events, program, σ.
+2. Admissibility.
+3. A deterministic `Q`.
+4. A distinguishing pair: two histories and one continuation.
+5. A table of projections, each with a "merges / separates" witness.
+6. A maintainability check: a δ table, or a non-congruence pair.
+7. The quiescent quotient, computed by `decide` on the bounded model.
+
+---
+
+## 9. R2: query complexity of cause-evidence abstractions
+
+### 9.1 Submodel R2a: every source already settled, pure probes only
+
+- A computed `v` has committed relations `e₁ … e_d` in read order.
+- Every source is settled: no pull is ever needed, and no callback runs
+  during validation.
+- The concrete fact per relation is `xᵢ ∈ {0,1}`: "the source of `eᵢ`
+  committed a change since `eᵢ`'s observation" (P1).
+- The configuration is `x ∈ {0,1}^d`.
+
+Decisions:
+
+```text
+Q_∃(x)     = [∃ i. xᵢ = 1]                    (exec / cutoff)
+Q_first(x) = min { i | xᵢ = 1 }  or none
+```
+
+**Lemma R2a-obs.** In R2a no callback runs during validation, so a
+validation's observable is `Q_∃` alone. `Q_first` is not observable: every
+correct strategy only needs `Q_∃`. Order costs can appear only with
+effectful probes (§9.4).
+
+**Probes (machines of §3.1).**
+
+- `probe(eᵢ)` reveals `xᵢ` and costs 1. It needs the record in hand.
+- Following a pointer costs 1, so walking the relation list from its head
+  reaches `eᵢ` after i steps.
+- Under `M_dense`, `eᵢ` is also reachable in 1 step by its position.
+
+### 9.2 Abstractions and concretizations
+
+| abstraction | `γ` |
+|---|---|
+| `⊤` | `{0,1}^d` |
+| `Clean` | `{0}` |
+| `Single(w)` | `{ x | xⱼ = 0 ∀ j ≠ w }` |
+| `Set(S)` (exact or conservative: S ⊇ the relations a change could have reached) | `{ x | xⱼ = 0 ∀ j ∉ S }` |
+| `Interval(lo, hi)` | `Set({lo, …, hi})` |
+| `Prefix(lo)` (continuation) | `Set({lo, …, d})` |
+
+**Precision.** For `w ∈ S`:
+`Single(w) ⊑ Set(S) ⊑ Interval(min S, max S) ⊑ ⊤`, and `Prefix(lo) ⊑ ⊤`.
+All of them are instances of one family, the **unproved region**
+`γ_U = { x | xⱼ = 0 ∀ j ∉ U }`. They differ only in how `U` is represented,
+and that difference is where cost enters.
+
+**Transitions on a mark through relation e.** Concretely, a mark announces
+that `x_e` may now be 1, and leaves every other coordinate unchanged.
+
+| abstraction | on a mark through e | precision lost against `Set` |
+|---|---|---|
+| Current Quant (singleton or top) | `Clean → Single(e)`; `Single(e) → Single(e)`; `Single(w), e ≠ w → ⊤` | `d − 2` at k = 2 |
+| `Set` | `S ∪ {e}` | 0 |
+| `Interval` | `[min(lo, r(e)), max(hi, r(e))]` | `span − k` |
+
+All three transitions are **sound**: `step(γ(a), mark e) ⊆ γ(step#(a,e))`.
+They differ in precision only.
+
+**Revoke on unlink of e.**
+
+- `Set(S) ↦ Set(S ∖ {e})` over the new D. If S becomes empty, the result is
+  `Clean`, *within R2a*.
+- Current Quant clears the cause and validates from the first relation
+  (`⊤`): sound but less precise.
+- Whether the narrower result survives §6 gate 5 is open, because P5
+  obligations inside an attempt must then be in S or must widen (O8).
+
+### 9.3 Cost in R2a
+
+**Theorem R2a-LB (any U-region).** For every S, every correct strategy for
+`Q_∃` under `Set(S)` makes at least `|S|` probes in the worst case over
+`γ(Set(S))`.
+
+*Adversary.*
+
+1. Answer `0` to every probe.
+2. If σ stops with some `j ∈ S` unprobed, then `x = 0` and `x = 1_j` both
+   lie in `γ`, both agree with every answer, and they have different
+   `Q_∃`.
+
+∎ For every machine in which a pure probe reveals at most one `xᵢ`
+(§3.1), so for all three named machines. It depends on the abstraction, not
+on a representation.
+
+- With `S = D` (that is, `⊤`) this gives `d`, the known no-evidence
+  bound.
+- With `Single`, it gives 1.
+
+**Upper bounds depend on how `U` is addressed, and on the machine:**
+
+| representation of U | machine | cost of `Q_∃` | lower bound |
+|---|---|---|---|
+| ⊤ (no evidence) | any | d | d (R2a-LB) |
+| `Single(w)`, a pointer to w | any (`edgeIdentity`) | 1 | 1 |
+| `Set`: k pointers, or an intrusive list through the members | any (`edgeIdentity`) | k probes + k pointer steps | k |
+| `Set`: a membership bit on each member only | all three, no `auxIndex` | Θ(d): the members must be found | Ω(d): an unvisited record may be a member with x = 1, so the bits alone are evidence `⊤` until read |
+| `Interval`: pointers to lo and hi (or lo plus hi's rank) | any (`edgeIdentity`) | Θ(span), walking lo → hi | Ω(span) (R2a-LB with S = [lo, hi]) |
+| `Interval`: positions only, no pointer to lo | `M_linked`, `M_ranked` | Θ(hi): reach lo from the head | position-dependent |
+| `Interval`: positions only | `M_dense` | Θ(span) | Ω(span) |
+| `Prefix(lo)`, a pointer to lo | any (`edgeIdentity`) | Θ(d − lo + 1) | Ω(d − lo + 1) |
+
+**Separation in R2a.** On the family "d relations, at most k marked,
+k = o(d)", an enumerable `Set` costs Θ(k) and `⊤` costs Θ(d).
+
+- `Interval` gives no worst-case separation at k ≥ 2: span can be Θ(d).
+  Like a cause counter, its cost is position-dependent.
+- A membership bit alone gives no separation.
+
+**Maintenance cost (charged to marks; a viability question, not part of
+Phase 0):**
+
+- `Set` needs a per-relation membership bit, to stop a repeated mark
+  through the same relation, and a list link or a per-node array.
+- `Interval` needs `rankAccess = O(1)` **at mark time**, to compare `r(e)`
+  with lo and hi, plus two pointers per node. So it is a pair with
+  `M_ranked` or `M_dense`, and it pays for rank maintenance (§3.1).
+- Both stay within S4.
+
+### 9.4 Submodel R2b: effectful pulls
+
+**Configuration.** Per relation: settled (`xᵢ` known by one pure probe) or
+pending (`xᵢ` is learned only by `pull(eᵢ)`). A pull runs callbacks. It may
+throw, write sources (which changes `x` and marks `v`), or dispose `v`.
+
+**Reference strategy (computed, D1).**
+
+```text
+for i = 1..d:
+  if pendingᵢ: r = pull(eᵢ)
+               if r = threw: interrupt (D8); propagate
+               if r = changed: execute v
+  else if xᵢ = 1: execute v
+cutoff
+```
+
+When a pull's callbacks write, D6 judges relations at or after the walk
+position at their version then. Relations already passed keep their
+judgement, and the change is owed to the next demand.
+
+**Consequences, from L-ord-1 and L-ord-2.**
+
+- Under `Set(S)` evidence, where S contains every relation not proved
+  settled and unchanged, a correct σ must handle S **in read order**: pull
+  the pending members and stop at the first change.
+- Cost at v's level is at most `|S|` pure probes, plus at most `|S|` pulls
+  (their internal work excluded), plus `Ord(S)`, the cost of producing S in
+  read order:
+
+| pair `(M, E)` | `Ord(S)` |
+|---|---|
+| `(M_ranked, Set)` or `(M_dense, Set)` | O(k log k) by sorting at use; O(k + t log k) with a heap, where t is the number of members processed. Ω(k) is trivial. Whether O(k) is reachable with integer ranks in [0, d) is open. |
+| `(M_linked, Set)` | A walk from the head until all k members are seen costs Θ(max position). Bidirectional walks from the members still cost Θ(d) at k = 2 with members at d/3 and 2d/3. **No lower bound over all strategies is claimed (H-ord).** This is the order-maintenance query problem on an unlabelled list, so it would be a statement about `M_linked` only. |
+| `(M_ranked, Interval)` with lo and hi pointers | free: the interval is a contiguous ordered segment, walked in order in Θ(span) |
+
+The two need ranks at different times:
+
+- `Set` needs ranks **at use**, to order the members.
+- `Interval` needs ranks **at mark time**, to maintain lo and hi.
+
+Ranks assigned at first acceptance are monotone along the committed list
+after a successful attempt. After a failed attempt, the list mixes the last
+attempt's prefix with older committed relations, so rank order is invalid
+there, and the evidence widens to `⊤` (O6; this composes with R4).
+
+**Marks during the walk.** A mark through e at walk position i splits in
+two:
+
+- `r(e) > i`, **ahead**: e joins the current region. That is a heap insert
+  for `Set`, or `hi := max(hi, r(e))` for `Interval`.
+- `r(e) ≤ i`, **passed**: by D6 it is not reopened for this demand. It must
+  be kept for the next demand.
+
+So the evidence is a **pair** of regions, `(U_now, U_next)`. Current Quant
+widens `U_now` to the ordered rest of the walk and keeps a fresh cause only
+when the walk ends clean after a single mark.
+
+### 9.5 Continuation (D8) in the same family
+
+If `pull(eᵢ)` throws, the relations before i were judged unchanged as of
+when they were passed. The next-demand region is
+
+```text
+U_next = { relations of the old region at or after i } ∪ { relations marked since }
+```
+
+In the ⊤-started walk this is `Prefix(i) ∪ marks`.
+
+*Equivalence sketch.* Starting the next demand from `U_next`, rather than
+from the head as D8 describes, is observationally equivalent. The skipped
+relations are settled and unmarked since, so the reference would probe them
+purely, find them unchanged, and pull nothing (L-ord-2).
+
+**Claim (hypothesis, R2-U).** Singleton, cause set, interval, prefix
+continuation and `⊤` are representations of one object: **the part of D1
+order not yet proved settled**, split into its current-pass and next-demand
+parts. The current two markers (lost uniqueness; interrupted proof) are then
+two reasons for widening this one object, not two independent kinds of
+evidence.
+
+### 9.6 What R2 adds beyond the no-evidence bound
+
+1. A lower bound for **every** U-region (R2a-LB), not only for `⊤`.
+2. Addressing as part of the model. "One bit per relation buys nothing" is
+   now a theorem for all three named machines without `auxIndex` (the
+   membership-bit row), not only an argument (the
+   tracked note `research/APP-TOPOLOGIES.md` states the argument).
+3. `Q_first` is unobservable without effectful probes. D1's order costs
+   exist only in R2b.
+4. Ranks are needed at use for `Set` and at mark time for `Interval`. Their
+   validity after a failed attempt is a composition question with R4.
+5. In-walk marks split into ahead and passed regions (D6).
+6. Continuation (D8) belongs to the same family.
+7. The unranked ordering bound is explicitly **not** claimed (H-ord).
+
+---
+
+## 10. R4: third stage (goal only, no proof)
+
+The question: does the algebra compose **orthogonal** evidence dimensions
+correctly?
+
+**Dimensions.**
+
+- **Identity and liveness:** is there a live relation for (s, c)? This
+  serves T1, T2 and S4.
+- **Provenance:** is the relation committed, or from the last attempt? This
+  serves F1, F3, P4 and S5.
+
+**Targets.**
+
+- Is the product abstraction `A_id × A_prov` sound and sufficient for these
+  decisions?
+  - `Q_wake` after a failure (F3);
+  - the pruning decision at a failure (S5);
+  - the watcher's validation set after a failure (P4: committed only).
+- Do read, commit, fail and unlink act componentwise, or are there
+  cross-dimension transitions? Two cases to settle:
+  - a new relation is an identity *acquire* together with a provenance
+    *tentative*;
+  - a repeat read of a committed relation inside a failed attempt.
+- **Three-way composition with R1 and R2.**
+  - First-observation values that a failed attempt writes into committed
+    relations: which observation does a watcher's post-failure validation
+    compare against?
+  - Rank validity after a failed attempt, which depends on provenance.
+- **Success criterion.** Either the product is sound with componentwise
+  transitions, or there is an explicit cross-term with its own gate audit.
+
+---
+
+## 11. Stop-condition check
+
+| condition | finding | verdict |
+|---|---|---|
+| Relational semantics does not admit a claimed unique coarsest congruence | True in general (N2, counterexample). **This document claims uniqueness only for deterministic and scheduler-uniform decisions** (N1, N1′), which is the kernel notion. | Not triggered. Recorded as a limit. |
+| "Recoverable" depends on whether the full state is free | An unqualified notion would. The document defines extensional and operational recoverability, each relative to a base B, and forbids the unqualified word. | Not triggered. |
+| The probe model cannot express an effectful pull | It does, as an interactive transition over `(K₀, Σ, B)` with a trace and an evidence step. Limit: a pull is atomic at the validator's level; nested strategies are not composed (O9). | Not triggered, with a limit. |
+| The R2 lower bound depends on a representation assumption not following from CONTRACT/ARCHITECTURE | Every cost claim is stated under a named machine (§3.1), as ARCHITECTURE requires. R2a-LB holds for every machine whose pure probe reveals at most one change fact. Addressing bounds name their machine. The only bound specific to `M_linked` (unranked ordering, H-ord) is not claimed. | Not triggered. Resolved by making the machine a theorem parameter (O1, closed). |
+| Duplication of earlier recorded results | §8 reuses a known distinguishing pair; R2a-LB at `S = D` equals the known no-evidence bound. Both are named as instances and their proofs are not restated; the new content is stated separately (§8.2–§8.3, §9.6). | Not triggered. |
+
+---
+
+## 12. Open questions and unresolved definitions
+
+- **O1 (closed 2026-12-09).** No single machine is fixed. The machine is a
+  parameter of every cost theorem, given as a capability record with named
+  instances `M_linked`, `M_ranked` and `M_dense`. Comparisons are over pairs
+  `(M, E)` (§3.1).
+- **O2.** Does the actual contract contain an N2-type triple? That needs
+  host-policy freedom producing pairwise-but-not-jointly compatible
+  `Allowed` sets. If not, relational sufficiency collapses to the
+  scheduler-uniform one for this contract.
+- **O3.** Strategic against per-`u` relational sufficiency: build the
+  expected counterexample.
+- **O4.** I3 (kernel determinacy): audit every invariant for residual
+  choices. "At most once per wave" (P3) and the sibling-order convention are
+  the first candidates.
+- **O5.** I2 (D6 extensionally): confirm that D6's "keeps the version" is
+  read for its information content. Otherwise alternative encodings need a
+  contract wording change. This document proposes none.
+- **O6.** Rank validity after a failed attempt: widen to `⊤`, or order by
+  (phase, rank)? This composes with R4.
+- **O7.** Version against per-relation "changed" bit: is this a pure cost
+  trade-off (producer write against fan-out), with equal information up to
+  the strict refinement of §8.3?
+- **O8.** Revoke by intersection (`Set(S ∖ {e})`, possibly `Clean`): does
+  it survive gate 5 against P5 obligations inside an attempt?
+- **O9.** Composing nested strategies: a pull's own validation is a
+  strategy with its own evidence. Is query complexity compositional over
+  the walk stack?
+- **O10.** Is re-using the known R1 witness in §8 acceptable, or should
+  §8 use a different minimal pair, for example ABA with a single read?
+- **O11.** H-P3: is push invalidation separation-admitted rather than
+  semantically required? This needs an observational-equivalence argument
+  for full-cone validation and watcher polling.
+- **O12.** The definition of `Runs`: the executable spec covers no writes
+  inside computations. The Lean model must take its own reference semantics
+  for the R1 and R2b fragments, and state where it extends the executable
+  spec.
+
+---
+
+## 13. Lean admission list
+
+Phase 0 is accepted. No library choice is made here. For each item:
+
+- **kind**: semantic / query-complexity / abstraction-soundness / meta;
+- **if false**: the explicit counterexample expected;
+- **finite**: whether a bounded decidable model is to be checked with
+  `decide` (kernel-checked; `native_decide` only for search).
+
+### Definitions
+
+| id | definition |
+|---|---|
+| L-D1 | `Event`, `Stim`, `History`, quiescence; a program as a deterministic callback interaction with hidden state `Σ` |
+| L-D2 | `Pol` (schedulers), `Runs`, `adm` (A1–A5 as predicates), `obs`, `Allowed` |
+| L-D3 | kernel decision `Q` as a partial, policy-independent function; `Q_pol` |
+| L-D4 | evidence map, `≡_π`, sufficiency: one-step, along continuations, scheduler-uniform, relational, strategic |
+| L-D5 | `≈_Q`; right congruence over `Stim` and over `Ev` (maintainability) |
+| L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary, Rule N |
+| L-D7 | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T` |
+| L-D8 | extensional and operational recoverability relative to `B` |
+| L-D9 | `M_R1`; `M_R2a(d)`; `M_R2b(d)` with a pull oracle supplied by the adversary |
+
+### Theorems
+
+| id | premises | statement | kind | if false | finite |
+|---|---|---|---|---|---|
+| L-T0.1 | Q deterministic, policy-independent | N1: `≈_Q` is an equivalence, a right congruence over `Stim`, refines `ker Q(·,ε)` and `adm`, and contains every such equivalence | meta | an equivalence with these properties not contained in `≈_Q` | general proof; instances by `decide` |
+| L-T0.2 | as L-T0.1, over `(pol, u)` | N1′: the kernel coarsest congruence is `⋂_pol ≈_{Q_pol}` | meta | — | general |
+| L-T0.3 | relational `Allowed` | N2: no unique coarsest sufficient partition, by the explicit triple | meta | — | yes |
+| L-T0.4 | the same triple | pairwise disjointness is sufficient but not necessary for insufficiency | meta | — | yes |
+| L-T0.5 | relational `Allowed` | per-`u` sufficiency does not imply strategic sufficiency | meta | if no counterexample exists, a proof of the converse instead | yes, once built |
+| L-T1.1 | `M_R1`, `P_R1` | `H₁`, `H₂` are admissible; `π_K₀`, `π_last` and `π_last+busy-write` each merge them; `Q_exec(H₁, demand) ≠ Q_exec(H₂, demand)` | semantic | a projection in the list that separates them, or equal decisions | yes |
+| L-T1.2 | `M_R1` | first version without a phase marker is not maintainable (the non-congruence pair) | semantic / meta | a δ that exists | yes |
+| L-T1.3 | `M_R1` | the per-relation `{unread, read-unchanged, read-changed}` evidence with the §8.3 δ is maintainable and sufficient for `Q_exec` | semantic | a run where δ's quiescent class disagrees with `Q_exec` | `decide` for bounded runs; induction in general |
+| L-T1.4 | `M_R1` | the quiescent quotient of `≈_{Q_exec}` has exactly two classes | semantic | a third class (would refute §8.3) | yes |
+| L-T1.5 | `M_R1` | the (first version or unread, current version) evidence strictly refines L-T1.3's evidence | meta | equality of the two partitions | yes |
+| L-T2.1 | `M_R2a(d)`, evidence `Set(S)`, any machine whose pure probe reveals at most one `xᵢ` | R2a-LB: every correct strategy for `Q_∃` has worst-case cost ≥ \|S\| | query complexity | a strategy with fewer probes that is correct on `γ` | general (adversary induction); `decide` for d ≤ 3 optional |
+| L-T2.2 | `M_R2a(d)` | R2a-obs: with no effectful probes, `obs(validation)` is a function of `Q_∃` alone | semantic | a configuration where `Q_first` changes `obs` | yes |
+| L-T2.3 | `M_R2a(d)`, a machine with `edgeIdentity`, U addressed by pointers or an intrusive list | upper bound \|S\| probes + \|S\| pointer steps | query complexity | — | general |
+| L-T2.4 | `M_R2a(d)`, each named machine without `auxIndex`, U as membership bits only | worst case ≥ d record visits | query complexity | a strategy finding the members in fewer visits | general; small d by `decide` |
+| L-T2.5 | `M_R2a(d)` | the precision order `Single ⊑ Set ⊑ Interval ⊑ ⊤`, `Prefix ⊑ ⊤` (γ inclusions) | abstraction soundness | an x in a smaller γ outside a larger one | yes |
+| L-T2.6 | `M_R2a(d)`, a mark event | soundness of `step#` on a mark for the current-Quant, `Set` and `Interval` transitions; soundness of revoke on unlink | abstraction soundness | an x reached by a mark that falls outside `γ(step#)` | yes |
+| L-T2.7 | `M_R2a(d)` | Interval cost Θ(span) with lo and hi pointers; no worst-case separation from ⊤ at k ≥ 2 | query complexity | — | general |
+| L-T2.8 | `M_R2b(d)`, adversarial pull oracle | L-ord-1: a correct strategy's pull sequence equals `σ_ref`'s | semantic | a reordered or extra pull with equal `obs` under every program | `decide` for d ≤ 3 with a finite oracle family |
+| L-T2.9 | `M_R2b(d)` | L-ord-2: pure probes commute in pull-free segments; a pre-pull answer about `eⱼ` is the reference judgement after `pull(eᵢ)` iff `j < i` | semantic | the D6 counterexample, if the "iff" fails | yes |
+| L-T2.10 | `M_R2b(d)`, the pair `(M_ranked, Set(S))` | cost ≤ \|S\| probes + \|S\| pulls + O(k log k) ordering | query complexity | — | general |
+| L-T2.11 | `M_R2b(d)`, interruption at i | continuation equivalence: starting from `U_next` is observationally equivalent to D8's full ordered revalidation | semantic + abstraction soundness | a configuration where a skipped relation would have been pulled | yes |
+| (not admitted) H-ord | `M_linked` | Ω(d) to order k ≥ 2 members | — | — | not claimed; a statement about `M_linked` only |
+| (deferred) L-T2.12 | named pairs | comparative cost of `(M_linked, Single)` against `(M_ranked, Set)`, including rank maintenance | query complexity | — | after L-T2.1–L-T2.11 |
+| (deferred) R4 | — | product soundness and componentwise transitions (§10) | abstraction soundness | — | after R2 |
+
+**Order of formalization.**
+
+1. **First stage (admitted):** L-D1 to L-D6, the `M_R1` part of L-D9,
+   L-T0.* and L-T1.*. Nothing else.
+2. **After review of the first stage:** L-D7, L-D8, the rest of L-D9, and
+   L-T2.*. Interval and other k-cause evidence come only here.
+3. R4 comes after review of R2.
+
+(`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
+`M_dense` name machines.)
