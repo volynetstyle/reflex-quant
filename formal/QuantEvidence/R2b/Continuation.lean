@@ -18,7 +18,8 @@ D8: an oracle could change a passed relation without telling the evidence.
 The derivation is operational. `Reaches` is the reference pass up to cursor
 `i` (proved to be the real walk: `reaches_walk`). Along it, every relation
 below the cursor is either marked since or settled and unchanged
-(`reaches_inv`); a throw keeps that (`throw_inv`). So `Prefix(i) ∪ marks` is
+(`reaches_inv`); a pull at the cursor keeps that, whatever it answers
+(`cursor_pull_inv`). So `Prefix(i) ∪ marks` is
 sound, and validating only it, in read order, with marks added as they come,
 is the reference (`ev_equiv`).
 -/
@@ -103,8 +104,9 @@ theorem reaches_inv (O : Oracle d W) (hF : Faithful O) (c₀ : Cfg d W) {i : Nat
         · exact absurd ((hF ⟨i, hi⟩ c).2 (by rw [hr]; decide) hq) hnot
       simp [sem, hp, hr, settle, upd, hpend]
 
-/-- A throw at the cursor keeps the invariant at that cursor. -/
-theorem throw_inv (O : Oracle d W) (hF : Faithful O) {i : Nat} {c : Cfg d W} (hi : i < d)
+/-- A pull at the cursor keeps the invariant at that cursor, whatever it
+answers. -/
+theorem cursor_pull_inv (O : Oracle d W) (hF : Faithful O) {i : Nat} {c : Cfg d W} (hi : i < d)
     (hinv : Inv i c) (hp : c.pending ⟨i, hi⟩ = true) :
     Inv i (sem O (.pull ⟨i, hi⟩) c).2.1 := by
   intro j hj hm
@@ -204,7 +206,7 @@ theorem t2_11 (O : Oracle d W) (hF : Faithful O) (c₀ : Cfg d W) {i : Nat} {c :
     ((sys O).run (evFrom 0) cn).obs = ((sys O).run ref cn).obs ∧
     ((sys O).run (evFrom 0) cn).fin = ((sys O).run ref cn).fin := by
   intro cf cn
-  have hinv := throw_inv O hF hi (reaches_inv O hF c₀ hreach) hp
+  have hinv := cursor_pull_inv O hF hi (reaches_inv O hF c₀ hreach) hp
   have hs : SoundFrom 0 cn := by
     intro j _ hm
     simp only [cn, Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_le] at hm

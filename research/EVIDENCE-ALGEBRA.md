@@ -1109,10 +1109,12 @@ If `pull(eᵢ)` throws, the relations before i were judged unchanged as of
 when they were passed. The next-demand region is
 
 ```text
-U_next = { relations of the old region at or after i } ∪ { relations marked since }
+U_next = { relations of the old region at or after i } ∪ { marked relations }
 ```
 
-In the ⊤-started walk this is `Prefix(i) ∪ marks`.
+In the ⊤-started walk this is `Prefix(i) ∪ marks`. "Marks" is the current
+accumulated mark set, including marks made during the pass and any made
+before it; the model has no epoch, and needs none.
 
 *Equivalence (L-T2.11, proved).* Starting the next demand from `U_next`,
 rather than from the head as D8 describes, is observationally equivalent.
