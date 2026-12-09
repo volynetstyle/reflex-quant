@@ -1206,16 +1206,21 @@ correctly?
 
 ### 10.1 R4-D1: reference provenance model
 
-One consumer `c` (a computed or a watcher), sources from a type `S` with
+One consumer `c` (a computed or an **established** watcher: W5, a watcher
+whose `effect()` call threw is not one), sources from a type `S` with
 decidable equality. No versions, no writes, no nesting: versions are R1's
 dimension and enter at the composition step (R4-T3); writes do not change
 provenance, so decisions about a write are stated for a source, not as
 events. As in R1, the reference is stated over the **history**, not
 through an encoding.
 
-**Events.** `start` (an execution of `c` begins), `read s`, `ok` (the
-execution returns and commits), `fail` (it throws), `unlink s` (the pair
-`(s, c)` is removed), `dispose` (of `c`).
+**Events.** `start` (an execution of `c` begins), `read s` (a successful
+semantic read), `ok` (the execution returns and commits), `fail` (it
+throws), `unlink s` (the pair `(s, c)` is removed by teardown or disposal),
+`dispose` (of `c`). A read of a computed that throws is no event: it is
+neither a dependency nor retry evidence. A relation enters provenance only
+through a successful read, so identity and observation are not fully
+independent.
 
 **Admissible histories.** `start` only when no execution is open and `c` is
 not disposed; `read`, `ok`, `fail` only inside an open execution; `dispose`
@@ -1233,6 +1238,17 @@ once. A disposed `c` may still finish an open execution (W3).
 All three lists are empty once `c` is disposed. Repeat reads do not add an
 entry (T2).
 
+**Relation set**, by phase: the pairs some decision may still need.
+
+| phase | `rel` |
+|---|---|
+| idle | `committed ∪ lastFailed` |
+| running | `committed ∪ current` |
+| disposed | ∅ |
+
+`lastFailed` stays defined as a history quantity during an execution, but it
+is consumed at re-entry and is not in `rel` (R4-A4).
+
 **Decisions** the evidence must support:
 
 | decision | definition | contract |
@@ -1247,26 +1263,37 @@ S5 is a structural bound: whatever a representation keeps for `c` must be
 O(`|committed| + |lastFailed| + |current|`), independent of the number of
 failures.
 
-**Interpretive assumptions** (each to be confirmed or replaced at review):
+**Interpretive assumptions** (reviewed 2026-12-09):
 
-- **R4-A1.** A read that threw is a read for relations, so it is among
-  F3's "last-attempt reads", and not an observation (F2), so it fixes no
-  version. If false, a watcher that failed on a throwing computed could not
-  wake through it.
-- **R4-A2.** F3's "cold" means the watcher owes execution: its run was
-  owed, and the failure does not discharge that (F4), as F1 says for a
-  computed. This matters only for the composition with R1.
-- **R4-A3.** `unlink s` removes the pair from every component (W3: no ghost
-  relations; T1: dropped branches). Whether a later read of a disposed
-  source creates the pair again is outside R4-D1.
-- **R4-A4.** During an open execution, "last-attempt reads" still names the
-  last finished failed execution. Whether that matters is R4-T1's question.
+- **R4-A1 (revised).** `read` is a successful semantic read. A read of a
+  computed that throws is not a dependency and not retry evidence: F2, the
+  failure section's "a failure alone establishes no … evidence", and rule 4
+  of the executable spec (it stabilizes a computed before it tracks it).
+  F3's "last-attempt reads" are the successful reads the failed attempt
+  made. (The first draft counted a thrown read as a read; that was wrong.)
+- **R4-A2.** A failed execution keeps an execution obligation already
+  established (F4). The cold gate is not that obligation, and keeping the
+  obligation schedules no delivery (F4, D7). This does not extend to a
+  failed *validation* that had not established a change (D7, F4). In R4-D1
+  every `start … fail` is an execution attempt; the obligation itself is
+  R1's dimension.
+- **R4-A3.** `unlink s` is an externally established removal of the pair
+  (teardown, disposal; W3: no ghost relations), and then the pair is in no
+  component. It is not tentative pruning of an old committed frontier during
+  tracking: a failed attempt has no right to remove committed pairs (F1),
+  and a branch switch happens only at `ok`, where `committed := current`.
+- **R4-A4 (replaced).** At re-entry the previous failed attempt is consumed:
+  the executable spec clears the retry evidence when the cold gate opens,
+  before validating the committed frontier, and a failure after that
+  snapshots `committed ∪ current` afresh. R4-D1 has no validation events, so
+  re-entry coincides with `start`. A validation failure between re-entry and
+  execution (D7) is outside R4-D1.
 
 **Predictions for R4-T1 and R4-T2 (not claimed).**
 
-- `lastFailed` is dead while an execution is open: no decision during the
-  execution or at its end reads it, so `lastFailed` and `current` can share
-  one slot.
+- `lastFailed` is dead while an execution is open (now built into `rel`):
+  no decision during the execution or at its end reads it, so `lastFailed`
+  and `current` share one slot. R4-T1 must prove it.
 - Per relation, the decisions need three classes at idle
   (`committed`, `lastFailed ∖ committed`, none) and four while running
   (`committed ∩ current`, `current ∖ committed`, `committed ∖ current`,

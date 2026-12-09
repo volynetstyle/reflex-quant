@@ -1,15 +1,17 @@
 /-!
 # R4-D1: reference provenance model
 
-Spec §10.1. One consumer `c` (a computed or a watcher) and sources of a type
-`S`. The reference is stated over the history, as in R1: every quantity is
+Spec §10.1. One consumer `c` (a computed or an established watcher, W5) and
+sources of a type `S`. The reference is stated over the history, as in R1: every quantity is
 read off the event list, never through an encoding. No versions (R1's
 dimension, R4-T3), no writes (they do not change provenance; decisions about
 a write are stated for a source), no nesting.
 
-Interpretive assumptions R4-A1 to R4-A4 are in §10.1. In particular a read
-that threw is still a `read` event here (R4-A1): it is a read for relations,
-and not an observation, which only matters once versions enter.
+Interpretive assumptions R4-A1 to R4-A4 are in §10.1. A `read` is a
+successful semantic read: a read of a computed that throws is not a
+dependency and not retry evidence (F2; rule 4 of the executable spec), so it
+is no event here. A relation enters provenance only through a successful
+read.
 
 Nothing here is an evidence encoding. The finite-state evidence that
 maintains these quantities is R4-T1's object.
@@ -24,13 +26,16 @@ variable {S : Type} [DecidableEq S]
 inductive Ev (S : Type) where
   /-- an execution of `c` begins -/
   | start
-  /-- `c` reads `s` in the open execution (the read may have thrown: R4-A1) -/
+  /-- `c` reads `s` successfully in the open execution; a read that threw
+  is no event (R4-A1) -/
   | read (s : S)
   /-- the open execution returns and commits -/
   | ok
   /-- the open execution throws -/
   | fail
-  /-- the pair `(s, c)` is removed (R4-A3) -/
+  /-- the pair `(s, c)` is removed by an externally established removal
+  (teardown, disposal). Not tentative pruning of an old committed frontier
+  during tracking: a branch switch happens only at `ok` (R4-A3) -/
   | unlink (s : S)
   /-- `c` is disposed -/
   | dispose
@@ -101,7 +106,8 @@ def committed (h : List (Ev S)) : List S :=
   | none => []
 
 /-- The reads of the last finished execution if it failed, minus pairs
-unlinked since; empty if it ended in `ok` (F3). -/
+unlinked since; empty if it ended in `ok` (F3). A history quantity: once an
+execution is open again it is consumed (R4-A4), and `rel` does not count it. -/
 def lastFailed (h : List (Ev S)) : List S :=
   if disposed h then [] else
   match splitLast Ev.isEnd h with
@@ -144,10 +150,15 @@ def owe (h : List (Ev S)) (s : S) : Bool :=
 /-- P4, D7, D8: the sources a validation of `c` walks, in order. -/
 def valSet (h : List (Ev S)) : List S := committed h
 
-/-- The reference's relation set: the pairs some decision may still need.
-S5 bounds a representation by the sizes of the three lists. -/
+/-- The reference's relation set, by phase: the pairs some decision may still
+need. At idle `committed ∪ lastFailed`; while running `committed ∪ current`
+(the failed attempt before is consumed at re-entry, R4-A4); none once
+disposed. S5 bounds a representation by these sizes. -/
 def rel (h : List (Ev S)) (s : S) : Bool :=
-  decide (s ∈ committed h) || decide (s ∈ lastFailed h) || decide (s ∈ current h)
+  match phase h with
+  | .idle => decide (s ∈ committed h) || decide (s ∈ lastFailed h)
+  | .running => decide (s ∈ committed h) || decide (s ∈ current h)
+  | .disposed => false
 
 /-! ## Sanity runs (not proofs)
 
@@ -167,6 +178,11 @@ private def h₂ : List (Ev Nat) := h₁ ++ [.start, .read 2, .fail]
 private def h₃ : List (Ev Nat) := h₁ ++ [.start, .read 1]
 
 #eval (current h₃, owe h₃ 0, owe h₃ 1, lastFailed h₃)      -- ([1], false, true, [0, 1])
+
+/-- Re-entry consumes the failed attempt: `1` was read only by it. -/
+private def h₅ : List (Ev Nat) := h₁ ++ [.start]
+
+#eval (rel h₅ 0, rel h₅ 1, lastFailed h₅)                  -- (true, false, [0, 1])
 
 /-- Commit replaces the frontier; unlink removes a pair. -/
 private def h₄ : List (Ev Nat) := h₃ ++ [.read 0, .ok, .unlink 1]
