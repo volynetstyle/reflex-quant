@@ -1,4 +1,5 @@
 import QuantEvidence.R4.T1
+import QuantEvidence.Identity
 
 /-!
 # R4-T4: rank with provenance (O6)
@@ -24,8 +25,12 @@ keeps it: as ranks compared at use (`M_ranked`, §9.4), not as a list.
   one of `ok`, `fail` in the wrong order.
 
 Ranks are compared, never read as numbers: the decisions see only the
-comparisons (`RE.Same`). No claim is made about where a representation keeps
-the two orders (gate G-identity).
+comparisons (`RE.Same`).
+* `t4_orders`, `t4_residual` (gate G-identity): over opaque relations, the
+  running classes are exactly the pairs (committed order, open order), and
+  at a fixed committed order any sufficient evidence is injective in the
+  open one. No claim is made about where or at what cost a representation
+  keeps the second order.
 -/
 
 namespace QuantEvidence.R4
@@ -384,5 +389,150 @@ theorem t4_dual (hab : a ≠ b) :
     rw [two_ev _ _ _ _ hab hba] at hC hT
     simp only [Ranked, List.pairwise_cons, List.mem_singleton, forall_eq] at hC hT
     omega
+
+/-! ## Every pair of orders is information (G-identity)
+
+`t4_dual` is one witness. In general: over the same relations, a running
+history is determined by the committed order and the open order, each
+alone. Relations are opaque (`S` has equality and nothing else, as in
+`Identity.lean`), and the two orders are two frontiers over them. The same
+relations `a`, `b` are in `C = [a, b]` and in `T = [b, a]`; nothing about `a`
+says where it stands in either.
+
+* `t4_orders`: two running histories that committed `C₁` (resp. `C₂`) and
+  have read `T₁` (resp. `T₂`) are indistinguishable iff `C₁ = C₂` and
+  `T₁ = T₂`. For `k` relations with every pair of orders reachable, that is
+  `(k!)²` running classes.
+* `t4_residual`: fix the committed order. Any evidence sufficient for the
+  decisions still separates every two open orders over the same relations.
+  So a machine that already keeps `C` in its intrusive list must still carry
+  an injective image of `T`'s order, `k!` values for `k` relations.
+
+This says the second order is information. It does not say how it is
+stored: not that it needs `k` pointers, a second list, a rank field, or
+`Ω(d)` steps on `M_linked` (H-ord, not claimed).
+-/
+
+/-- A committed execution that read `C`, then an open execution that has read
+`T`. -/
+def hist (C T : List S) : List (Ev S) := [.start] ++ C.map .read ++ [.ok, .start] ++ T.map .read
+
+omit [DecidableEq S] in
+private theorem adm_reads :
+    ∀ (l : List S) (h : List (Ev S)), Adm h → openAt h = true →
+      Adm (h ++ l.map .read) ∧ openAt (h ++ l.map .read) = true ∧
+        disposed (h ++ l.map .read) = disposed h := by
+  intro l
+  induction l with
+  | nil => intro h hA ho; simpa using ⟨hA, ho⟩
+  | cons a l ih =>
+    intro h hA ho
+    have hA' : Adm (h ++ [.read a]) := Adm.snoc hA (by simp [legal, ho])
+    have ho' : openAt (h ++ [.read a]) = true := by rw [openAt_snoc]; simpa [Ev.isBoundary] using ho
+    obtain ⟨h₁, h₂, h₃⟩ := ih _ hA' ho'
+    have e : h ++ (a :: l).map Ev.read = h ++ [.read a] ++ l.map .read := by simp
+    rw [e]
+    refine ⟨h₁, h₂, ?_⟩
+    rw [h₃, disposed_snoc]; simp [Ev.isDispose]
+
+omit [DecidableEq S] in
+theorem hist_adm (C T : List S) : Adm (hist C T) := by
+  have h₀ : Adm ([] ++ [Ev.start] : List (Ev S)) :=
+    Adm.snoc Adm.nil (by simp [legal, disposed, openAt, splitLast])
+  simp only [List.nil_append] at h₀
+  have o₀ : openAt ([.start] : List (Ev S)) = true := by simp [openAt, splitLast, Ev.isBoundary]
+  obtain ⟨a₁, o₁, d₁⟩ := adm_reads C _ h₀ o₀
+  have a₂ := Adm.snoc a₁ (e := .ok) (by simpa [legal] using o₁)
+  have o₂ : openAt ([Ev.start] ++ C.map .read ++ [.ok]) = false := by
+    rw [openAt_snoc]; rfl
+  have d₂ : disposed ([Ev.start] ++ C.map .read ++ [.ok]) = false := by
+    rw [disposed_snoc, d₁]; simp [disposed, Ev.isDispose]
+  have a₃ := Adm.snoc a₂ (e := .start) (by simpa [legal] using And.intro d₂ o₂)
+  have o₃ : openAt ([Ev.start] ++ C.map .read ++ [.ok] ++ [.start]) = true := by
+    rw [openAt_snoc]; rfl
+  obtain ⟨a₄, -, -⟩ := adm_reads T _ a₃ o₃
+  have e : hist C T = [Ev.start] ++ C.map .read ++ [.ok] ++ [.start] ++ T.map .read := by
+    simp [hist]
+  rw [e]; exact a₄
+
+private theorem push_reads (C : List S) :
+    ∀ (l acc : List S), l.Nodup → (∀ s ∈ l, s ∉ acc) →
+      (l.map Ev.read).foldl E.push ⟨.running, C, acc⟩ = ⟨.running, C, acc ++ l⟩ := by
+  intro l
+  induction l with
+  | nil => intro acc _ _; simp
+  | cons a l ih =>
+    intro acc hnd hdis
+    have ha : a ∉ acc := hdis a (List.mem_cons_self ..)
+    have hl := (List.nodup_cons.1 hnd)
+    simp only [List.map_cons, List.foldl_cons, E.push, ↓reduceIte, track, ha]
+    rw [ih (acc ++ [a]) hl.2]
+    · simp
+    · intro s hs hs'
+      rcases List.mem_append.1 hs' with h | h
+      · exact hdis s (List.mem_cons_of_mem _ hs) h
+      · simp at h; subst h; exact hl.1 hs
+
+theorem hist_ev {C T : List S} (hC : C.Nodup) (hT : T.Nodup) :
+    ev (hist C T) = ⟨.running, C, T⟩ := by
+  have h₁ := push_reads [] C [] hC (by simp)
+  have h₂ := push_reads C T [] hT (by simp)
+  simp only [List.nil_append] at h₁ h₂
+  simp only [ev, hist, List.foldl_append, List.foldl_cons, List.foldl_nil, E.push]
+  rw [h₁]
+  simp only [↓reduceIte]
+  exact h₂
+
+/-- R4-T4, all pairs of orders. Over the same opaque relations, a running
+history is determined by its committed order and its open order: changing
+either one changes the class. -/
+theorem t4_orders {C₁ T₁ C₂ T₂ : List S} (hC₁ : C₁.Nodup) (hT₁ : T₁.Nodup)
+    (hC₂ : C₂.Nodup) (hT₂ : T₂.Nodup) :
+    Indist (hist C₁ T₁) (hist C₂ T₂) ↔ C₁ = C₂ ∧ T₁ = T₂ := by
+  rw [t1_nerode (hist_adm C₁ T₁) (hist_adm C₂ T₂), hist_ev hC₁ hT₁, hist_ev hC₂ hT₂]
+  constructor
+  · rintro ⟨-, hC, -, hT⟩; exact ⟨hC, hT rfl⟩
+  · rintro ⟨rfl, rfl⟩; exact ⟨rfl, rfl, fun _ _ => Iff.rfl, fun _ => rfl⟩
+
+omit [DecidableEq S] in
+theorem frontier_ext {F G : Frontier S} (h : F.order = G.order) : F = G := by
+  cases F; cases G; simp only at h; subst h; rfl
+
+/-- `t4_orders` with the two orders as frontiers: the classes of running
+histories are indexed by pairs of frontiers. -/
+theorem t4_orders_frontier (C₁ T₁ C₂ T₂ : Frontier S) :
+    Indist (hist C₁.order T₁.order) (hist C₂.order T₂.order) ↔ C₁ = C₂ ∧ T₁ = T₂ := by
+  rw [t4_orders C₁.nodup T₁.nodup C₂.nodup T₂.nodup]
+  exact ⟨fun ⟨h₁, h₂⟩ => ⟨frontier_ext h₁, frontier_ext h₂⟩, fun ⟨h₁, h₂⟩ => ⟨h₁ ▸ rfl, h₂ ▸ rfl⟩⟩
+
+/-- R4-T4, the residual. Let `f` be any evidence sufficient for the decisions:
+equal values only on indistinguishable histories. Fix the committed order
+`C`. Then `f` separates every two open orders, in particular two orders of
+the same relations. Keeping `C` (for example in the intrusive list) leaves an
+injective image of `T`'s order to be carried. -/
+theorem t4_residual {X : Type} (f : List (Ev S) → X)
+    (hf : ∀ h h', Adm h → Adm h' → f h = f h' → Indist h h')
+    (C T₁ T₂ : Frontier S) (h : f (hist C.order T₁.order) = f (hist C.order T₂.order)) :
+    T₁ = T₂ :=
+  ((t4_orders_frontier C T₁ C T₂).1 (hf _ _ (hist_adm _ _) (hist_adm _ _) h)).2
+
+/-- … and symmetrically for the committed order at a fixed open order. -/
+theorem t4_residual_C {X : Type} (f : List (Ev S) → X)
+    (hf : ∀ h h', Adm h → Adm h' → f h = f h' → Indist h h')
+    (C₁ C₂ T : Frontier S) (h : f (hist C₁.order T.order) = f (hist C₂.order T.order)) :
+    C₁ = C₂ :=
+  ((t4_orders_frontier C₁ T C₂ T).1 (hf _ _ (hist_adm _ _) (hist_adm _ _) h)).1
+
+/-- `t4_dual` is the instance `k = 2`: `[a, b]` and `[b, a]` are two frontiers
+over the same two relations. -/
+theorem t4_dual_instance (hab : a ≠ b) :
+    ¬ Indist (hist [a, b] [b, a]) (hist [a, b] [a, b]) ∧
+    ¬ Indist (hist [a, b] [b, a]) (hist [b, a] [b, a]) := by
+  have hba : b ≠ a := fun h => hab h.symm
+  have n₁ : [a, b].Nodup := by simp [hab]
+  have n₂ : [b, a].Nodup := by simp [hba]
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have := ((t4_orders n₁ n₂ n₁ n₁).1 h).2; simp [hab] at this
+  · have := ((t4_orders n₁ n₂ n₂ n₂).1 h).1; simp [hab] at this
 
 end QuantEvidence.R4

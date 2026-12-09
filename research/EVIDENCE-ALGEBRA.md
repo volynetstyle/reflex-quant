@@ -1497,10 +1497,22 @@ never read, so it dies at `ok` (it became `rC`) and at `fail`, and a
 relation only the failed attempt read needs no rank. This answers O6: order
 by (phase, rank), with `C`'s rank kept through the run, and no widening.
 
-The theorem counts comparisons, not fields. A representation may keep one
-order as a list and the other as a field, or recover the open execution's
-order from the tracking prefix. Where it keeps the two orders, and at what
-cost, is G-identity's question and is not claimed here.
+The theorem counts comparisons, not fields. Its general form is stated over
+opaque identities (G-identity): relations have equality and nothing else,
+and the two orders are two frontiers over them. Over the same relations, a
+running history is determined by its committed order and its open order
+(`t4_orders`: the history that committed `C₁` and has read `T₁` is
+indistinguishable from the one with `C₂`, `T₂` iff `C₁ = C₂` and
+`T₁ = T₂`), so `k` relations give `(k!)²` running classes. Fix `C`: any
+evidence sufficient for the decisions still separates every two open orders
+of the same relations (`t4_residual`). A machine that already keeps `C`, for
+example as the intrusive list, must still carry an injective image of `T`'s
+order, `k!` values. That is information, not a layout: the theorem does not
+say the second order needs `k` pointers, a second list, a rank field, or
+`Ω(d)` steps on `M_linked` (H-ord). A representation may keep one order as a
+list and the other as a field, recover the open order from the tracking
+prefix, or keep only where the two differ; which, and at what cost, is the
+next stage's question (G-representation, §13) and is not claimed here.
 
 For a computed the second coordinate is not needed: a failed computed
 executes on its next demand without validating (D2), so `C`'s order is never
@@ -1634,7 +1646,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | R4-T1 **(proved, `R4/T1.lean`)** | `R4-D1`, the phase as base | the one-slot evidence `E = (phase, C, T)` (`T`: the failed attempt's reads at idle, the open execution's reads while running; `start` empties it) computes the reference on every admissible history (`ev_spec`). Its Nerode classes are exact (`t1_nerode`): two histories agree on phase, `wake`, `owe` and `valSet` after every common admissible continuation iff same phase, same `C` in order, and at idle the same set `C ∪ T`, while running the same `T` in order; every distinction is separated at once or after one `ok`. Corollaries: while running `lastFailed` is dead (`t1_failed_dead`); at idle, whether a committed relation was re-read by the failed attempt does not matter (`t1_reread_forgettable`) | semantic | a decision that needs a distinction the evidence drops | general |
 | R4-T2 **(proved, `R4/T2.lean`)** | `R4-T1` | identity is a projection of provenance: `rel = Live (ev h)` and constant on Nerode classes (`t2_projection`, `t2_no_extra`), provenance strictly finer (`t2_strict`); a materialized identity updated by `stepI` stays `Live` (`t2_materialized`); the identity view is autonomous at `read`, `fail`, `unlink`, `dispose` (`t2_autonomous`; `fail` keeps it unchanged) and not at `start` and `ok`, on reachable histories (`t2_cross_start`, `t2_cross_ok`): the cross-term is exactly the two pruning points | abstraction soundness | — | general |
 | R4-T3 **(proved, `R4/T3.lean`)** | `R4-T1`, R1; one established watcher; assumptions R4-A5 (CONTRACT F3), R4-A6 | versions with provenance. The evidence `E3 = (E, D, fresh)` computes the readout of a reference machine (v_C in `dep`, v_S start versions, v_T first observations, v_F cold baselines, `due` = `prepareWatcherRun`) on every admissible history (`t3_spec`); exact Nerode classes (`t3_nerode`); versions enter only as one staleness bit per relation against one baseline (`t3_versions`). The committed version is dead while running, including on `C ∩ T`, and after a failure (`t3_committed_dead_running`, `t3_committed_dead_cold`); the tentative and failure versions are live (`t3_tentative_live`, `t3_retry_live`); R4-A5's four cases (`t3_owed_survives`, `t3_seen_consumed`, `t3_unread_survives`, `t3_new_seen`) | semantic | a decision that needs a second version on one relation | general |
-| R4-T4 **(proved, `R4/T4.lean`)** | `R4-T1`, R2 (ranks compared at use, §9.4) | rank with provenance (O6). The evidence `RE` (memberships, `rC`, `rT`, counter) represents R4-T1's evidence on every history (`rep_ev`); exact Nerode classes read through rank comparisons (`t4_nerode`): `rC` inside `C` always, `rT` inside `T` only while running; `rT` is dead at idle (`t4_idle_one_rank`); `C = [a, b]`, `T = [b, a]` needs both orders and no single rank orders both (`t4_dual`) | semantic | a decision that reads `T`'s order at idle | general |
+| R4-T4 **(proved, `R4/T4.lean`)** | `R4-T1`, R2 (ranks compared at use, §9.4) | rank with provenance (O6). The evidence `RE` (memberships, `rC`, `rT`, counter) represents R4-T1's evidence on every history (`rep_ev`); exact Nerode classes read through rank comparisons (`t4_nerode`): `rC` inside `C` always, `rT` inside `T` only while running; `rT` is dead at idle (`t4_idle_one_rank`); `C = [a, b]`, `T = [b, a]` needs both orders and no single rank orders both (`t4_dual`). Generalized over opaque identities (G-identity): a running history is determined by the pair (committed order, open order), `(k!)²` classes on `k` relations (`t4_orders`, `t4_orders_frontier`); at a fixed `C` every sufficient evidence is injective in `T`'s order (`t4_residual`). No claim on how or at what cost the second order is stored | semantic | a decision that reads `T`'s order at idle | general |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (gate) G-identity | `M_linked`, H-ord | in `M_R2b` (and `M_R2a`) a relation's identity is its read-order position, so rank access is free and the model is `M_ranked`/`M_dense` by construction. Any claim about `M_linked` (H-ord, the `(M_linked, Single)` side of L-T2.12) needs an opaque identity type, with rank available only through the machine's capabilities | definition | — | before H-ord or L-T2.12 |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
