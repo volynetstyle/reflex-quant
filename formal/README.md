@@ -25,10 +25,11 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/Machine.lean` | L-D7, machines: the capability record, `M_linked`, `M_ranked`, `M_dense`, maintenance cost |
 | `QuantEvidence/Recover.lean` | L-D8 extensional and operational recoverability |
 | `QuantEvidence/Identity.lean` | gate G-identity: opaque relation identities (equality only), the read order as a `Frontier` (duplicate-free list), `rankOf` / `head` / `next` as meta-functions, renaming, and the positional calibration `R = Fin d` |
-| `QuantEvidence/R2a/Model.lean` | `M_R2a(d)`: `Q_∃`, `Q_first`, abstractions and `γ_U`, the record machine with bounded slots, representation predicates, run-relative legality, `σ_ref` |
+| `QuantEvidence/R2a/Model.lean` | `M_R2a`: opaque identities over a frontier, `Q_∃`, `Q_first`, abstractions and `γ_U`, the record machine with bounded slots (`head`, `next`, `jump`, `rank` read the order), representation predicates, run-relative legality, `σ_ref` as a walk by `head` / `next` |
 | `QuantEvidence/R2a/LB.lean` | L-T2.1 (proved) for the `OneFact` class; `σ_ref` decides `Q_∃` |
 | `QuantEvidence/R2a/Semantics.lean` | L-T2.2, L-T2.5, L-T2.6 (proved) |
 | `QuantEvidence/R2a/Address.lean` | L-T2.3, L-T2.4, L-T2.7 (proved); `⊤ = Θ(d)` through the reference walk |
+| `QuantEvidence/R2a/Calibration.lean` | the positional model restated; the opaque model at `R = Fin d` gives its `Q_∃`, `Q_first`, regions, structure steps and verdict; `rank` answers the position |
 | `QuantEvidence/R2b/Model.lean` | `M_R2b(d)`: pull oracle with state transition and trace, settle rule, marks and the kernel's evidence list, D1 reference walk, token and silent oracle families |
 | `QuantEvidence/R2b/Order.lean` | adversarial observability; L-T2.8 (proved) as order necessity on effectful pulls; the literal all-pulls form refuted |
 | `QuantEvidence/R2b/Temporal.lean` | L-T2.9 (proved): commuting probes, no reopening, ahead / passed / self cases of D6, rerun after a throw |

@@ -7,13 +7,13 @@ Spec: §9.3. For every `S`, every correct strategy for `Q_∃` under `Set(S)`
 makes at least `|S|` probes in the worst case over `γ(Set(S))`.
 
 The bound is proved for a class of machines, not for one: every probe system on
-`Cfg d` whose probes are pure and each reveal at most one change fact
-(`OneFact`). The record machine of `M_R2a(d)` is in the class for every
-evidence representation and every capability record, so the bound holds for
-`M_linked`, `M_ranked` and `M_dense` alike, and for any content of the bounded
-slots. It does not even need the
-strategy to be legal on the machine: free addressing only helps a strategy,
-and the bound still holds.
+`Cfg R` whose probes are pure and each reveal at most one change fact
+(`OneFact`). The record machine of `M_R2a` is in the class for every
+evidence representation, every frontier and every capability record, so the
+bound holds for `M_linked`, `M_ranked` and `M_dense` alike, and for any
+content of the bounded slots. It does not even need the strategy to be legal
+on the machine, or to be built without the frontier: free addressing and a
+known order only help a strategy, and the bound still holds.
 
 The adversary answers as on the all-clean configuration. The worst case is
 therefore attained there: proving "nothing changed" already costs `|S|`.
@@ -21,36 +21,38 @@ therefore attained there: proving "nothing changed" already costs `|S|`.
 
 namespace QuantEvidence.R2a
 
-variable {d P N : Nat}
+variable {R : Type} [DecidableEq R] (F : Frontier R) {d P N : Nat}
 
 /-- A machine class for R2a: pure probes, each of which depends on at most one
 change fact. `supp a` names that fact; `none` means the answer depends on no
 change fact at all (structure or evidence fields, which are constant over the
 configurations consistent with one evidence value). -/
-structure OneFact (d : Nat) where
+structure OneFact (R : Type) where
   Act : Type
   Ans : Type
-  ans : Act → Cfg d → Ans
-  supp : Act → Option (Fin d)
+  ans : Act → Cfg R → Ans
+  supp : Act → Option R
   dep : ∀ a x y, (∀ i, supp a = some i → x i = y i) → ans a x = ans a y
 
 namespace OneFact
 
-variable (M : OneFact d)
+variable {F} (M : OneFact R)
 
 /-- The probe system of a `OneFact` machine: every probe is pure. -/
 abbrev sys : ProbeSys where
-  Cfg := Cfg d
+  Cfg := Cfg R
   Act := M.Act
   Ans := M.Ans
   Obs := Empty
   sem a x := (M.ans a x, x, [])
 
+omit [DecidableEq R] in
 theorem pure (a : M.Act) : M.sys.Pure a := fun _ => ⟨rfl, rfl⟩
 
+omit [DecidableEq R] in
 /-- Two configurations that agree on every fact the run of `σ` on `x` probes
 give the same run (decision and probe sequence). -/
-theorem run_agree {V : Type} (x y : Cfg d) (σ : Strat M.Act M.Ans V)
+theorem run_agree {V : Type} (x y : Cfg R) (σ : Strat M.Act M.Ans V)
     (h : ∀ a ∈ (M.sys.run σ x).acts, ∀ i, M.supp a = some i → x i = y i) :
     (M.sys.run σ y).dec = (M.sys.run σ x).dec ∧
     (M.sys.run σ y).acts = (M.sys.run σ x).acts := by
@@ -92,24 +94,35 @@ theorem exists_not_mem {α : Type} [DecidableEq α] (S L : List α) (hS : S.Nodu
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hl (length_le_of_cover S L hS fun j hj =>
       Decidable.byContradiction fun hj' => hn ⟨j, hj, hj'⟩))
 
+/-- A duplicate-free list of relations is no longer than the frontier. -/
+theorem length_le_len {S : List R} (hS : S.Nodup) (hSF : ∀ j ∈ S, j ∈ F.order) :
+    S.length ≤ F.len := length_le_of_cover S F.order hS hSF
+
 /-- The all-clean configuration. -/
-def clean : Cfg d := fun _ => false
+def clean : Cfg R := fun _ => false
 
 /-- The configuration in which only relation `j` changed. -/
-def only (j : Fin d) : Cfg d := fun i => decide (i = j)
+def only (j : R) : Cfg R := fun i => decide (i = j)
 
-theorem clean_mem (S : List (Fin d)) : dom.γ (Abs.set S) (clean : Cfg d) := by
-  intro j hj; simp [clean] at hj
+theorem clean_mem (S : List R) : (dom F).γ (Abs.set S) (clean : Cfg R) := by
+  intro j _ hj; simp [clean] at hj
 
-theorem only_mem {S : List (Fin d)} {j : Fin d} (hj : j ∈ S) : dom.γ (Abs.set S) (only j) := by
-  intro i hi
+theorem only_mem {S : List R} {j : R} (hj : j ∈ S) : (dom F).γ (Abs.set S) (only j) := by
+  intro i _ hi
   simp only [only, decide_eq_true_eq] at hi
   subst hi; exact hj
 
+omit [DecidableEq R] in
+theorem not_Qex_clean : ¬ Qex F clean := by
+  rintro ⟨i, _, hi⟩; simp [clean] at hi
+
+theorem Qex_only {j : R} (hj : j ∈ F.order) : Qex F (only j) := ⟨j, hj, by simp [only]⟩
+
 /-- L-T2.1 (core). A strategy of a `OneFact` machine that decides `Q_∃` on
 `γ(Set(S))` makes at least `|S|` probes on the all-clean configuration. -/
-theorem lb (M : OneFact d) (S : List (Fin d)) (hS : S.Nodup) (σ : Strat M.Act M.Ans Bool)
-    (hσ : ∀ x, dom.γ (Abs.set S) x → ((M.sys.run σ x).dec = true ↔ Qex x)) :
+theorem lb (M : OneFact R) (S : List R) (hS : S.Nodup) (hSF : ∀ j ∈ S, j ∈ F.order)
+    (σ : Strat M.Act M.Ans Bool)
+    (hσ : ∀ x, (dom F).γ (Abs.set S) x → ((M.sys.run σ x).dec = true ↔ Qex F x)) :
     S.length ≤ M.sys.cost σ clean := by
   refine Nat.le_of_not_lt fun hlt => ?_
   let acts := (M.sys.run σ clean).acts
@@ -117,7 +130,7 @@ theorem lb (M : OneFact d) (S : List (Fin d)) (hS : S.Nodup) (σ : Strat M.Act M
   have hL : L.length < S.length :=
     Nat.lt_of_le_of_lt (List.length_filterMap_le _ _) hlt
   obtain ⟨j, hjS, hjL⟩ := exists_not_mem S L hS hL
-  have hag : ∀ a ∈ acts, ∀ i, M.supp a = some i → (clean : Cfg d) i = only j i := by
+  have hag : ∀ a ∈ acts, ∀ i, M.supp a = some i → (clean : Cfg R) i = only j i := by
     intro a ha i hi
     have hij : i ≠ j := by
       rintro rfl; exact hjL (List.mem_filterMap.2 ⟨a, ha, hi⟩)
@@ -126,100 +139,157 @@ theorem lb (M : OneFact d) (S : List (Fin d)) (hS : S.Nodup) (σ : Strat M.Act M
   have h₀ : (M.sys.run σ clean).dec = false := by
     cases hd : (M.sys.run σ clean).dec
     · rfl
-    · obtain ⟨i, hi⟩ := (hσ clean (clean_mem S)).1 hd
-      simp [clean] at hi
+    · exact absurd ((hσ clean (clean_mem F S)).1 hd) (not_Qex_clean F)
   have h₁ : (M.sys.run σ (only j)).dec = true :=
-    (hσ (only j) (only_mem hjS)).2 ⟨j, by simp [only]⟩
+    (hσ (only j) (only_mem F hjS)).2 (Qex_only F (hSF j hjS))
   rw [heq, h₀] at h₁
   exact Bool.false_ne_true h₁
 
 /-- L-T2.1 in the form of §3.6: `WC(σ, γ(Set(S))) ≥ |S|`. -/
-theorem lb_wc (M : OneFact d) (S : List (Fin d)) (hS : S.Nodup) (σ : Strat M.Act M.Ans Bool)
-    (hσ : ∀ x, dom.γ (Abs.set S) x → ((M.sys.run σ x).dec = true ↔ Qex x)) :
-    M.sys.WCAtLeast σ (dom.γ (Abs.set S)) S.length :=
-  ⟨clean, clean_mem S, lb M S hS σ hσ⟩
+theorem lb_wc (M : OneFact R) (S : List R) (hS : S.Nodup) (hSF : ∀ j ∈ S, j ∈ F.order)
+    (σ : Strat M.Act M.Ans Bool)
+    (hσ : ∀ x, (dom F).γ (Abs.set S) x → ((M.sys.run σ x).dec = true ↔ Qex F x)) :
+    M.sys.WCAtLeast σ ((dom F).γ (Abs.set S)) S.length :=
+  ⟨clean, clean_mem F S, lb F M S hS hSF σ hσ⟩
 
 /-! ## The record machine is in the class -/
 
-/-- The support of a record-machine step: only `probe i` reads a change fact. -/
-def supp : Act d P N → Option (Fin d)
-  | .probe i => some i
+/-- The support of a record-machine step: only `probe e` reads a change fact. -/
+def supp : Act R P N → Option R
+  | .probe e => some e
   | _ => none
 
-/-- `M_R2a(d)`'s record machine, for any evidence representation, as a
-`OneFact` machine. Capabilities only restrict which strategies are legal. -/
-def record (rep : Rep d P N) : OneFact d where
-  Act := Act d P N
-  Ans := Ans d
-  ans := ans rep
+/-- `M_R2a`'s record machine, for any frontier and evidence representation,
+as a `OneFact` machine. Capabilities only restrict which strategies are
+legal. -/
+def record (rep : Rep R d P N) : OneFact R where
+  Act := Act R P N
+  Ans := Ans R d
+  ans := ans F rep
   supp := supp
   dep a x y h := by
     cases a <;> simp only [ans]
     case probe i => rw [h i rfl]
 
-theorem record_sys (rep : Rep d P N) : (record rep).sys = sys rep := rfl
+theorem record_sys (rep : Rep R d P N) : (record F rep).sys = sys F rep := rfl
 
 /-! ## The reference strategy decides `Q_∃` -/
 
-theorem walkFrom_dec (rep : Rep d P N) (x : Cfg d) :
-    ∀ n i, d - i = n →
-      (((sys rep).run (walkFrom i) x).dec = true ↔ ∃ j : Fin d, i ≤ j.val ∧ x j = true) := by
+omit [DecidableEq R] in
+theorem walk_none (n : Nat) : (walk n (.ptr none) : Strat (Act R P N) (Ans R d) Bool) = .stop false := by
+  cases n <;> rfl
+
+variable {F}
+
+/-- At or after `e` in read order, for a relation at position `r`: position
+`r`, or at or after the relation at `r + 1`. -/
+theorem le_step {e e' j : R} {r : Nat} (he : F.rankOf e = some r)
+    (he' : F.rankOf e' = some (r + 1)) : F.le e j ↔ j = e ∨ F.le e' j := by
+  rw [Frontier.le_iff, Frontier.le_iff]
+  constructor
+  · rintro ⟨i, s, hi, hs, hle⟩
+    rw [he] at hi; cases hi
+    rcases Nat.lt_or_eq_of_le hle with h | h
+    · exact Or.inr ⟨r + 1, s, he', hs, h⟩
+    · subst h; exact Or.inl (Frontier.rankOf_inj hs he)
+  · rintro (rfl | ⟨i, s, hi, hs, hle⟩)
+    · exact ⟨r, r, he, he, Nat.le_refl _⟩
+    · rw [he'] at hi; cases hi
+      exact ⟨r, s, he, hs, by omega⟩
+
+/-- At or after the last relation is the last relation. -/
+theorem le_last {e j : R} {r : Nat} (he : F.rankOf e = some r) (hl : F.len ≤ r + 1) :
+    F.le e j ↔ j = e := by
+  rw [Frontier.le_iff]
+  constructor
+  · rintro ⟨i, s, hi, hs, hle⟩
+    rw [he] at hi; cases hi
+    have := Frontier.rankOf_lt hs
+    exact Frontier.rankOf_inj (show F.rankOf j = some r by rw [hs]; congr 1; omega) he
+  · rintro rfl; exact ⟨r, r, he, he, Nat.le_refl _⟩
+
+/-- The next step from the relation at `r`: the relation at `r + 1`, or none
+past the end. -/
+theorem next_cases {e : R} {r : Nat} (he : F.rankOf e = some r) :
+    (∃ e', F.next e = some e' ∧ F.rankOf e' = some (r + 1)) ∨
+      (F.next e = none ∧ F.len ≤ r + 1) := by
+  rw [Frontier.next_eq he]
+  cases h : F.order[r + 1]? with
+  | none => exact Or.inr ⟨rfl, by rw [List.getElem?_eq_none_iff] at h; exact h⟩
+  | some e' => exact Or.inl ⟨e', rfl, Frontier.rankOf_of_get h⟩
+
+theorem walk_dec (rep : Rep R d P N) (x : Cfg R) :
+    ∀ n (e : R) (r : Nat), F.rankOf e = some r → F.len - r ≤ n →
+      (((sys F rep).run (walk n (.ptr (some e))) x).dec = true ↔ ∃ j, F.le e j ∧ x j = true) := by
   intro n
   induction n with
   | zero =>
-    intro i hn
-    rw [walkFrom]
-    simp only [show ¬ i < d by omega, ↓reduceDIte, ProbeSys.run, Bool.false_eq_true, false_iff, not_exists, not_and]
-    intro j hj; have := j.isLt; omega
+    intro e r he hn
+    have := Frontier.rankOf_lt he; omega
   | succ n ih =>
-    intro i hn
-    have hi : i < d := by omega
-    rw [walkFrom]
-    simp only [hi, ↓reduceDIte]
-    cases hx : x ⟨i, hi⟩
-    · by_cases hs : i + 1 < d
-      · have := ih (i + 1) (by omega)
-        simp only [ProbeSys.run, sys, ans, hx, hs, ↓reduceIte] at this ⊢
+    intro e r he hn
+    cases hx : x e
+    · rcases next_cases he with ⟨e', hn', he'⟩ | ⟨hn', hl⟩
+      · have := ih e' (r + 1) he' (by omega)
+        simp only [walk, ProbeSys.run, sys, ans, hx, hn'] at this ⊢
         rw [this]
         constructor
-        · rintro ⟨j, hj, hxj⟩; exact ⟨j, by omega, hxj⟩
+        · rintro ⟨j, hj, hxj⟩; exact ⟨j, (le_step he he').2 (Or.inr hj), hxj⟩
         · rintro ⟨j, hj, hxj⟩
-          refine ⟨j, ?_, hxj⟩
-          rcases Nat.lt_or_eq_of_le hj with h | h
-          · omega
-          · have : j = ⟨i, hi⟩ := Fin.ext h.symm
-            rw [this, hx] at hxj; exact absurd hxj Bool.false_ne_true
-      · simp only [ProbeSys.run, sys, ans, hx, hs, ↓reduceIte, Bool.false_eq_true, false_iff,
-          not_exists, not_and]
+          rcases (le_step he he').1 hj with rfl | hj
+          · rw [hx] at hxj; exact absurd hxj Bool.false_ne_true
+          · exact ⟨j, hj, hxj⟩
+      · simp only [walk, ProbeSys.run, sys, ans, hx, hn', walk_none, Bool.false_eq_true,
+          false_iff, not_exists, not_and]
         intro j hj hxj
-        have : j = ⟨i, hi⟩ := Fin.ext (by show j.val = i; have := j.isLt; omega)
-        rw [this, hx] at hxj; exact Bool.false_ne_true hxj
-    · simp only [ProbeSys.run, sys, ans, hx, true_iff]
-      exact ⟨⟨i, hi⟩, Nat.le_refl _, hx⟩
+        rw [(le_last he hl).1 hj, hx] at hxj; exact Bool.false_ne_true hxj
+    · simp only [walk, ProbeSys.run, sys, ans, hx, true_iff]
+      exact ⟨e, Frontier.le_refl (Frontier.mem_iff_rankOf.2 ⟨r, he⟩), hx⟩
 
-theorem ref_dec (rep : Rep d P N) (x : Cfg d) :
-    ((sys rep).run ref x).dec = true ↔ Qex x := by
-  have := walkFrom_dec rep x _ 0 rfl
-  simp only [ref, ProbeSys.run, sys] at this ⊢
-  rw [this]
-  exact ⟨fun ⟨j, _, h⟩ => ⟨j, h⟩, fun ⟨j, h⟩ => ⟨j, Nat.zero_le _, h⟩⟩
+theorem le_first {e j : R} (he : F.rankOf e = some 0) : F.le e j ↔ j ∈ F.order := by
+  rw [Frontier.le_iff, Frontier.mem_iff_rankOf]
+  constructor
+  · rintro ⟨_, s, _, hs, _⟩; exact ⟨s, hs⟩
+  · rintro ⟨s, hs⟩; exact ⟨0, s, he, hs, Nat.zero_le _⟩
+
+theorem ref_dec (rep : Rep R d P N) (x : Cfg R) (n : Nat) (hn : F.len ≤ n) :
+    ((sys F rep).run (ref n) x).dec = true ↔ Qex F x := by
+  cases h₀ : F.order[0]? with
+  | none =>
+    simp only [ref, ProbeSys.run, sys, ans, Frontier.head_eq, h₀, walk_none,
+      Bool.false_eq_true, false_iff]
+    rintro ⟨j, hj, _⟩
+    rw [List.getElem?_eq_none_iff] at h₀
+    exact absurd (List.length_pos_of_mem hj) (by omega)
+  | some e =>
+    have he := Frontier.rankOf_of_get h₀
+    have := walk_dec rep x n e 0 he (by omega)
+    simp only [ref, ProbeSys.run, sys, ans, Frontier.head_eq, h₀] at this ⊢
+    rw [this]
+    exact ⟨fun ⟨j, hj, h⟩ => ⟨j, (le_first he).1 hj, h⟩,
+      fun ⟨j, hj, h⟩ => ⟨j, (le_first he).2 hj, h⟩⟩
+
+variable (F)
 
 /-- The reference strategy is correct, so `CAtLeast` below is not vacuous. -/
-theorem ref_correct (rep : Rep d P N) (γ : Cfg d → Prop) : (sys rep).Correct (task rep) γ ref :=
+theorem ref_correct (rep : Rep R d P N) (γ : Cfg R → Prop) :
+    (sys F rep).Correct (task F rep) γ (ref F.len) :=
   fun _ _ => ⟨rfl, rfl, rfl, trivial⟩
 
-/-- L-T2.1 for `M_R2a(d)`: under any evidence representation, every strategy
-correct for the validation task under `Set(S)` costs at least `|S|` in the
-worst case. Legality on a machine is not assumed, so this holds for every
-capability record, in particular for `M_linked`, `M_ranked` and `M_dense`. -/
-theorem t2_1 (rep : Rep d P N) (S : List (Fin d)) (hS : S.Nodup) :
-    (sys rep).CAtLeast (task rep) (dom.γ (Abs.set S)) (fun _ => True) S.length := by
+/-- L-T2.1 for `M_R2a`: under any frontier and evidence representation, every
+strategy correct for the validation task under `Set(S)` costs at least `|S|`
+in the worst case. Legality on a machine is not assumed, so this holds for
+every capability record, in particular for `M_linked`, `M_ranked` and
+`M_dense`. -/
+theorem t2_1 (rep : Rep R d P N) (S : List R) (hS : S.Nodup) (hSF : ∀ j ∈ S, j ∈ F.order) :
+    (sys F rep).CAtLeast (task F rep) ((dom F).γ (Abs.set S)) (fun _ => True) S.length := by
   intro σ hσ
-  have hd : ∀ x, dom.γ (Abs.set S) x → (((record rep).sys.run σ x).dec = true ↔ Qex x) := by
+  have hd : ∀ x, (dom F).γ (Abs.set S) x →
+      (((record F rep).sys.run σ x).dec = true ↔ Qex F x) := by
     intro x hx
     have := (hσ x hx).2.1
-    show ((sys rep).run σ x).dec = true ↔ Qex x
-    rw [this]; exact ref_dec rep x
-  exact ⟨clean, ⟨clean_mem S, trivial⟩, lb (record rep) S hS σ hd⟩
+    show ((sys F rep).run σ x).dec = true ↔ Qex F x
+    rw [this]; exact ref_dec rep x F.len (Nat.le_refl _)
+  exact ⟨clean, ⟨clean_mem F S, trivial⟩, lb F (record F rep) S hS hSF σ hd⟩
 
 end QuantEvidence.R2a
