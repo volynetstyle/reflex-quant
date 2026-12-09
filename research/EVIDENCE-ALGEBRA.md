@@ -1500,7 +1500,10 @@ change to `t` reads `t`, `B`, `A` and throws; then the sources of `A` and
 `B` change so that both throw. The executable spec's delivery reports `A`'s
 error and the runtime reports `B`'s. Unlike F3's case, the contract and the
 executable spec already decide this one, so no contract wording is needed.
-No contract test executes it yet (the test freeze is in force).
+`test/contract/semantics.test.ts` ("failed watcher retry preserves
+committed validation order and first error") executes it as `it.fails`
+until the runtime changes. It is `t4_dual` on running code: one rank
+coordinate per relation cannot keep both orders.
 
 ---
 
@@ -1637,10 +1640,11 @@ Phase 0 is accepted. No library choice is made here. For each item:
    and prune decisions (R4-T1), then the product hypothesis (R4-T2), then
    the compositions with R1 and R2 (R4-T3, R4-T4). R4-T1 to R4-T4 are
    proved. **Runtime conformance (2026-12-10):** one known runtime
-   conformance gap against the clarified F3/P3 semantics, captured by an
-   expected-failure contract test; and a second, found by R4-T4 (validation
-   order after a failed watcher run, §10.1), not yet captured by a test. A
-   green CI run does not mean the runtime conforms to the contract.
+   conformance gap against the clarified F3/P3 semantics, and a second
+   against the contract as written, found by R4-T4 (validation order and
+   first error after a failed watcher run, §10.1). Each is captured by an
+   expected-failure contract test. A green CI run does not mean the runtime
+   conforms to the contract.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
 `M_dense` name machines.)

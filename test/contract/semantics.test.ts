@@ -517,6 +517,51 @@ describe("F3 with P3: a change during a failed run", () => {
   });
 });
 
+// A failed run commits nothing, so the committed frontier keeps its read
+// order [t, a, b] even though the failed run read b before a. The next
+// delivery validates that frontier in that order (P4, D1, D7), so a's error
+// is the first error (F5). Quant validates in the failed run's order and
+// reports b's: a known runtime conformance gap (research/EVIDENCE-ALGEBRA.md
+// §10.1, R4-T4). `it.fails` marks it until the runtime changes.
+it.fails("failed watcher retry preserves committed validation order and first error (P4, D1, F5)", () => {
+  const t = signal(0);
+  const x = signal(0);
+  const y = signal(0);
+  const a = computed(() => {
+    if (read(x) === 1) throw new Error("a failed");
+    return 0;
+  });
+  const b = computed(() => {
+    if (read(y) === 1) throw new Error("b failed");
+    return 0;
+  });
+  let runs = 0;
+  effect(() => {
+    runs++;
+    read(t);
+    if (runs === 2) {
+      compute(b);
+      compute(a);
+      throw new Error("run");
+    }
+    compute(a);
+    compute(b);
+  });
+  expect(() => set(t, 1)).toThrow("run");
+  expect(runs).toBe(2);
+  let error: unknown;
+  try {
+    batch(() => {
+      set(x, 1);
+      set(y, 1);
+    });
+  } catch (e) {
+    error = e;
+  }
+  expect(runs).toBe(2);
+  expect((error as Error).message).toBe("a failed");
+});
+
 describe("W5 construction atomicity", () => {
   // A watcher is established when effect() returns its handle. A call that
   // throws returns none, so it must leave nothing live behind.
