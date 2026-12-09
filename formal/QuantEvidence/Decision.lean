@@ -5,25 +5,31 @@ import QuantEvidence.Frame
 
 Spec: §2.4. A decision is a readout of the reference semantics. Given the
 history, the continuation and its environments, `step` is deterministic, so
-the decision is a total function into `Option V`; `none` marks a continuation
-outside the admissible domain.
+the decision is a total function into `Option V`.
 
-Earlier the spec defined `Q` only where it was the same under every policy.
-Here the environment is part of the continuation instead, so the kernel
-(scheduler-uniform) notion is the default: evidence must agree for every
-environment.
+`none` is a technical sink: it marks a continuation that leaves the admissible
+domain. It totalizes the decision so that the meta theorems (N1) have a unique
+coarsest congruence. It is not an observable of Quant, and a difference only
+between `none` and `some` is never evidence of semantic necessity (see
+`Frame.Distinguishes` in `Evidence.lean`).
 -/
 
 namespace QuantEvidence.Frame
 
 variable (F : Frame) (P : F.Prog) {V : Type}
 
-/-- The value of a decision read from a complete trace. For example, "did the
-response to the last stimulus enter the body of `c`". -/
+/-- A state decision: the kernel's choice in the state the trace has reached,
+for example "the next demand of `c` must execute".
+
+A readout must not report how the state was reached (for example "the
+response to the last stimulus entered the body"). Such a readout makes
+histories that reached the same state look different. The link from a state
+decision to what an observer sees is a separate lemma. -/
 abbrev Readout (V : Type) := List F.Ev → V
 
-/-- L-D3. `Q(P, H, c)`: the decision after continuation `c` from history `h`;
-`none` when `c` leaves the admissible domain. -/
+/-- L-D3. `Q(P, H, c)`: the decision in the state reached after continuation
+`c` from history `h`; `none` when `c` leaves the admissible domain. With
+`c = []` it is the decision in `h` itself. -/
 def Q (r : F.Readout V) (h : List F.Ev) (c : F.Cont P) : Option V :=
   (F.cont P h c).map fun w => r (h ++ w)
 

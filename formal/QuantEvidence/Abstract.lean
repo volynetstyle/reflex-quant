@@ -26,8 +26,11 @@ def ofProj (π : C → A) : AbsDom C A := ⟨fun a c => π c = a⟩
 /-- Soundness of an abstract transition (§4.2):
 `step(γ(a), e) ⊆ γ(step#(a, e))`. The concrete step is a relation.
 
-Rule N (no narrowing without a concrete fact) is not a separate definition: a
-transition that drops a reachable successor is unsound by this definition. -/
+No separate rule against false refinement is needed: a transition that drops a
+reachable successor is unsound by this definition. The stronger epistemic
+reading ("never become more precise without a new concrete fact") does not
+follow from `Sound`: an event may itself exclude concrete states, and a sound
+transition may then narrow without a probe. -/
 def Sound (step : C → E → C → Prop) (stepA : A → E → A) : Prop :=
   ∀ a e c c', D.γ a c → step c e c' → D.γ (stepA a e) c'
 

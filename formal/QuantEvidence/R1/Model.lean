@@ -35,7 +35,7 @@ inductive Call | read | toggle
   deriving DecidableEq, Repr
 
 /-- The body of `c`, by hidden mode. Answers are the value read or written. -/
-def body : Mode → Interaction Call Bool Nat
+def body : Mode → Interaction Call Bool Unit Nat
   | .N => .call .read fun _ => .call .read fun _ => .ret 0
   | .A => .call .read fun _ => .call .toggle fun _ => .call .read fun _ => .ret 0
   | .B => .call .toggle fun _ => .call .read fun _ => .call .read fun _ => .ret 0
@@ -138,9 +138,9 @@ def lastValue (h : List Ev) : Nat :=
 
 /-- Run the body from trace `pre`, answering reads and writes from the history.
 `throw` is outside `M_R1`. -/
-def runBody (pre : List Ev) : Interaction Call Bool Nat → Option (List Ev)
+def runBody (pre : List Ev) : Interaction Call Bool Unit Nat → Option (List Ev)
   | .ret r => some [.exit r, .value r]
-  | .throw => none
+  | .throw _ => none
   | .call .read k =>
     let v := sval pre
     (runBody (pre ++ [.read v]) (k v)).map (.read v :: ·)
@@ -174,13 +174,13 @@ def frame : Frame where
 inductive Verdict | exec | cutoff
   deriving DecidableEq, Repr
 
-def isStim : Ev → Bool
-  | .stim _ => true
-  | _ => false
+/-- State decision: the next demand of `c` executes its body. This is the
+readout for `Q_exec`; it reads the state reached, not how it was reached.
 
-/-- Readout: did the response to the last stimulus enter the body? -/
-def execReadout (t : List Ev) : Verdict :=
-  if (t.reverse.takeWhile (fun e => !isStim e)).contains .enter then .exec else .cutoff
+That it matches what an observer sees (the next demand enters the body, under
+every mode) is lemma L-T1.0. -/
+def execNow (h : List Ev) : Verdict :=
+  if owes h then .exec else .cutoff
 
 /-! ## The two histories of §8.1 -/
 
@@ -199,11 +199,18 @@ def H₂ : List Ev :=
   pre₀ ++ [.stim .demand, .enter, .write false, .read false, .read false,
              .exit 0, .value 0]
 
-/-! ## Evidence maps compared in §8.2
+/-! ## Base `K₀` and residual evidence (§3.2, §8.2)
 
-Statistics over a trace, computed by one fold. Each projection below keeps
-some of them. Versions count committed changes of `s` (I1: a version is a
-committed change history; a counter is one encoding of it). -/
+`K₀` is the history-free state the contract names (§3.2): the value of `s`,
+the committed value of `c`, whether `c` has run (its relation set is `{s}`
+once it has), and the current activation with its reads so far.
+
+Evidence is studied over this base: a residual map only has to separate
+histories that `K₀` does not.
+
+Statistics over a trace, computed by one fold. Versions count committed
+changes of `s` (I1: a version is a committed change history; a counter is one
+encoding of it). -/
 
 structure Stats where
   /-- current value of `s` -/
@@ -214,12 +221,14 @@ structure Stats where
   cval : Nat := 0
   /-- `c` has executed at least once -/
   hasRun : Bool := false
+  /-- an activation of `c` is in progress -/
+  busy : Bool := false
+  /-- the current (or last) attempt has read `s` -/
+  readInAttempt : Bool := false
   /-- version at the most recent read of `s` -/
   lastObs : Nat := 0
   /-- version at the first read of the most recent attempt that has read `s` -/
   firstObs : Nat := 0
-  /-- the current (or last) attempt has read `s` -/
-  readInAttempt : Bool := false
   /-- some write reached `s` while the current (or last) attempt was running -/
   wroteInAttempt : Bool := false
   deriving DecidableEq, Repr
@@ -231,102 +240,114 @@ def Stats.push (st : Stats) (e : Ev) : Stats :=
       if v != st.s then { st with s := v, ver := st.ver + 1 } else st
     | none => st
   match e with
-  | .enter => { st with hasRun := true, readInAttempt := false, wroteInAttempt := false }
+  | .enter =>
+    { st with hasRun := true, busy := true, readInAttempt := false,
+              wroteInAttempt := false }
   | .read _ =>
     { st with
       lastObs := st.ver,
       firstObs := if st.readInAttempt then st.firstObs else st.ver,
       readInAttempt := true }
   | .write _ => { st with wroteInAttempt := true }
-  | .exit r => { st with cval := r }
+  | .exit r => { st with cval := r, busy := false }
   | _ => st
 
 def stats (h : List Ev) : Stats := h.foldl Stats.push {}
 
-/-- `K₀`: the history-free graph state (§3.2): the value of `s`, the committed
-value of `c`, and whether `c` has run (its relation set is `{s}` once it has). -/
-def πK₀ (h : List Ev) : Bool × Nat × Bool :=
-  let st := stats h; (st.s, st.cval, st.hasRun)
-
-/-- `K₀` + last observed version + current version. -/
-def πLast (h : List Ev) : (Bool × Nat × Bool) × Nat × Nat :=
-  let st := stats h; (πK₀ h, st.lastObs, st.ver)
-
-/-- `πLast` + "a write reached `c` during its attempt". -/
-def πLastBusy (h : List Ev) : ((Bool × Nat × Bool) × Nat × Nat) × Bool :=
-  (πLast h, (stats h).wroteInAttempt)
-
-/-- `K₀` + (first observed version of the attempt, or unread) + current
-version. With the phase marker (`none` = unread in this attempt). -/
-def πFirst (h : List Ev) : (Bool × Nat × Bool) × Option Nat × Nat :=
-  let st := stats h
-  (πK₀ h, if st.readInAttempt then some st.firstObs else none, st.ver)
-
-/-- The same without the phase marker: the stored first-observation number,
-possibly left over from an earlier attempt. -/
-def πFirstNoPhase (h : List Ev) : (Bool × Nat × Bool) × Nat × Nat :=
-  let st := stats h; (πK₀ h, st.firstObs, st.ver)
-
-/-! ## The three-state evidence of §8.3 -/
-
-/-- Per-relation state inside an attempt. -/
-inductive Rel3 | unread | readUnchanged | readChanged
-  deriving DecidableEq, Repr
-
-/-- Quiescent: owes or not. Busy: the state of the relation `(s, c)`. -/
-inductive Phase
-  | quiet (owes : Bool)
-  | busy (r : Rel3)
-  deriving DecidableEq, Repr
-
-/-- The evidence: the `K₀` value of `s` (needed to judge `Object.is`) and the
-phase. -/
-structure E3 where
+/-- The base `K₀`. -/
+structure K0 where
   s : Bool
-  phase : Phase
+  cval : Nat
+  hasRun : Bool
+  busy : Bool
+  /-- the current activation has read `s` (false when no activation) -/
+  readNow : Bool
   deriving DecidableEq, Repr
 
-/-- The update table of §8.3. -/
-def δ3 (x : E3) (e : Ev) : E3 :=
+def πK₀ (h : List Ev) : K0 :=
+  let st := stats h
+  { s := st.s, cval := st.cval, hasRun := st.hasRun, busy := st.busy,
+    readNow := st.busy && st.readInAttempt }
+
+/-- Residual: last observed version + current version. -/
+def ρLast (h : List Ev) : Nat × Nat :=
+  let st := stats h; (st.lastObs, st.ver)
+
+/-- Residual: `ρLast` + "a write reached `s` during the attempt". -/
+def ρLastBusy (h : List Ev) : (Nat × Nat) × Bool :=
+  (ρLast h, (stats h).wroteInAttempt)
+
+/-- Residual version evidence: first observed version of the current (or
+last) attempt + current version. Its "unread" case is carried by
+`K₀.readNow`. -/
+def ρVer (h : List Ev) : Nat × Nat :=
+  let st := stats h; (st.firstObs, st.ver)
+
+/-- `K₀` without the activation's reads so far. Used only to show what the
+first-observation number needs from the base (L-T1.2). -/
+def πK₀NoReads (h : List Ev) : Bool × Nat × Bool × Bool :=
+  let k := πK₀ h; (k.s, k.cval, k.hasRun, k.busy)
+
+/-! ## The one-bit residual of §8.3
+
+Over `K₀`, the residual evidence for `Q_exec` is one bit `b`:
+
+* busy, `s` read: `b` = "a change of `s` after the first read" (read-changed
+  against read-unchanged);
+* busy, `s` unread: `b` is irrelevant (D6) and kept `false`;
+* quiet: `b` = owes, for a `c` that has run; a `c` that never ran owes by
+  `K₀.hasRun`.
+
+The three in-attempt states unread / read-unchanged / read-changed are
+`(K₀.readNow, b)`; the unread state is base information. -/
+
+/-- Update of the bit. It reads the base before the event: `K₀.s` to judge
+`Object.is`, `K₀.busy` and `K₀.readNow` to place the event. -/
+def bStep (k : K0) (b : Bool) (e : Ev) : Bool :=
   match e with
-  | .stim (.write v) =>
-    match x.phase with
-    | .quiet o => { s := v, phase := .quiet (o || v != x.s) }
-    | .busy _ => { x with s := v }  -- not reachable: stimuli arrive at quiescence
-  | .stim .demand =>
-    match x.phase with
-    | .quiet true => { x with phase := .busy .unread }
-    | _ => x
-  | .read _ =>
-    match x.phase with
-    | .busy .unread => { x with phase := .busy .readUnchanged }
-    | _ => x
-  | .write v =>
-    let changed := v != x.s
-    match x.phase with
-    | .busy .readUnchanged =>
-      { s := v, phase := .busy (if changed then .readChanged else .readUnchanged) }
-    | p => { s := v, phase := p }
-  | .exit _ =>
-    match x.phase with
-    | .busy r => { x with phase := .quiet (r == .readChanged) }
-    | p => { x with phase := p }
-  | .enter | .value _ => x
+  | .enter => false
+  | .stim (.write v) | .write v =>
+    if v != k.s then (if k.busy then b || k.readNow else true) else b
+  | _ => b
 
-/-- Never run: owes. -/
-def e3Init : E3 := { s := false, phase := .quiet true }
-
-def π3 (h : List Ev) : E3 := h.foldl δ3 e3Init
+/-- The bit along a history; the base is recomputed from the prefix. -/
+def ρBit (h : List Ev) : Bool :=
+  (h.foldl (fun (acc : List Ev × Bool) e => (acc.1 ++ [e], bStep (πK₀ acc.1) acc.2 e))
+    ([], false)).2
 
 /-! ## Sanity runs (evaluation, not proof) -/
 
 #eval step pre₀ .A .demand == some (H₁.drop pre₀.length)
 #eval step pre₀ .B .demand == some (H₂.drop pre₀.length)
--- `Q_exec(H, demand)` under each mode: exec for H₁, cutoff for H₂, every mode.
+
+-- `Q_exec(H, ε)`: exec for H₁, cutoff for H₂.
+#eval (frame.Q () execNow H₁ [], frame.Q () execNow H₂ [])
+
+-- Observational witness: the next demand enters the body after H₁, under every mode,
+-- and never after H₂ (number of `enter` events in the response).
 #eval [Mode.N, .A, .B].map fun m =>
-  (frame.Q () execReadout H₁ [(.demand, m)], frame.Q () execReadout H₂ [(.demand, m)])
-#eval (πK₀ H₁ == πK₀ H₂, πLast H₁ == πLast H₂, πLastBusy H₁ == πLastBusy H₂,
-       πFirst H₁ == πFirst H₂, π3 H₁ == π3 H₂)
-#eval (π3 H₁, π3 H₂)
+  ((step H₁ m .demand).map (·.count .enter), (step H₂ m .demand).map (·.count .enter))
+
+-- Merged by the base and by the weaker residuals; separated by ρVer and the bit.
+#eval (πK₀ H₁ == πK₀ H₂, ρLast H₁ == ρLast H₂, ρLastBusy H₁ == ρLastBusy H₂,
+       ρVer H₁ == ρVer H₂, ρBit H₁ == ρBit H₂)
+
+/-- A first demand that executes and leaves `c` clean. -/
+def g₁ : List Ev := [.stim .demand, .enter, .read false, .read false, .exit 0, .value 0]
+/-- `g₁` then a demand that cuts off: the same state, reached another way. -/
+def g₂ : List Ev := g₁ ++ [.stim .demand, .value 0]
+
+-- `execNow` does not remember how a state was reached.
+#eval (step g₁ .N .demand == some (g₂.drop g₁.length), execNow g₁, execNow g₂,
+       frame.Q () execNow g₁ [(.write true, .N), (.demand, .A)],
+       frame.Q () execNow g₂ [(.write true, .N), (.demand, .A)])
+
+-- Global quotient is not two classes: clean with s = false against clean with s = true
+-- under `write false; demand`.
+def g₃ : List Ev := g₁ ++ [.stim (.write true), .stim .demand, .enter, .read true,
+                            .read true, .exit 0, .value 0]
+#eval (execNow g₁, execNow g₃,
+       frame.Q () execNow g₁ [(.write false, .N)],
+       frame.Q () execNow g₃ [(.write false, .N)])
 
 end QuantEvidence.R1

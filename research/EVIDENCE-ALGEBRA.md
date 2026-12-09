@@ -178,13 +178,22 @@ construction (§2.6). Examples:
 
 | decision | value |
 |---|---|
-| `Q_exec(c)` | after `u`, does the next demand of `c` execute its body (`exec`) or return its committed value (`cutoff`)? |
+| `Q_exec(c)` | in the state reached after `u`: will the next demand of `c` execute its body (`exec`) or return its committed value (`cutoff`)? |
 | `Q_pulls(c)` | the sequence of source pulls that the next validation of `c` performs, and its outcome |
 | `Q_rel(s, c)` | at a tracked read of `s` in the current attempt of `c`: the live relation for the pair, or `none` (T2) |
 | `Q_wake(w)` | the set of sources whose committed change makes watcher `w` eligible for delivery |
 
 Graph-integrity obligations (T2, S4) are decisions over the kernel's graph
 update, not over observables. Their correctness is the invariant itself.
+
+**Decisions are about state, not about the path.** A decision reads the
+state a history has reached. It must not report how that state was reached,
+for example "the response to the last stimulus entered the body". Such a
+readout separates histories that reached the same state, and evidence would
+then be charged for remembering the path. That a state decision is
+observable (for example, that `Q_exec = exec` means the next demand enters
+the body) is a separate lemma per decision (Phase 1a correction,
+2026-12-09).
 
 ### 2.5 Evidence as projection
 
@@ -196,6 +205,16 @@ H₁ ≡_π H₂  ⟺  π(H₁) = π(H₂)
 ```
 
 Classes are `[H]_π`. The document compares evidence maps, never fields.
+
+**Base-relative evidence.** Evidence is measured over a base
+`β : Hist → B`, the history-free state `K₀` of §3.2: current values,
+committed values, relations, live activations and their reads so far. `K₀`
+is ordinary state, not memory about the past. A **residual** map `ρ` is
+sufficient over `β` when the pair `(β, ρ)` is sufficient. `ρ₁` refines `ρ₂`
+over `β` on a domain `D` when, among histories of `D` with equal `β`, equal
+`ρ₁` forces equal `ρ₂`. Minimality claims are about residuals: a minimal
+automaton that re-stores the current value of a signal is not the
+object.
 
 ### 2.6 Sufficiency
 
@@ -299,10 +318,23 @@ side may be undefined while the left-hand side is defined.
 N1 is then Myhill–Nerode over the alphabet `Stim × Env`, and N1′ is no
 longer a separate corollary: policy is part of `e`.
 
-An environment may depend on anything that happened before. A rich enough
-hidden state can encode any per-stimulus behaviour, so this loses no
-generality. The Lean frame (`formal/QuantEvidence/Frame.lean`) uses this
+`Env` is a resolved external context for one stimulus, and the frame
+permits arbitrary sequences of environments. This is a deliberate
+adversarial model of the outside world. It does not ensure that a sequence
+`e₁, e₂, e₃` could arise from one persistent hidden state evolving under the
+program. Claims about a particular persistent state would restrict the
+admissible continuations later, for example by a predicate on history and
+continuation. The Lean frame (`formal/QuantEvidence/Frame.lean`) uses this
 form.
+
+**The inadmissible sink.** `none` totalizes the decision. It gives the meta
+theorem a unique coarsest congruence (Lean: `CompletedNerodeEq`). It is not
+an observable of Quant, and it creates no obligation. **Rule:** two
+histories that differ only in whether some future program leaves the
+admissible domain (C1, A1–A5) are no evidence of semantic necessity. A
+witness of necessity must have both decisions defined and different (Lean:
+`Distinguishes`). Where admissibility is decided by `K₀` (for C1, the
+activation stack), residual evidence never pays for it.
 
 **Proposition N2 (relational: no canonical coarsest).** For relational
 sufficiency, the sufficient partitions have no unique coarsest element in
@@ -329,11 +361,13 @@ satisfies
 π(H·e) = δ(π(H), e)    for every admissible H·e, e ∈ Ev′
 ```
 
-Equivalently, `≡_π` is a right congruence over `Ev′`. Here `e` is the event
-as the kernel sees it: never `σ`.
+Maintainability implies that `≡_π` is a right congruence over `Ev′`. The
+converse needs `δ` to be built on the reachable evidence values and chosen
+freely on the others; it is not claimed until Lean fixes its premises. Here
+`e` is the event as the kernel sees it: never `σ`.
 
 - The coarsest *Q-sufficient* evidence (N1) is a congruence only for
-  stimuli at quiescent points.
+  whole stimuli, at quiescent points.
 - Evidence a runtime can maintain must be a congruence over internal events
   too. It may therefore have to be strictly finer inside activations. R1
   (§8) shows such a case.
@@ -598,9 +632,13 @@ step(γ(a), e) ⊆ γ(step#(a, e))
 | **revoke / widen** | `step#(a, e) = a′ ⊒ a` | always at least as sound as `a`; it costs precision only |
 | **consume** | a decision reads `a`; the next evidence follows from the decision's concrete effect | soundness of the next value |
 
-**Rule N (no unjustified narrowing).** A transition with
+**Rule N (no false refinement).** A transition with
 `γ(step#(a,e)) ⊊ γ(a)` must name the concrete fact carried by `e` that
-excludes the dropped configurations.
+excludes the dropped configurations. Formally this is a consequence of
+soundness (§4.2): a transition that drops a reachable successor is unsound.
+The stronger epistemic reading, "never become more precise without a new
+concrete fact", does not follow from soundness. An event may itself exclude
+concrete states, and a sound transition may then narrow without a probe.
 
 *Example of a violation.* "Retract staleness when a source returns to its
 old value" narrows without justification. Under P1, A→B→A is a change, so
@@ -615,7 +653,7 @@ implementation uses it" is not a status.
 
 | status | meaning |
 |---|---|
-| **semantically required** | Without equivalent information, two admissible histories that the evidence does not distinguish need different answers from a deterministic (kernel) decision. Shown by a distinguishing pair or set with one continuation. |
+| **semantically required** | Without equivalent information, two admissible histories that the evidence does not distinguish (and that the base `K₀` does not distinguish, §2.5) need different answers from a deterministic (kernel) decision. Shown by a distinguishing pair or set with one continuation after which both decisions are defined and differ; a difference in admissibility alone does not count (§2.7). |
 | **sufficient** | The evidence makes the decision constant on its concretization (§4.3), and it is maintainable (§2.8). No minimality is claimed. |
 | **extensionally recoverable (from B)** | `E = f ∘ π_{K₀,B}` (§3.7). |
 | **operationally recoverable (from B, at budget c)** | A correct strategy recovers E within c probes (§3.7). |
@@ -659,7 +697,7 @@ Statuses marked **(R1)** are established in §8. Every other row is a
 | **P2** cutoff | `Q_exec` after a computed source re-ran to an equal value | `Q_chg` at computed sources, plus the committed value (in `K₀`) | as P1 | as P1 |
 | **P3** glitch freedom | Is c's committed value possibly stale at a read? | "Some transitive source changed since c's last validation". Not extensionally recoverable. **Hypothesis H-P3:** push invalidation (marks) is *separation-admitted*, not semantically required, given P1 evidence. A full ordered cone validation at every read, and polling of every watcher, are expected to be observationally equivalent. Needs a proof. | Stale, Dirty, marks | Θ(cone) per read without it, O(1) per clean read with it |
 | **P4** validate is not execute | `Q_pulls(w)` for a delivery | The committed set (provenance, R4) and read order | generations | Pulls of every pending committed source are unavoidable (L-ord-1); settled ones can be skipped only with evidence |
-| **P5 + D6** | `Q_exec(c)` after an attempt | Per relation, "changed after this attempt's first observation". **Semantically required (R1).** In-attempt maintenance also needs the phase "read in this attempt?" (R1). | first observed version, unread tags, cursor | one update per first read, none per repeat |
+| **P5 + D6** | `Q_exec(c)` after an attempt | Per relation, "changed after this attempt's first observation". **Semantically required (R1).** One residual bit over `K₀` suffices; the phase "read in this attempt?" is base information (`K₀` names the current attempt's reads), and the first-version encoding relies on it (R1, §8.3). | first observed version, unread tags, cursor | one update per first read, none per repeat |
 | **D1** existential validation | `Q_pulls(c)`, `Q_exec(c)` | The region of relations not proved settled. Cause evidence is *separation-admitted*. The singleton form is the current encoding; its soundness is not re-proved here. k-cause forms are in §9. | `witness`, Uncertified | §9 |
 | **D2 / F1** failed computed | `Q_exec` after a failed body | One bit per node, "last attempt failed ⇒ owes execution". Semantically required. Pair: an attempt that read exactly the committed set and threw, against no attempt. `K₀` is equal; `demand` executes only in the first. | Dirty after failure | O(1) |
 | **F2** failed read | Does a read that threw create a relation? | No evidence: an ordering of operations (resolve, then record) | — | — |
@@ -684,14 +722,14 @@ Statuses marked **(R1)** are established in §8. Every other row is a
 ## 8. R1 calibration (P5, D6)
 
 R1 checks the definitions. Its distinguishing pair is a known witness. The
-new content is the projection table (§8.2) and the maintainability analysis
-(§8.3).
+new content is the base-relative projection table (§8.2) and the
+maintainability analysis (§8.3). Lean: `formal/QuantEvidence/R1/Model.lean`.
 
 ### 8.1 Model `M_R1`
 
 - One signal `s` with values in {0, 1}, and one computed `c`.
-- **Program `P_R1`.** The body of `c` chooses a mode from hidden state σ.
-  The kernel cannot see the mode.
+- **Program `P_R1`.** The body of `c` draws a mode from its environment
+  (hidden state). The kernel cannot see the mode.
   - **N:** `read s; read s; return 0`
   - **A:** `read s; write s ← 1−s; read s; return 0`
   - **B:** `write s ← 1−s; read s; read s; return 0`
@@ -709,68 +747,120 @@ H₁ = prefix · demand · exec(c)[ R(s) · W(s) · R(s) · ret 0 ]     (mode A)
 H₂ = prefix · demand · exec(c)[ W(s) · R(s) · R(s) · ret 0 ]     (mode B)
 ```
 
-Both end quiescent. The program is the same; only σ differs.
+Both end quiescent. The program is the same; only the drawn mode differs.
 
-**Continuation.** `u = demand`.
+**Decision.** `Q_exec` is a **state decision**: "the next demand of `c`
+executes its body". It reads the state the history has reached, never how it
+was reached (§2.4).
 
-**Decisions.**
-
-- `Q_exec(H₁, u) = exec` by P5: a change after the first observation, and a
+- `Q_exec(H₁, ε) = exec` by P5: a change after the first observation, and a
   reread does not discharge it.
-- `Q_exec(H₂, u) = cutoff`. D6 validates an execution as of its start, and
+- `Q_exec(H₂, ε) = cutoff`. D6 validates an execution as of its start, and
   its first observation saw the written version; then P2 and D1 apply.
   CONTRACT states this side only through D6's first sentence.
-- Callback counts: `+1` against `+0`. The value is 0 in both.
 
-### 8.2 Projections
+The distinguishing continuation for `Q_exec` is therefore `ε`.
 
-| evidence π | `π(H₁) = π(H₂)`? | sufficient for `Q_exec`? |
+**Observational witness.** The difference is observable. After `demand`,
+under every mode, the callback count grows by 1 after `H₁` and by 0 after
+`H₂`; the value is 0 in both. In general, the link between the state
+decision and the observable is a separate lemma (L-T1.0):
+
+```text
+Q_exec(H, ε) = exec  ⟺  under every environment, the response to demand enters the body
+```
+
+### 8.2 Projections, relative to the base
+
+**Base.** `K₀` is the history-free state of §3.2, specialized to `M_R1`:
+
+- the value of `s`;
+- the committed value of `c`;
+- whether `c` has run (its relation set is `{s}` once it has);
+- the current activation of `c`, if any, with its reads so far (here: has
+  it read `s`?).
+
+The question is which **residual** evidence `ρ` makes `(K₀, ρ)` sufficient.
+`K₀` is not counted as evidence: it is ordinary state.
+
+| residual ρ (over `K₀`) | `(K₀, ρ)(H₁) = (K₀, ρ)(H₂)`? | `(K₀, ρ)` sufficient for `Q_exec`? |
 |---|---|---|
-| `K₀` (values, relations, committed value) | equal: same number of writes, same value, relation {s} | no |
-| last observed version per relation + current version | equal | no |
-| the above + "a write reached c during the attempt" | equal: the write reached a busy subscriber in both | no |
-| first observed version per relation + current version | differs (0 against 1 relative to the attempt) | yes at quiescence, **but not maintainable** (§8.3) |
-| per relation `b` = "changed after this attempt's first observation" | differs | yes |
+| none (`K₀` alone) | equal: same value, same committed value, relation {s} | no |
+| last observed version + current version | equal | no |
+| the above + "a write reached `s` during the attempt" | equal: the write reached a busy subscriber in both | no |
+| first observed version of the attempt + current version | differs (one change after it against none) | yes |
+| one bit `b` (§8.3) | differs | yes |
 
-**Minimal required difference.** For the relation `(s, c)` after the
-attempt, whether `s` committed a change after the attempt's first successful
-read of `s`. Status: **semantically required** (equivalent information).
-The numeric version is not required.
+**Minimal required difference.** For the relation `(s, c)`, whether `s`
+committed a change after the attempt's first successful read of `s`. Status:
+**semantically required** (equivalent information). The numeric version is
+not required.
 
 ### 8.3 Congruence and update obligation
 
-Inside an attempt, take the internal events `R(s)` (a tracked read), `W(s)`
-(a committed change) and `commit`.
+Events: `R(s)` (a tracked read), `W(s)` (a committed write, top-level or from
+the body), `enter`, `commit` (the body returns).
 
-**"First version" without a phase marker is not maintainable.** Take two
-in-attempt histories that agree on the stored first-version number. In one,
-`s` was already read in this attempt. In the other, the number is left from
-an earlier attempt. On `R(s)`, the first must keep its value and the second
-must overwrite it, so no `δ` exists. The phase ("read in this attempt?")
-must be part of the evidence. Every encoding needs an "unread" value, or an
-equivalent position fact.
+**The one-bit residual.** Over `K₀`, one bit `b` suffices at every point:
 
-**The coarsest maintainable in-attempt evidence**, per relation, takes
-values `{unread, read-unchanged, read-changed}`:
+| `K₀` phase | meaning of `b` |
+|---|---|
+| busy, `s` read in this attempt | a change of `s` after the first read |
+| busy, `s` unread | irrelevant (D6: a change before the first observation owes nothing); kept 0 |
+| quiet, `c` has run | owes |
+| quiet, `c` never ran | irrelevant: `K₀` already says "owes" |
 
-| state \ event | `R(s)` | `W(s)` | `commit` |
-|---|---|---|---|
-| `unread` | `read-unchanged` | `unread` (D6: a change before the first observation owes nothing) | relation dropped (T1) |
-| `read-unchanged` | `read-unchanged` | `read-changed` | quiescent `clean` |
-| `read-changed` | `read-changed` (P5: a reread does not discharge) | `read-changed` | quiescent `owes` |
+Update table. `δ` reads the base before the event: `K₀.s` to judge
+`Object.is`, and the activation phase.
 
-**Quiescent quotient for `Q_exec`** (N1). Two classes, `{owes, clean}`.
+| event | update of `b` |
+|---|---|
+| `enter` | `b := 0` |
+| `W(s)` with a changed value, busy, `s` read | `b := 1` |
+| `W(s)` with a changed value, busy, `s` unread | unchanged (D6) |
+| `W(s)` with a changed value, quiet | `b := 1` |
+| `W(s)` with an equal value | unchanged (P1) |
+| `R(s)`, `commit`, others | unchanged (P5: a reread does not discharge) |
 
-- A top-level `write(s)` maps `clean → owes` and `owes → owes`.
-- `demand` from `owes` starts an attempt.
-- "Never run" falls into `owes` for `Q_exec`. It is separated only by the
-  full observable (the `prev` argument).
+A bounded run over every reachable history of up to five stimuli (all
+modes and all writes, 1818 histories) agrees with the reference judgement:
+`owes = ¬hasRun ∨ b`. This was an evaluation, not a proof (L-T1.3 is the
+proof obligation).
 
-**Versions are a strict refinement.** The pair (first observed version or
-"unread", current version) is maintainable and sufficient. It also
+**The three in-attempt states are base × residual.** The states
+`{unread, read-unchanged, read-changed}` are `(K₀.readNow, b)`. The
+"unread" state is base information: the contract already names the reads
+of the current attempt (T1, T2). So, for a fixed `K₀`, the residual has at
+most two classes, in an attempt and at quiescence alike.
+
+**What the first-observation number needs from the base.** Take two
+in-attempt histories that agree on everything except the activation's reads
+so far, and on the stored first-version number. In one, `s` was already
+read in this attempt. In the other, the number is left from an earlier
+attempt. On `R(s)`, the first must keep its value and the second must
+overwrite it, so no `δ` exists. The first-version residual is therefore
+maintainable over `K₀`, which carries the reads so far, and not
+maintainable over a base without them. The phase marker is not extra
+evidence. It is the part of `K₀` that the first-version encoding relies on.
+
+**Quotients for `Q_exec`.**
+
+- **Global.** The quiescent quotient of `≈_{Q_exec}` is **not** two classes.
+  Take two clean histories, one with `s = 0` and one with `s = 1`. After
+  `write(0)`, the first stays clean and the second owes. The global
+  quiescent classes are indexed by `(s, owes)`: four classes. A history
+  where `c` never ran falls into `owes` for its `s`. It is separated from a
+  run-and-owing history only by the full observable (the `prev`
+  argument).
+- **Residual over `K₀`.** For a fixed `K₀` value, the quiescent residual has
+  two classes, `{clean, owes}`, when `c` has run, and one class when it
+  has not.
+
+**Versions are a strict refinement.** The pair (first observed version,
+current version) is maintainable over `K₀` and sufficient. It also
 separates histories by the number of changes, which `Q_exec` never needs.
-Choosing it over the per-relation bit is a cost-layer decision (write cost
-at the producer against fan-out), outside Phase 0 (O7).
+Choosing it over the bit is a cost-layer decision (write cost at the
+producer against fan-out), outside Phase 0 (O7).
 
 ### 8.4 Template carried to Lean
 
@@ -778,11 +868,15 @@ The template is:
 
 1. Model: events, program, σ.
 2. Admissibility.
-3. A deterministic `Q`.
-4. A distinguishing pair: two histories and one continuation.
-5. A table of projections, each with a "merges / separates" witness.
-6. A maintainability check: a δ table, or a non-congruence pair.
-7. The quiescent quotient, computed by `decide` on the bounded model.
+3. A deterministic state decision `Q`, and the lemma linking it to an
+   observable.
+4. A distinguishing pair: two histories and one continuation with both
+   decisions defined.
+5. The base `K₀`, and a table of residual projections over it, each with a
+   "merges / separates" witness.
+6. A maintainability check over the base: a δ table, or a non-congruence
+   pair.
+7. The quotients, global and residual over `K₀`.
 
 ---
 
@@ -1102,12 +1196,12 @@ Phase 0 is accepted. No library choice is made here. For each item:
 
 | id | definition |
 |---|---|
-| L-D1 | `Event`, `Stim`, `History`, quiescence; a program as a deterministic callback interaction with hidden state `Σ` |
-| L-D2 | `Pol` (schedulers), `Runs`, `adm` (A1–A5 as predicates), `obs`, `Allowed` |
-| L-D3 | kernel decision `Q` as a partial, policy-independent function; `Q_pol` |
-| L-D4 | evidence map, `≡_π`, sufficiency: one-step, along continuations, scheduler-uniform, relational, strategic |
-| L-D5 | `≈_Q`; right congruence over `Stim` and over `Ev` (maintainability) |
-| L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary, Rule N |
+| L-D1 | callback interaction (`ret`, `throw err`, `call`), hidden state supplied by the environment |
+| L-D2 | frame: `Prog`, `Env` (resolved external context per stimulus), `Stim`, `Ev`, `out`; reference `step`; continuation as `(Stim × Env)*`; `cont`, `Reach`, partial histories, `Allowed` |
+| L-D3 | state decision `Q` as a total function into `Option V`; `none` is the inadmissible sink |
+| L-D4 | evidence map; sufficiency along continuations; base-relative sufficiency and refinement over `β = K₀`; relational sufficiency over reachable fibres; strategic sufficiency |
+| L-D5 | `CompletedNerodeEq`; `Distinguishes` (both decisions defined and different); right congruence over `(Stim, Env)`; refinement now; maintainability over `Ev`; non-congruence witness |
+| L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary (no false refinement follows from soundness) |
 | L-D7 | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T` |
 | L-D8 | extensional and operational recoverability relative to `B` |
 | L-D9 | `M_R1`; `M_R2a(d)`; `M_R2b(d)` with a pull oracle supplied by the adversary |
@@ -1116,16 +1210,17 @@ Phase 0 is accepted. No library choice is made here. For each item:
 
 | id | premises | statement | kind | if false | finite |
 |---|---|---|---|---|---|
-| L-T0.1 | Q deterministic, policy-independent | N1: `≈_Q` is an equivalence, a right congruence over `Stim`, refines `ker Q(·,ε)` and `adm`, and contains every such equivalence | meta | an equivalence with these properties not contained in `≈_Q` | general proof; instances by `decide` |
-| L-T0.2 | as L-T0.1, over `(pol, u)` | N1′: the kernel coarsest congruence is `⋂_pol ≈_{Q_pol}` | meta | — | general |
+| L-T0.1 | any frame, any readout | N1 (corrected, §2.7): `CompletedNerodeEq` is an equivalence, a right congruence over `(Stim, Env)`, refines the decision now and one-step admissibility, and contains every relation with these properties | meta | a relation with these properties not contained in it | general proof |
+| (absorbed) L-T0.2 | — | N1′ is the special case where policy is part of `Env` | — | — | — |
 | L-T0.3 | relational `Allowed` | N2: no unique coarsest sufficient partition, by the explicit triple | meta | — | yes |
 | L-T0.4 | the same triple | pairwise disjointness is sufficient but not necessary for insufficiency | meta | — | yes |
 | L-T0.5 | relational `Allowed` | per-`u` sufficiency does not imply strategic sufficiency | meta | if no counterexample exists, a proof of the converse instead | yes, once built |
-| L-T1.1 | `M_R1`, `P_R1` | `H₁`, `H₂` are admissible; `π_K₀`, `π_last` and `π_last+busy-write` each merge them; `Q_exec(H₁, demand) ≠ Q_exec(H₂, demand)` | semantic | a projection in the list that separates them, or equal decisions | yes |
-| L-T1.2 | `M_R1` | first version without a phase marker is not maintainable (the non-congruence pair) | semantic / meta | a δ that exists | yes |
-| L-T1.3 | `M_R1` | the per-relation `{unread, read-unchanged, read-changed}` evidence with the §8.3 δ is maintainable and sufficient for `Q_exec` | semantic | a run where δ's quiescent class disagrees with `Q_exec` | `decide` for bounded runs; induction in general |
-| L-T1.4 | `M_R1` | the quiescent quotient of `≈_{Q_exec}` has exactly two classes | semantic | a third class (would refute §8.3) | yes |
-| L-T1.5 | `M_R1` | the (first version or unread, current version) evidence strictly refines L-T1.3's evidence | meta | equality of the two partitions | yes |
+| L-T1.0 | `M_R1`, `h` reachable and quiescent | observational link: `execNow h = exec` iff, under every mode, the response to `demand` from `h` enters the body | semantic | a reachable `h` where the state decision and the callback count disagree | general (case analysis on `step`) |
+| L-T1.1 | `M_R1`, `P_R1` | `H₁`, `H₂` are reachable; `K₀` alone, `(K₀, ρLast)` and `(K₀, ρLastBusy)` each merge them; `Distinguishes execNow H₁ H₂ ε` | semantic | a projection in the list that separates them, or equal decisions | yes (closed terms) |
+| L-T1.2 | `M_R1` | the first-version residual is maintainable over `K₀`, and `NonCongruent` over the base without the activation's reads | semantic / meta | a δ over the reduced base | yes (explicit pair) |
+| L-T1.3 | `M_R1` | the one-bit residual with the §8.3 table is maintainable over `K₀`, and `(K₀, b)` is sufficient for `Q_exec`; on reachable quiescent histories `owes = ¬hasRun ∨ b` | semantic | a run where `¬hasRun ∨ b` disagrees with `owes` | induction over `Reach`; a bounded run of 1818 histories agreed (evaluation) |
+| L-T1.4 | `M_R1` | (a) the global quiescent quotient of `≈_{Q_exec}` has exactly four classes, indexed by `(s, owes)`; (b) for a fixed `K₀` with `hasRun`, the residual quotient has exactly two classes, and one without | semantic | (a) a fifth class or a merge of two; (b) a third residual class | general, with explicit representatives |
+| L-T1.5 | `M_R1`, all partial histories | `ρVer` strictly refines the bit over `K₀` (`K₀` carries the control phase and the reads so far); corollaries on busy and on quiescent histories | meta | two histories with equal `K₀` and `ρVer` and different bits; or no pair with equal bit and different `ρVer` | general; strictness by an explicit pair |
 | L-T2.1 | `M_R2a(d)`, evidence `Set(S)`, any machine whose pure probe reveals at most one `xᵢ` | R2a-LB: every correct strategy for `Q_∃` has worst-case cost ≥ \|S\| | query complexity | a strategy with fewer probes that is correct on `γ` | general (adversary induction); `decide` for d ≤ 3 optional |
 | L-T2.2 | `M_R2a(d)` | R2a-obs: with no effectful probes, `obs(validation)` is a function of `Q_∃` alone | semantic | a configuration where `Q_first` changes `obs` | yes |
 | L-T2.3 | `M_R2a(d)`, a machine with `edgeIdentity`, U addressed by pointers or an intrusive list | upper bound \|S\| probes + \|S\| pointer steps | query complexity | — | general |
