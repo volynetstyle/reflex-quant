@@ -540,40 +540,50 @@ The two notions differ, as these facts show.
 
 ### 3.8 Order lemmas for validation
 
-**L-ord-1 (effectful order).** In the configurations of `γ(a)`, under
-programs the adversary chooses, every correct σ issues exactly `σ_ref`'s
-pull sequence: the same nodes in the same order.
+**L-ord-1 (effectful order; L-T2.8).** In the configurations of `γ(a)`,
+under programs the adversary chooses, every correct σ makes exactly
+`σ_ref`'s **effectful** pulls (pulls of pending sources): the same nodes in
+the same order, none skipped. Its list of pull actions need not be
+`σ_ref`'s: a second pull of a source already pulled is a pull of a settled
+source, runs nothing, and is harmless (`σ_ref` with such duplicates is
+correct and pulls more).
 
-*Sketch.* Choose programs in which every pending source runs an observable
-callback when pulled. A pull σ makes that `σ_ref` does not, or a swapped
-pair, then changes `obs`. Pulls that turn out to run no callback (a cutoff)
-are unobservable. But σ cannot know this in advance, so the lemma is a
-worst-case statement over programs.
+*Proof idea.* Choose programs in which every pending source announces its
+callback with its own token. An effectful pull σ makes that `σ_ref` does
+not, or a swapped pair, then changes `obs`. Pulls that turn out to run no
+callback are unobservable, but σ sees only answers and cannot tell such
+programs from announcing ones, so the spine is forced on them as well.
 
-- For a computed (D1), `σ_ref`'s sequence is the pending committed sources
-  in read order, up to the first that changes or throws.
+- For a computed (D1), the spine is the pending committed sources in read
+  order, up to the first that changes or throws.
 - For a watcher (P4, D7), it is every pending committed source in read
   order, up to the first that throws.
 
-**L-ord-2 (pure probes commute, within limits).**
+**L-ord-2 (temporal validity of pure answers; L-T2.9).** Relative to the
+walk's cursor `i` at `pull(eᵢ)`:
 
-- (a) Inside a pull-free segment, pure probes commute, because `K₀`, `Σ`
-  and `B` do not change.
-- (b) Across `pull(eᵢ)`, a pure answer about relation `eⱼ` obtained before
-  the pull is still the reference judgement after it **iff `j < i`**. D6:
-  the walk "does not reopen a source the walk has already passed". For
-  `j > i`, D6 judges `eⱼ` "at its version then", so a callback write during
-  the pull can change the answer.
-- (c) So a pure answer about a relation ahead of the walk can be reused
-  after a pull only with evidence that no change reached the validator
-  during the pull.
+- (a) Pure probes commute: they change neither `K₀`, nor `Σ`, nor `B`.
+- (b) Passed, `j < i`: the walk does not reopen `eⱼ` (D6); its judgement for
+  this pass was "unchanged" and stands. A write to `eⱼ` during the pull is
+  owed to the next demand.
+- (c) The pulled relation, `j = i`: the pull's answer judges it for this
+  pass. A write its own callbacks make to its dependencies is owed to the
+  next demand, as in (b).
+- (d) Ahead, `j > i`: for every such pair some program's `pull(eᵢ)` changes
+  the pure answer about `eⱼ`. So a pre-pull answer about a relation ahead
+  can be carried across a pull only with evidence that no change reached it
+  during the pull. This is an adversarial statement, not "the answer always
+  becomes stale".
 
-*Counterexample to blind reuse.* `pull(e₁)` runs a callback that writes the
-source of `e₃`. σ had probed `e₃` before the pull and reuses "unchanged".
-`σ_ref` executes. This is D6's second case.
+*Counterexample to blind reuse.* `pull(e₀)` runs a callback that writes the
+source of `e₁`. σ probed `e₁` before the pull and reuses "unchanged"; its
+effectful pulls are exactly D1's, and it still decides cutoff where `σ_ref`
+executes. This is D6's second case, and it shows that L-ord-1 and L-ord-2 are
+independent: the right effectful order does not give the right temporal
+validity.
 
 **D1 constrains the order of effectful probes. It does not constrain pure
-probes, except through (b).**
+probes, except through (d).**
 
 ---
 
