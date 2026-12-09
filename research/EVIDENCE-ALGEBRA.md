@@ -993,11 +993,18 @@ change" under `Set(S)` already costs `|S|` probes.
 |---|---|---|---|
 | ⊤ (no evidence) | any | d | d (R2a-LB) |
 | `Single(w)`, a pointer to w | any (`edgeIdentity`) | 1 | 1 |
-| `Set`: k pointers, or an intrusive list through the members | any (`edgeIdentity`) | k probes + k pointer steps | k |
-| `Set`: a membership bit on each member only | all three, no `auxIndex` | Θ(d): the members must be found | Ω(d): an unvisited record may be a member with x = 1, so the bits alone are evidence `⊤` until read |
+| `Set`: an intrusive list through the members (a head pointer in `v`, one link per member) | any (`edgeIdentity`) | k probes + (k + 1) pointer steps | k |
+| `Set`: a membership bit on each member only | all three, no `auxIndex` | Θ(d): the members must be found | d, already at S = ∅ and x = 0: an unvisited record may be a member with x = 1, so the bits alone are evidence `⊤` until read |
 | `Interval`: pointers to lo and hi (or lo plus hi's rank) | any (`edgeIdentity`) | Θ(span), walking lo → hi | Ω(span) (R2a-LB with S = [lo, hi]) |
 | `Interval`: positions only, no pointer to lo | `M_linked`, `M_ranked` | Θ(hi): reach lo from the head | position-dependent |
 | `Interval`: positions only | `M_dense` | Θ(span) | Ω(span) |
+
+`k` pointer slots in `v` are not a representation of this machine: with `k`
+growing they break the bounded-fields base (§3.1). As a separate array they
+are an auxiliary index, with its own addressing and maintenance cost. Every
+representation is stated as a predicate on bounded slots (pointer slots and
+word slots on `v`, one link and one bit per relation record), and the
+predicate says what the slots may not carry.
 | `Prefix(lo)`, a pointer to lo | any (`edgeIdentity`) | Θ(d − lo + 1) | Ω(d − lo + 1) |
 
 **Separation in R2a.** On the family "d relations, at most k marked,
@@ -1220,9 +1227,9 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-D4 | evidence map; sufficiency along continuations; base-relative sufficiency and refinement over `β = K₀`; relational sufficiency over reachable fibres; strategic sufficiency |
 | L-D5 | `CompletedNerodeEq`; `Distinguishes` (both decisions defined and different); right congruence over `(Stim, Env)`; refinement now; maintainability over `Ev`, plain and over a base (`MaintainableOver`: the update may read `β` before the event); non-congruence, plain and over a base |
 | L-D6 | abstract domain, `γ`, `⊑`, `step`, `step#`, soundness, the operation vocabulary (no false refinement follows from soundness) |
-| L-D7 **(formal: `Probe.lean`, `Machine.lean`)** | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T`. In Lean: a strategy is a finite tree (ask a probe, continue on its answer, or stop), so its next step is a function of the answers so far only; `run` threads the configuration and collects the probe sequence and `obs`; `WC` and `C_T` are stated as `≥ n` / `≤ n` predicates. Maintenance cost is `upkeep : U → Nat` over the model's graph updates `U`. The record base is realized per model, because the records are the model's own. |
+| L-D7 **(formal: `Probe.lean`, `Machine.lean`)** | machine as a parameter: the record base, the capability record, `M_linked`, `M_ranked`, `M_dense`, capability maintenance cost; pure and effectful probes; strategies as interactive systems; `σ_ref`; correctness; `Cost`, `WC`, `C_T`. In Lean: a strategy is a well-founded interactive tree (ask a probe, continue on its answer, or stop; the model considers total strategies only), so its next step is a function of the answers so far only; legality on a machine is run-relative (only the answers actually given are followed); `run` threads the configuration and collects the probe sequence and `obs`; `WC` and `C_T` are stated as `≥ n` / `≤ n` predicates. Maintenance cost is `upkeep : U → Nat` over the model's graph updates `U`. The record base is realized per model, because the records are the model's own. |
 | L-D8 **(formal: `Recover.lean`)** | extensional and operational recoverability relative to `B`. Operational at budget `c`: a strategy returns the task's decision and `E`, its decision part is correct, and its total cost is ≤ `c` |
-| L-D9 | `M_R1`; `M_R2a(d)` **(formal: `R2a/Model.lean`: configurations, `Q_∃`, `Q_first`, the §9.2 abstractions with `γ_U`, the record machine with evidence fields `Rep`, legality per capability record, `σ_ref`)**; `M_R2b(d)` with a pull oracle supplied by the adversary |
+| L-D9 | `M_R1`; `M_R2a(d)` **(formal: `R2a/Model.lean`: configurations, `Q_∃`, `Q_first`, the §9.2 abstractions with `γ_U`, the record machine with bounded evidence slots `Rep d P N` (word = position or count up to `d`), representation predicates per §9.3 row, run-relative legality per capability record, `σ_ref`)**; `M_R2b(d)` with a pull oracle supplied by the adversary |
 
 ### Theorems
 
@@ -1240,12 +1247,12 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | L-T1.4 **(proved, `R1/Theorems.lean`, `t1_4_*`)** | `M_R1` | (a) the global quiescent quotient of `≈_{Q_exec}` has exactly four classes, indexed by `(s, owes)`; (b) for a fixed `K₀` with `hasRun`, the residual quotient has exactly two classes, and one without | semantic | (a) a fifth class or a merge of two; (b) a third residual class | general, with explicit representatives |
 | L-T1.5 **(proved, `R1/Theorems.lean`, `t1_5_*`)** | `M_R1`, all partial histories | `ρVer` strictly refines the bit over `K₀` (`K₀` carries the control phase and the reads so far); corollaries on busy and on quiescent histories | meta | two histories with equal `K₀` and `ρVer` and different bits; or no pair with equal bit and different `ρVer` | general; strictness by an explicit pair |
 | L-T2.1 **(proved, `R2a/LB.lean`)** | `M_R2a(d)`, evidence `Set(S)`, any machine whose pure probe reveals at most one `xᵢ` (`OneFact`: each probe's answer depends on at most one coordinate) | R2a-LB: every correct strategy for `Q_∃` has worst-case cost ≥ \|S\|, attained already at the all-clean configuration. The record machine is in the class for every evidence representation, and legality is not assumed, so the bound holds for all three named machines | query complexity | a strategy with fewer probes that is correct on `γ` | general (adversary); no `decide` |
-| L-T2.2 | `M_R2a(d)` | R2a-obs: with no effectful probes, `obs(validation)` is a function of `Q_∃` alone | semantic | a configuration where `Q_first` changes `obs` | yes |
-| L-T2.3 | `M_R2a(d)`, a machine with `edgeIdentity`, U addressed by pointers or an intrusive list | upper bound \|S\| probes + \|S\| pointer steps | query complexity | — | general |
-| L-T2.4 | `M_R2a(d)`, each named machine without `auxIndex`, U as membership bits only | worst case ≥ d record visits | query complexity | a strategy finding the members in fewer visits | general; small d by `decide` |
-| L-T2.5 | `M_R2a(d)` | the precision order `Single ⊑ Set ⊑ Interval ⊑ ⊤`, `Prefix ⊑ ⊤` (γ inclusions) | abstraction soundness | an x in a smaller γ outside a larger one | yes |
-| L-T2.6 | `M_R2a(d)`, a mark event | soundness of `step#` on a mark for the current-Quant, `Set` and `Interval` transitions; soundness of revoke on unlink | abstraction soundness | an x reached by a mark that falls outside `γ(step#)` | yes |
-| L-T2.7 | `M_R2a(d)` | Interval cost Θ(span) with lo and hi pointers; no worst-case separation from ⊤ at k ≥ 2 | query complexity | — | general |
+| L-T2.2 **(proved, `R2a/Semantics.lean`)** | `M_R2a(d)` | R2a-obs, restated: for every correct strategy, the behaviour of validation (its `obs` and its decision) factors through `Q_∃`; and for `d ≥ 2` there are `x`, `y` with `Q_∃(x) = Q_∃(y) = exec` and `Q_first(x) ≠ Q_first(y)`. So the first changed position is a difference no correct validation needs. (The earlier wording, about `obs` alone, was empty: with pure probes `obs` is always `[]`.) | semantic | a configuration where `Q_first` changes the behaviour | general; the witness for every `d ≥ 2` |
+| L-T2.3 **(proved, `R2a/Address.lean`)** | `M_R2a(d)`, a machine with `edgeIdentity`, U as an intrusive evidence list (`IntrusiveList`) | a legal, correct strategy with at most \|S\| change-fact probes and at most 2\|S\| + 1 steps in all (the head pointer, then a probe and a link per member) | query complexity | — | general |
+| L-T2.4 **(proved, `R2a/Address.lean`)** | `M_R2a(d)`, U as membership bits only (`BitsOnly`: the family of representations over all `S` differs only in the bits, and each bit is membership) | every strategy that decides `Q_∃` for every `S` and every `x ∈ γ(Set(S))` reads every relation record (its change fact or its bit) on `S = ∅`, `x = 0`; so it makes ≥ d steps there. Legality is not assumed and `jump` is allowed, so this holds on `M_dense` too | query complexity | a strategy finding the members in fewer visits | general |
+| L-T2.5 **(proved, `R2a/Semantics.lean`)** | `M_R2a(d)` | the precision order `Single ⊑ Set ⊑ Interval ⊑ ⊤`, `Prefix ⊑ ⊤` (γ inclusions) | abstraction soundness | an x in a smaller γ outside a larger one | yes |
+| L-T2.6 **(proved, `R2a/Semantics.lean`)** | `M_R2a(d)`, a mark event | soundness of `step#` on a mark for the current-Quant, `Set` and `Interval` transitions; soundness of revoke on unlink (for any reindexing of the surviving relations) | abstraction soundness | an x reached by a mark that falls outside `γ(step#)` | yes |
+| L-T2.7 **(proved, `R2a/Address.lean`)** | `M_R2a(d)` | Interval: every correct strategy costs ≥ span (L-T2.1); with lo and hi pointers a legal, correct strategy costs ≤ 2·span + 1; no worst-case separation from ⊤ at k = 2 (the hull of the first and last relation costs ≥ d) | query complexity | — | general |
 | L-T2.8 | `M_R2b(d)`, adversarial pull oracle | L-ord-1: a correct strategy's pull sequence equals `σ_ref`'s | semantic | a reordered or extra pull with equal `obs` under every program | `decide` for d ≤ 3 with a finite oracle family |
 | L-T2.9 | `M_R2b(d)` | L-ord-2: pure probes commute in pull-free segments; a pre-pull answer about `eⱼ` is the reference judgement after `pull(eᵢ)` iff `j < i` | semantic | the D6 counterexample, if the "iff" fails | yes |
 | L-T2.10 | `M_R2b(d)`, the pair `(M_ranked, Set(S))` | cost ≤ \|S\| probes + \|S\| pulls + O(k log k) ordering | query complexity | — | general |
@@ -1259,7 +1266,10 @@ Phase 0 is accepted. No library choice is made here. For each item:
 1. **First stage (admitted):** L-D1 to L-D6, the `M_R1` part of L-D9,
    L-T0.* and L-T1.*. Nothing else.
 2. **After review of the first stage:** L-D7, L-D8, the rest of L-D9, and
-   L-T2.*. Interval and other k-cause evidence come only here.
+   L-T2.*. Interval and other k-cause evidence come only here. Within R2a:
+   semantics and `γ` first (L-T2.2, L-T2.5, L-T2.6), then representation and
+   legality (L-T2.3, L-T2.4, L-T2.7). R2b (L-T2.8 onward) only after R2a has
+   been reviewed.
 3. R4 comes after review of R2.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
