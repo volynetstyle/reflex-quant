@@ -1172,7 +1172,7 @@ evidence.
 
 ---
 
-## 10. R4: third stage (open; R4-D1 defined, no proof yet)
+## 10. R4: third stage (open; R4-D1 defined, R4-T1 to R4-T3 proved)
 
 The question: does the algebra compose **orthogonal** evidence dimensions
 correctly?
@@ -1335,6 +1335,91 @@ is still needed for T2, S4 and cost; what R4-T2 says is that its state
 must be a faithful materialization of `Live P`, updated by `stepI`, which
 reads provenance only at those two events.
 
+**R4-T3 (proved): versions with provenance.** R4-D1 is extended by
+`write s`, a committed change to a source (a no-op write is no event, P1),
+in every phase: P3 and P5 admit a write during an execution. The scope is an
+established watcher; a computed's re-entry differs (D2) and is not covered.
+The reference is a machine that follows the executable contract spec for
+one watcher literally:
+
+| field | spec | version |
+|---|---|---|
+| `dep` | `dependencies`: the committed frontier with the versions it observed | v_C |
+| `next` | the open execution's frontier with each source's first observation (D6) | v_T |
+| `retry` | `retryDependencies`: `dep ∪ next`, every version sampled at failure | v_F |
+| `pend`, `init` | `executionPending`, `initialized` | — |
+
+Its decision `due` is `prepareWatcherRun`: whether a flush now starts an
+execution. A flush that is not due is no event, and `start` is admissible
+only when `due` holds. After the cold gate opens the machine validates `dep`
+against v_C, as the spec does. The readout is R4-T1's (phase, `Q_wake`,
+`Q_owe`, `Q_val`) and `due`.
+
+- **R4-A5.** A write during an execution follows the contract spec's
+  mechanics, which its program language never exercises. The relation keeps
+  its first observation (D6), so a change after it leaves the watcher due
+  after `ok` (P5, W2). The retry snapshot samples versions at failure (the
+  contract spec inherits `markRetry`), so a change the failed execution made
+  after a read is consumed by the failure and does not wake the cold
+  watcher. No contract test pins this case. The alternative, that such a
+  change is a delivered invalidation (W2) that wakes the cold watcher, would
+  change only what `fail` keeps of `D` below (the attempt's stale relations
+  instead of none); the count stays one bit per relation. **For review.**
+- **R4-A6.** `unlink s` drops the pair's version with the pair (W3, no
+  ghost relation): a change to `s` before the unlink no longer makes the
+  watcher due.
+
+The evidence is `E3 = (E, D, fresh)`: R4-T1's `E`; `D`, the relations
+whose source changed since their baseline; `fresh`, no execution has
+started. It computes the reference readout on every admissible history
+(`t3_spec`). Its Nerode classes are exact (`t3_nerode`): R4-T1's classes;
+at idle the same `fresh`; and, while running or at idle when not fresh, the
+same set `D`. Every distinction is separated at once, after one `ok`, after
+unlinking some sources, or after both. Per relation:
+
+| phase | classes |
+|---|---|
+| idle (not fresh) | none; committed, clean or changed; failed-only, clean or changed |
+| running | none; `C ∖ T`; `T ∖ C`, clean or stale; `C ∩ T`, clean or stale |
+
+So versions enter the decisions as one bit per relation, against one
+baseline (`t3_versions`): two machines that agree on the provenance keys, on
+`fresh` and on which relations are stale are indistinguishable whatever
+versions they store. Which stored version is live:
+
+| phase | live baseline | dead |
+|---|---|---|
+| idle after `ok` | v_C | — |
+| running | v_T, for `T` | v_C, including on `C ∩ T` |
+| idle after `fail` | v_F, for `C ∪ T` | v_C, v_T |
+
+Witnesses on reachable histories:
+
+- `t3_committed_dead_running`: a relation in `C ∩ T` whose committed version
+  is current and one whose committed version is out of date are
+  indistinguishable. An overlap relation carries one version, not a
+  committed shadow.
+- `t3_committed_dead_cold`: after the failure, the spec's validation finds
+  `a` unchanged in one history and changed in the other, and no
+  continuation tells them apart.
+- `t3_tentative_live`: a change after the first observation is owed after
+  `ok` (P5, W2).
+- `t3_fail_consumes`: the same change in an execution that fails is consumed
+  (R4-A5).
+- `t3_retry_live`: after a failure, a change to a read source makes the
+  watcher due.
+
+v_C is dead from `start` on because every execution starts with the
+obligation established, and the obligation survives the failure (R4-A2,
+F4). The execution then either commits, and `dep` is replaced by `next`, or
+fails, and the cold gate judges the failure-time snapshot. The spec's
+comparison against v_C after the gate opens can only set an obligation that
+is already set. A representation may keep a version and compute the bit
+when needed. R4-T3 says that at most one version per relation is ever
+live, and that `fail` re-bases the baseline of every relation in `C ∪ T`.
+How a representation re-bases, and at what cost, is a representation
+question that is not claimed here.
+
 ---
 
 ## 11. Stop-condition check
@@ -1443,7 +1528,8 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | R4-D1 **(defined, `formal/QuantEvidence/R4/Model.lean`)** | one consumer, sources `S` | reference provenance model over histories: `committed`, `lastFailed`, `current`, `phase`; decisions `Q_wake`, `Q_owe`, `Q_val`; assumptions R4-A1 to R4-A4 (§10.1) | definition | — | — |
 | R4-T1 **(proved, `R4/T1.lean`)** | `R4-D1`, the phase as base | the one-slot evidence `E = (phase, C, T)` (`T`: the failed attempt's reads at idle, the open execution's reads while running; `start` empties it) computes the reference on every admissible history (`ev_spec`). Its Nerode classes are exact (`t1_nerode`): two histories agree on phase, `wake`, `owe` and `valSet` after every common admissible continuation iff same phase, same `C` in order, and at idle the same set `C ∪ T`, while running the same `T` in order; every distinction is separated at once or after one `ok`. Corollaries: while running `lastFailed` is dead (`t1_failed_dead`); at idle, whether a committed relation was re-read by the failed attempt does not matter (`t1_reread_forgettable`) | semantic | a decision that needs a distinction the evidence drops | general |
 | R4-T2 **(proved, `R4/T2.lean`)** | `R4-T1` | identity is a projection of provenance: `rel = Live (ev h)` and constant on Nerode classes (`t2_projection`, `t2_no_extra`), provenance strictly finer (`t2_strict`); a materialized identity updated by `stepI` stays `Live` (`t2_materialized`); the identity view is autonomous at `read`, `fail`, `unlink`, `dispose` (`t2_autonomous`; `fail` keeps it unchanged) and not at `start` and `ok`, on reachable histories (`t2_cross_start`, `t2_cross_ok`): the cross-term is exactly the two pruning points | abstraction soundness | — | general |
-| R4-T3, R4-T4 | `R4-T1`, R1, R2 | first observation with provenance (which version a post-failure validation compares against); rank with provenance (O6) | semantic | — | after R4-T2 |
+| R4-T3 **(proved, `R4/T3.lean`)** | `R4-T1`, R1; one established watcher; assumptions R4-A5, R4-A6 | versions with provenance. The evidence `E3 = (E, D, fresh)` computes the readout of a machine that follows the executable contract spec (v_C in `dep`, v_T first observation in `next`, v_F failure-time `retry`, `due` = `prepareWatcherRun`) on every admissible history (`t3_spec`); exact Nerode classes (`t3_nerode`); versions enter only as one staleness bit per relation against one baseline (`t3_versions`). The committed version is dead while running, including on `C ∩ T`, and after a failure (`t3_committed_dead_running`, `t3_committed_dead_cold`); the tentative version is live (`t3_tentative_live`); a change during a failed execution is consumed (`t3_fail_consumes`); the failure-time version is live (`t3_retry_live`) | semantic | a decision that needs a second version on one relation | general |
+| R4-T4 | `R4-T1`, R2 | rank with provenance (O6) | semantic | — | after R4-T3 |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (gate) G-identity | `M_linked`, H-ord | in `M_R2b` (and `M_R2a`) a relation's identity is its read-order position, so rank access is free and the model is `M_ranked`/`M_dense` by construction. Any claim about `M_linked` (H-ord, the `(M_linked, Single)` side of L-T2.12) needs an opaque identity type, with rank available only through the machine's capabilities | definition | — | before H-ord or L-T2.12 |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
@@ -1465,7 +1551,8 @@ Phase 0 is accepted. No library choice is made here. For each item:
    until the machine-family layer (its row); next is R4, from R4-D1
    (§10.1). Within R4: the reference model first, then the failure, wake
    and prune decisions (R4-T1), then the product hypothesis (R4-T2), then
-   the compositions with R1 and R2 (R4-T3, R4-T4).
+   the compositions with R1 and R2 (R4-T3, R4-T4). R4-T1 to R4-T3 are
+   proved; R4-T4 is next.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
 `M_dense` name machines.)

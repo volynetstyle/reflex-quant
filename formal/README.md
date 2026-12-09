@@ -7,7 +7,7 @@ runtime, and nothing in `src/` depends on it.
 - Dependencies: none. No Mathlib.
 - Build: `lake build` in this folder.
 
-Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11. R2's core is closed; L-T2.12 is deferred. Stage 3: R4, with R4-D1, R4-T1 and R4-T2.
+Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11. R2's core is closed; L-T2.12 is deferred. Stage 3: R4, with R4-D1 and R4-T1 to R4-T3.
 
 | file | spec items |
 |---|---|
@@ -36,6 +36,7 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R4/Model.lean` | R4-D1: the reference provenance model over histories (`committed`, `lastFailed`, `current`, `phase`), admissibility, the decisions `wake`, `owe`, `valSet` |
 | `QuantEvidence/R4/T1.lean` | R4-T1 (proved): the one-slot evidence `(phase, C, T)` computes the reference; exact Nerode classes of the decisions; the failed attempt is dead while running; a committed re-read needs no attempt memory |
 | `QuantEvidence/R4/T2.lean` | R4-T2 (proved): identity as the projection `Live` of provenance; the materialized identity update `stepI`; autonomous at `read`, `fail`, `unlink`, `dispose`, a cross-term exactly at `start` and `ok` |
+| `QuantEvidence/R4/T3.lean` | R4-T3 (proved): versions with provenance. A reference machine that follows the executable contract spec for one watcher (v_C, v_T, v_F, `prepareWatcherRun`); the evidence `(E, D, fresh)` computes it; exact Nerode classes; versions enter as one staleness bit per relation; witnesses for which version is live |
 
 The `#eval` lines in `R1/Model.lean` and `R4/Model.lean` are sanity runs, not proofs. There is no
 `sorry` and no `native_decide`. Stage 1 theorems use only `propext` and
@@ -44,4 +45,5 @@ introduces it: it comes in through core library lemmas about lists and `Fin`
 (`List.erase`, `List.mem_filter`, `List.contains` and the like). The
 exception is R4-T1's necessity direction (`t1_nerode`), which argues
 classically itself: from "not every source agrees" to "some source
-disagrees", over an arbitrary source type.
+disagrees", over an arbitrary source type. R4-T3's necessity direction (`t3_nerode`) argues the same way;
+the rest of R4-T3 takes `Classical.choice` from core lemmas, as above.
