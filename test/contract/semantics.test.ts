@@ -437,6 +437,86 @@ describe("P5 in-pass invalidation", () => {
   });
 });
 
+describe("F3 with P3: a change during a failed run", () => {
+  // A failed run keeps what it observed (P3). A change made during it to a
+  // committed source or a source it read is seen if the run reads that source
+  // for the first time afterwards; otherwise it is owed (P5) and the failure
+  // does not discharge it (F4). Each run after the first is triggered by t.
+
+  it("read, change, throw: the change stays owed and the watcher runs again", () => {
+    const t = signal(0);
+    const s = signal(0);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      const v = read(s);
+      if (runs === 2) {
+        set(s, v + 1);
+        throw new Error("run");
+      }
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(3);
+  });
+
+  // Quant runs the watcher again here: it judges a committed source from the
+  // start of the run even after the run's first read has seen the change
+  // (research/REPORT.md, "Change during a failed watcher run"). `it.fails`
+  // marks that deviation until the runtime changes.
+  it.fails("change, read, throw: the first read saw the change, so the cold watcher stays cold", () => {
+    const t = signal(0);
+    const s = signal(0);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      if (runs === 2) {
+        set(s, 5);
+        read(s);
+        throw new Error("run");
+      }
+      read(s);
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(2);
+  });
+
+  it("change to a committed source the run never read, throw: the change stays owed", () => {
+    const t = signal(0);
+    const s = signal(0);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      if (runs === 2) {
+        set(s, 5);
+        throw new Error("run");
+      }
+      read(s);
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(3);
+  });
+
+  it("change to a source not yet observed, read, throw: nothing is owed", () => {
+    const t = signal(0);
+    const s = signal(0);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      if (runs === 2) {
+        set(s, 5);
+        read(s);
+        throw new Error("run");
+      }
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(2);
+  });
+});
+
 describe("W5 construction atomicity", () => {
   // A watcher is established when effect() returns its handle. A call that
   // throws returns none, so it must leave nothing live behind.

@@ -199,6 +199,45 @@ failure leaves on a disposed watcher are unobservable and stay. No new
 state is needed. The witnesses and ablations are
 recorded in the [transition log](LOG.md#disposal-during-watcher-validation-q1).
 
+### Change during a failed watcher run (F3, P3), 2026-12-10
+
+P3 says a pass keeps what it has observed: a synchronous write during an
+execution is seen through a source the pass reaches afterwards, and is
+otherwise observed by the work it makes owed. F3 said only that a failed
+watcher is cold and wakes on committed sources ∪ last-attempt reads. It did
+not say from which version a change during the failed run counts. The
+executable spec cannot write inside a computation, so it does not decide.
+Its retry snapshot samples every version at failure, so applied to such a
+program it would let the failure consume every change made during the run.
+
+The question came from the evidence study (`research/EVIDENCE-ALGEBRA.md`
+§10.1, R4-T3). Four readings give different runs on minimal programs:
+
+| change during the failed run | failure-time | after a read only | P3 | Quant |
+|---|---|---|---|---|
+| committed source, read, change | — | wakes | wakes | wakes |
+| committed source, change, read | — | — | — | wakes |
+| committed source never read, change | — | — | wakes | wakes |
+| new source, change, read | — | — | — | — |
+
+F3 now takes the P3 column: a failed run keeps what it observed. A change
+that the run's first read of that source came after is seen and wakes nothing.
+A change after that first read, or to a committed source the run never read,
+is owed (P5) and the failure does not discharge it (F4). This narrows the
+admissible runs. It is a reading of P3, P5 and F4, not a new mechanism. The
+failure-time reading lets a failure discharge a change P3 calls owed. The
+second reading loses the committed source the run never reached. Quant's
+reading keeps a change the run has already seen.
+
+`test/contract/semantics.test.ts` ("F3 with P3") executes the four rows.
+Quant agrees on three. On the second row it runs the watcher again: it
+judges a committed source from the run's start even after the run's first
+read has seen the change. That test is marked `it.fails` until the runtime
+changes. The runtime is unchanged here. In the evidence study the P3
+reading needs one live version per relation (R4-T3). Quant's reading would
+need two on a committed source the run reads after a change: the start
+version and the first observation. That is an argument, not a theorem.
+
 ### Provenance
 
 **Provenance and ID map.** The contract was extracted from the Reflex

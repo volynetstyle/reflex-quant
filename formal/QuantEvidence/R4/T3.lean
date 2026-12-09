@@ -6,12 +6,16 @@ import QuantEvidence.R4.T1
 Spec §10.1. R4-T1 and R4-T2 had no versions. This file adds writes and
 compares two objects, for one established watcher (W5):
 
-* `RM`, a reference machine that follows the executable contract spec
-  literally: the committed frontier with the versions it observed (`dep`, the
-  spec's `dependencies`, v_C), the open execution's frontier with the version
-  of each source's first observation (`next`, v_T, D6), the failure-time
-  retry snapshot (`retry`, v_F), `executionPending` (`pend`), `initialized`
-  (`init`), and the decision of `prepareWatcherRun` (`RM.due`);
+* `RM`, a reference machine. On programs the executable contract spec can
+  express (no write during an execution) it follows that spec: the
+  committed frontier with the versions it observed (`dep`, v_C), the open
+  execution's frontier with each source's first observation (`next`, v_T,
+  D6), the retry baselines (`retry`, v_F), `executionPending` (`pend`),
+  `initialized` (`init`), and the decision of `prepareWatcherRun`
+  (`RM.due`). For a write during an execution it follows R4-A5 (P3): a
+  committed source keeps the version it had when the execution started
+  (`startv`, v_S) until the execution first reads it, and a failure keeps
+  these baselines.
 * `E3`, the R4-T1 evidence plus the list `D` of relations whose source has
   changed since the one baseline that counts for them, and a bit `fresh` (no
   execution has started).
@@ -26,8 +30,9 @@ no-op write is no event, P1). Assumptions R4-A5 and R4-A6 are in §10.1.
 * (c) `t3_versions`: versions enter the decisions only through one
   staleness bit per relation, against `RM.base`.
 * Witnesses: the committed version is dead while running and after a
-  failure; the tentative version is live, as a bit (P5, W2); a write during a
-  failed execution is consumed by the failure-time baseline (R4-A5).
+  failure; the tentative and failure versions are live, as bits; the four
+  cases of R4-A5 (`t3_owed_survives`, `t3_seen_consumed`,
+  `t3_unread_survives`, `t3_new_seen`).
 -/
 
 namespace QuantEvidence.R4
@@ -49,15 +54,14 @@ def keys (l : List (S × Nat)) : List S := l.map Prod.fst
 /-- Some source has moved past the version recorded for it. -/
 def changed (w : S → Nat) (l : List (S × Nat)) : Bool := l.any fun p => w p.1 != p.2
 
-/-- Record the current version of each source (the spec's `retrySnapshot`
-on direct sources: every version is sampled at failure time). -/
+/-- Record the current version of each source. -/
 def snap (w : S → Nat) (l : List S) : List (S × Nat) := l.map fun s => (s, w s)
 
 def bump (w : S → Nat) (s : S) : S → Nat := fun t => if t = s then w t + 1 else w t
 
 def drop (s : S) (l : List (S × Nat)) : List (S × Nat) := l.filter fun p => p.1 != s
 
-/-- One watcher in the executable contract spec, with the world's versions. -/
+/-- One watcher, with the world's versions (R4-A5 for writes while running). -/
 structure RM (S : Type) where
   w : S → Nat
   /-- `compute !== undefined` -/
@@ -71,10 +75,18 @@ structure RM (S : Type) where
   dep : List (S × Nat)
   /-- `nextDependencies`: first observation in the open execution (v_T, D6) -/
   next : List (S × Nat)
-  /-- `retryDependencies`: failure-time snapshot (v_F) -/
+  /-- the committed frontier's versions when the open execution started (v_S) -/
+  startv : List (S × Nat)
+  /-- `retryDependencies`: the cold watcher's baselines (v_F) -/
   retry : Option (List (S × Nat))
 
-def RM.zero : RM S := ⟨fun _ => 0, true, false, false, false, [], [], none⟩
+def RM.zero : RM S := ⟨fun _ => 0, true, false, false, false, [], [], [], none⟩
+
+/-- The baselines of an open execution: the first observation of each source
+it has read, and the start version of each committed source it has not read
+yet (R4-A5, P3). -/
+def merge (n sv : List (S × Nat)) : List (S × Nat) :=
+  n ++ sv.filter fun p => !decide (p.1 ∈ keys n)
 
 /-- `prepareWatcherRun` as a decision: whether a flush now starts an
 execution. When it says no it has no side effect. Validation compares the
@@ -89,7 +101,8 @@ def RM.step (m : RM S) : VEv S → RM S
   | .write s => { m with w := bump m.w s }
   -- legal only when `due`; every branch of `prepareWatcherRun` then leaves
   -- `pend` set and the retry snapshot cleared
-  | .ev .start => { m with run := true, pend := true, retry := none, next := [] }
+  | .ev .start =>
+    { m with run := true, pend := true, retry := none, next := [], startv := snap m.w (keys m.dep) }
   | .ev (.read s) =>
     if m.run then
       { m with next := if s ∈ keys m.next then m.next else m.next ++ [(s, m.w s)] }
@@ -97,16 +110,18 @@ def RM.step (m : RM S) : VEv S → RM S
   | .ev .ok =>
     if m.run then
       { m with run := false, init := true, pend := false, dep := m.next, next := [],
-               retry := none }
+               startv := [], retry := none }
     else m
   | .ev .fail =>
     if m.run then
-      { m with run := false, retry := some (snap m.w (keys m.dep ++ keys m.next)), next := [] }
+      { m with run := false, retry := some (merge m.next m.startv), next := [], startv := [] }
     else m
   | .ev (.unlink s) =>
-    { m with dep := drop s m.dep, next := drop s m.next, retry := m.retry.map (drop s) }
+    { m with dep := drop s m.dep, next := drop s m.next, startv := drop s m.startv,
+             retry := m.retry.map (drop s) }
   | .ev .dispose =>
-    { m with alive := false, run := false, pend := false, dep := [], next := [], retry := none }
+    { m with alive := false, run := false, pend := false, dep := [], next := [], startv := [],
+             retry := none }
 
 def rm (h : List (VEv S)) : RM S := h.foldl RM.step RM.zero
 
@@ -130,12 +145,13 @@ inductive Adm3 : List (VEv S) → Prop
 def RM.phase (m : RM S) : Phase :=
   if m.alive then (if m.run then .running else .idle) else .disposed
 
-/-- The one versioned list the decisions of each phase consult: the open
-execution's first observations while running, the retry snapshot when
-cold, the committed frontier when warm. -/
+/-- The one versioned list the decisions of each phase consult: while
+running, the first observation of each source read and the start version of
+each committed source not read yet; the retry baselines when cold; the
+committed frontier when warm. -/
 def RM.base (m : RM S) : List (S × Nat) :=
   match m.phase with
-  | .running => m.next
+  | .running => merge m.next m.startv
   | .idle => m.retry.getD m.dep
   | .disposed => []
 
@@ -152,8 +168,7 @@ def RM.out (m : RM S) : (Phase × (S → Bool) × (S → Bool) × List S) × Boo
 phase judges. -/
 def E.relv (x : E S) (s : S) : Bool :=
   match x.phase with
-  | .idle => decide (s ∈ x.C) || decide (s ∈ x.T)
-  | .running => decide (s ∈ x.T)
+  | .idle | .running => decide (s ∈ x.C) || decide (s ∈ x.T)
   | .disposed => false
 
 structure E3 (S : Type) where
@@ -166,9 +181,16 @@ structure E3 (S : Type) where
 def E3.push (x : E3 S) : VEv S → E3 S
   | .write s => if x.e.relv s then ⟨x.e, s :: x.D, x.fresh⟩ else x
   | .ev .start => ⟨x.e.push .start, [], false⟩
-  | .ev (.read s) => ⟨x.e.push (.read s), x.D, x.fresh⟩
-  | .ev .ok => if x.e.phase = .running then ⟨x.e.push .ok, x.D, false⟩ else x
-  | .ev .fail => if x.e.phase = .running then ⟨x.e.push .fail, [], false⟩ else x
+  -- a first read sees every change made before it (P3)
+  | .ev (.read s) =>
+    if x.e.phase = .running ∧ s ∉ x.e.T then ⟨x.e.push (.read s), x.D.filter (· != s), x.fresh⟩
+    else ⟨x.e.push (.read s), x.D, x.fresh⟩
+  -- a committed source the execution did not read leaves the frontier (T1)
+  | .ev .ok =>
+    if x.e.phase = .running then ⟨x.e.push .ok, x.D.filter (fun t => decide (t ∈ x.e.T)), false⟩
+    else x
+  -- the baselines survive the failure (R4-A5, F4)
+  | .ev .fail => if x.e.phase = .running then ⟨x.e.push .fail, x.D, false⟩ else x
   | .ev (.unlink s) => ⟨x.e.push (.unlink s), x.D.filter (· != s), x.fresh⟩
   | .ev .dispose => ⟨x.e.push .dispose, [], false⟩
 
@@ -217,6 +239,32 @@ theorem keys_read (s : S) (v : Nat) (n : List (S × Nat)) :
   unfold keys
   by_cases h : s ∈ n.map Prod.fst <;> simp [track, h]
 
+theorem mem_merge {n sv : List (S × Nat)} {t : S} {v : Nat} :
+    (t, v) ∈ merge n sv ↔ (t, v) ∈ n ∨ ((t, v) ∈ sv ∧ t ∉ keys n) := by
+  simp [merge]
+
+theorem keys_merge {n sv : List (S × Nat)} {t : S} :
+    t ∈ keys (merge n sv) ↔ t ∈ keys n ∨ t ∈ keys sv := by
+  constructor
+  · intro h
+    obtain ⟨v, hv⟩ := mem_keys.mp h
+    rcases mem_merge.mp hv with h | ⟨h, _⟩
+    · exact Or.inl (mem_keys.mpr ⟨v, h⟩)
+    · exact Or.inr (mem_keys.mpr ⟨v, h⟩)
+  · rintro (h | h)
+    · obtain ⟨v, hv⟩ := mem_keys.mp h
+      exact mem_keys.mpr ⟨v, mem_merge.mpr (Or.inl hv)⟩
+    · by_cases hk : t ∈ keys n
+      · obtain ⟨u, hu⟩ := mem_keys.mp hk
+        exact mem_keys.mpr ⟨u, mem_merge.mpr (Or.inl hu)⟩
+      · obtain ⟨v, hv⟩ := mem_keys.mp h
+        exact mem_keys.mpr ⟨v, mem_merge.mpr (Or.inr ⟨hv, hk⟩)⟩
+
+omit [DecidableEq S] in
+theorem mem_keys_snoc {n : List (S × Nat)} {s t : S} {v : Nat} :
+    t ∈ keys (n ++ [(s, v)]) ↔ t ∈ keys n ∨ t = s := by
+  simp [keys]
+
 theorem track_unlink (l : List S) (s : S) : track l (.unlink s) = l.filter (· != s) := rfl
 
 theorem track_read (l : List S) (s : S) :
@@ -230,31 +278,41 @@ structure Sim (m : RM S) (x : E3 S) : Prop where
   phase : x.e.phase = m.phase
   C : x.e.C = keys m.dep
   T : m.phase = .running → x.e.T = keys m.next
+  SV : m.phase = .running → keys m.startv = keys m.dep
   rel : m.phase = .idle → ∀ s, (s ∈ x.e.C ∨ s ∈ x.e.T) ↔ s ∈ keys (m.retry.getD m.dep)
   D : ∀ s, s ∈ x.D ↔ ∃ v, (s, v) ∈ m.base ∧ m.w s ≠ v
   fresh : x.fresh = m.fresh
   pend_run : m.phase = .running → m.pend = true
   pend_cold : m.phase = .idle → m.retry.isSome = true → m.pend = true
   pend_warm : m.phase = .idle → m.retry = none → m.init = true → m.pend = false
-  le : ∀ p, (p ∈ m.dep ∨ p ∈ m.next ∨ p ∈ m.retry.getD []) → p.2 ≤ m.w p.1
+  le : ∀ p, (p ∈ m.dep ∨ p ∈ m.next ∨ p ∈ m.startv ∨ p ∈ m.retry.getD []) → p.2 ≤ m.w p.1
 
-omit [DecidableEq S] in
 theorem base_sub (m : RM S) (p : S × Nat) (hp : p ∈ m.base) :
-    p ∈ m.dep ∨ p ∈ m.next ∨ p ∈ m.retry.getD [] := by
+    p ∈ m.dep ∨ p ∈ m.next ∨ p ∈ m.startv ∨ p ∈ m.retry.getD [] := by
   unfold RM.base at hp
   split at hp
-  · exact Or.inr (Or.inl hp)
+  · obtain ⟨t, v⟩ := p
+    rcases mem_merge.mp hp with h | ⟨h, _⟩
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl h))
   · cases hr : m.retry with
     | none => rw [hr] at hp; exact Or.inl hp
-    | some R => rw [hr] at hp; exact Or.inr (Or.inr (by simpa [hr] using hp))
+    | some R => rw [hr] at hp; exact Or.inr (Or.inr (Or.inr (by simpa [hr] using hp)))
   · cases hp
 
-omit [DecidableEq S] in
-theorem sim_zero : Sim (RM.zero : RM S) E3.zero := by
-  refine ⟨((fun h => by cases h)), rfl, rfl, ((fun h => by cases h)),
-    (fun _ s => by simp [keys, E3.zero, RM.zero]),
-    (fun s => by simp [E3.zero, RM.base, RM.phase, RM.zero]), rfl, ((fun h => by cases h)),
-    (fun _ h => by cases h), (fun _ _ h => by cases h), (fun p hp => by simp [RM.zero] at hp)⟩
+theorem sim_zero : Sim (RM.zero : RM S) E3.zero where
+  run_alive h := by cases h
+  phase := rfl
+  C := rfl
+  T h := by cases h
+  SV h := by cases h
+  rel _ s := by simp [keys, E3.zero, RM.zero]
+  D s := by simp [E3.zero, RM.base, RM.phase, RM.zero]
+  fresh := rfl
+  pend_run h := by cases h
+  pend_cold _ h := by cases h
+  pend_warm _ _ h := by cases h
+  le p hp := by simp [RM.zero] at hp
 
 omit [DecidableEq S] in
 theorem phase_idle {m : RM S} : m.phase = .idle ↔ m.alive = true ∧ m.run = false := by
@@ -268,14 +326,25 @@ omit [DecidableEq S] in
 theorem phase_disposed {m : RM S} : m.phase = .disposed ↔ m.alive = false := by
   unfold RM.phase; cases m.alive <;> cases m.run <;> simp
 
+theorem base_running {m : RM S} (hq : m.phase = .running) : m.base = merge m.next m.startv := by
+  unfold RM.base; rw [hq]
+
 theorem relv_iff {m : RM S} {x : E3 S} (hs : Sim m x) (s : S) :
     x.e.relv s = true ↔ s ∈ keys m.base := by
-  unfold E.relv RM.base
-  rw [hs.phase]
   cases hq : m.phase with
-  | idle => simpa using hs.rel hq s
-  | running => rw [hs.T hq]; simp
-  | disposed => simp [keys]
+  | idle =>
+    unfold E.relv RM.base
+    rw [hs.phase, hq]
+    simpa using hs.rel hq s
+  | running =>
+    unfold E.relv
+    rw [hs.phase, hq, base_running hq, keys_merge, ← hs.T hq, hs.SV hq, ← hs.C]
+    simp only [Bool.or_eq_true, decide_eq_true_eq]
+    exact or_comm
+  | disposed =>
+    unfold E.relv RM.base
+    rw [hs.phase, hq]
+    simp [keys]
 
 theorem sim_write {m : RM S} {x : E3 S} (hs : Sim m x) (s : S) :
     Sim (m.step (.write s)) (x.push (.write s)) := by
@@ -307,17 +376,22 @@ theorem sim_write {m : RM S} {x : E3 S} (hs : Sim m x) (s : S) :
       by_cases hv : x.e.relv s = true
       · simp [E3.push, hv, hts]
       · simp [E3.push, hv]
-  refine ⟨hs.run_alive, ?_, ?_, ?_, ?_, fun t => hD t, ?_, hs.pend_run, hs.pend_cold,
-    hs.pend_warm, ?_⟩
-  · rw [hxe]; exact hs.phase
-  · rw [hxe]; exact hs.C
-  · rw [hxe]; exact hs.T
-  · rw [hxe]; exact hs.rel
-  · rw [hxf]; exact hs.fresh
-  · intro p hp
-    have := hs.le p hp
-    show p.2 ≤ bump m.w s p.1
-    unfold bump; split <;> omega
+  exact {
+    run_alive := hs.run_alive
+    phase := by rw [hxe]; exact hs.phase
+    C := by rw [hxe]; exact hs.C
+    T := by rw [hxe]; exact hs.T
+    SV := hs.SV
+    rel := by rw [hxe]; exact hs.rel
+    D := fun t => hD t
+    fresh := by rw [hxf]; exact hs.fresh
+    pend_run := hs.pend_run
+    pend_cold := hs.pend_cold
+    pend_warm := hs.pend_warm
+    le := fun p hp => by
+      have := hs.le p hp
+      show p.2 ≤ bump m.w s p.1
+      unfold bump; split <;> omega }
 
 omit [DecidableEq S] in
 theorem due_live {m : RM S} (h : m.due = true) : m.alive = true ∧ m.run = false := by
@@ -327,65 +401,112 @@ theorem due_live {m : RM S} (h : m.due = true) : m.alive = true ∧ m.run = fals
 theorem sim_start {m : RM S} {x : E3 S} (hs : Sim m x) (hl : m.due = true) :
     Sim (m.step (.ev .start)) (x.push (.ev .start)) := by
   obtain ⟨ha, _⟩ := due_live hl
-  have hp : (m.step (.ev .start)).phase = .running := by simp [RM.step, RM.phase, ha]
-  refine ⟨fun _ => ha, ?_, hs.C, fun _ => rfl, (fun h => by rw [hp] at h; cases h), ?_, ?_,
-    fun _ => rfl, (fun h => by rw [hp] at h; cases h), (fun h => by rw [hp] at h; cases h), ?_⟩
-  · rw [hp]; rfl
-  · intro t
-    simp only [E3.push, List.not_mem_nil, false_iff]
-    rw [show (m.step (.ev .start)).base = [] by unfold RM.base; rw [hp]; rfl]
-    simp
-  · simp [E3.push, RM.fresh, RM.step]
-  · intro p hp'
-    simp only [RM.step, List.not_mem_nil, Option.getD_none, or_false] at hp'
-    exact hs.le p (Or.inl hp')
+  have hm : m.step (.ev .start) =
+      { m with run := true, pend := true, retry := none, next := [], startv := snap m.w (keys m.dep) } :=
+    rfl
+  have hp : (m.step (.ev .start)).phase = .running := by rw [hm]; simp [RM.phase, ha]
+  have hbase : (m.step (.ev .start)).base = merge [] (snap m.w (keys m.dep)) := by
+    rw [base_running hp, hm]
+  exact {
+    run_alive := fun _ => by rw [hm]; exact ha
+    phase := by rw [hp]; rfl
+    C := hs.C
+    T := fun _ => by rw [hm]; rfl
+    SV := fun _ => by rw [hm]; exact keys_snap _ _
+    rel := fun h => by rw [hp] at h; cases h
+    D := fun t => by
+      rw [hbase]
+      simp only [E3.push, List.not_mem_nil, false_iff, not_exists, not_and]
+      intro v hv hw
+      rcases mem_merge.mp hv with h | ⟨h, _⟩
+      · cases h
+      · exact hw (mem_snap.mp h).2
+    fresh := by rw [hm]; simp [E3.push, RM.fresh]
+    pend_run := fun _ => by rw [hm]
+    pend_cold := fun h => by rw [hp] at h; cases h
+    pend_warm := fun h => by rw [hp] at h; cases h
+    le := fun p hp' => by
+      rw [hm] at hp' ⊢
+      simp only [List.not_mem_nil, Option.getD_none, false_or, or_false] at hp'
+      rcases hp' with h | h
+      · exact hs.le p (Or.inl h)
+      · obtain ⟨t, v⟩ := p
+        exact Nat.le_of_eq (mem_snap.mp h).2.symm }
 
 theorem sim_read {m : RM S} {x : E3 S} (hs : Sim m x) (hl : m.run = true) (s : S) :
     Sim (m.step (.ev (.read s))) (x.push (.ev (.read s))) := by
   have ha := hs.run_alive hl
   have hq : m.phase = .running := phase_running.mpr ⟨ha, hl⟩
   have hx : x.e.phase = .running := hs.phase.trans hq
+  have hT := hs.T hq
   have hm : m.step (.ev (.read s)) =
       { m with next := if s ∈ keys m.next then m.next else m.next ++ [(s, m.w s)] } := by
     simp [RM.step, hl]
   have hp : (m.step (.ev (.read s))).phase = .running := by rw [hm]; exact hq
-  have hbase : (m.step (.ev (.read s))).base =
-      (if s ∈ keys m.next then m.next else m.next ++ [(s, m.w s)]) := by
-    unfold RM.base; rw [hp, hm]
   have hxe : (x.push (.ev (.read s))).e = ⟨.running, x.e.C, track x.e.T (.read s)⟩ := by
-    simp [E3.push, E.push, hx]
-  refine ⟨(fun _ => by rw [hm]; exact ha), ?_, ?_, ?_, (fun h => by rw [hp] at h; cases h), ?_, ?_,
-    (fun _ => by rw [hm]; exact hs.pend_run hq), (fun h => by rw [hp] at h; cases h),
-    (fun h => by rw [hp] at h; cases h), ?_⟩
-  · rw [hxe, hp]
-  · rw [hxe, hm]; exact hs.C
-  · intro _; rw [hxe, hm]; simp only; rw [keys_read, hs.T hq]
-  · intro t
-    rw [hbase, show (m.step (.ev (.read s))).w = m.w by rw [hm]]
-    show t ∈ x.D ↔ _
-    rw [hs.D t]
-    unfold RM.base; rw [hq]
+    simp only [E3.push]; split <;> simp [E.push, hx]
+  have hxf : (x.push (.ev (.read s))).fresh = x.fresh := by
+    simp only [E3.push]; split <;> rfl
+  have hxD : ∀ t, t ∈ (x.push (.ev (.read s))).D ↔ t ∈ x.D ∧ (s ∈ keys m.next ∨ t ≠ s) := by
+    intro t
     by_cases hk : s ∈ keys m.next
-    · simp only [hk, ↓reduceIte]
-    · simp only [hk, ↓reduceIte, List.mem_append, List.mem_singleton, Prod.mk.injEq]
-      constructor
-      · rintro ⟨v, hv, hw⟩; exact ⟨v, Or.inl hv, hw⟩
-      · rintro ⟨v, hv | ⟨rfl, rfl⟩, hw⟩
-        · exact ⟨v, hv, hw⟩
-        · exact absurd rfl hw
-  · rw [hm]; exact hs.fresh
-  · intro p hp'
-    rw [hm] at hp'
-    simp only at hp'
-    rw [show (m.step (.ev (.read s))).w = m.w by rw [hm]]
-    rcases hp' with h | h | h
-    · exact hs.le p (Or.inl h)
-    · split at h
-      · exact hs.le p (Or.inr (Or.inl h))
-      · rcases List.mem_append.mp h with h | h
+    · have hc : ¬ (x.e.phase = .running ∧ s ∉ x.e.T) := fun h => h.2 (hT ▸ hk)
+      simp [E3.push, hc, hk]
+    · have hc : x.e.phase = .running ∧ s ∉ x.e.T := ⟨hx, hT ▸ hk⟩
+      simp [E3.push, hc, hk]
+  have hbase : (m.step (.ev (.read s))).base =
+      merge (if s ∈ keys m.next then m.next else m.next ++ [(s, m.w s)]) m.startv := by
+    rw [base_running hp, hm]
+  exact {
+    run_alive := fun _ => by rw [hm]; exact ha
+    phase := by rw [hxe, hp]
+    C := by rw [hxe, hm]; exact hs.C
+    T := fun _ => by rw [hxe, hm]; simp only; rw [keys_read, hT]
+    SV := fun _ => by rw [hm]; exact hs.SV hq
+    rel := fun h => by rw [hp] at h; cases h
+    D := fun t => by
+      rw [hxD t, hs.D t, hbase, base_running hq,
+        show (m.step (.ev (.read s))).w = m.w by rw [hm]]
+      by_cases hk : s ∈ keys m.next
+      · simp only [hk, ↓reduceIte, true_or, and_true]
+      · simp only [hk, ↓reduceIte, false_or]
+        constructor
+        · rintro ⟨⟨v, hv, hw⟩, hts⟩
+          refine ⟨v, ?_, hw⟩
+          rcases mem_merge.mp hv with h | ⟨h, hn⟩
+          · exact mem_merge.mpr (Or.inl (List.mem_append_left _ h))
+          · refine mem_merge.mpr (Or.inr ⟨h, fun h' => ?_⟩)
+            rcases mem_keys_snoc.mp h' with h' | h'
+            · exact hn h'
+            · exact hts h'
+        · rintro ⟨v, hv, hw⟩
+          rcases mem_merge.mp hv with h | ⟨h, hn⟩
+          · rcases List.mem_append.mp h with h₁ | h₁
+            · refine ⟨⟨v, mem_merge.mpr (Or.inl h₁), hw⟩, fun hts => ?_⟩
+              subst hts; exact hk (mem_keys.mpr ⟨v, h₁⟩)
+            · simp only [List.mem_singleton, Prod.mk.injEq] at h₁
+              obtain ⟨rfl, rfl⟩ := h₁
+              exact absurd rfl hw
+          · refine ⟨⟨v, mem_merge.mpr (Or.inr ⟨h, fun h' => hn ?_⟩), hw⟩, fun hts => hn ?_⟩
+            · exact mem_keys_snoc.mpr (Or.inl h')
+            · exact mem_keys_snoc.mpr (Or.inr hts)
+    fresh := by rw [hxf, hm]; exact hs.fresh
+    pend_run := fun _ => by rw [hm]; exact hs.pend_run hq
+    pend_cold := fun h => by rw [hp] at h; cases h
+    pend_warm := fun h => by rw [hp] at h; cases h
+    le := fun p hp' => by
+      rw [hm] at hp'
+      simp only at hp'
+      rw [show (m.step (.ev (.read s))).w = m.w by rw [hm]]
+      rcases hp' with h | h | h | h
+      · exact hs.le p (Or.inl h)
+      · split at h
         · exact hs.le p (Or.inr (Or.inl h))
-        · simp only [List.mem_singleton] at h; subst h; exact Nat.le_refl _
-    · exact hs.le p (Or.inr (Or.inr h))
+        · rcases List.mem_append.mp h with h | h
+          · exact hs.le p (Or.inr (Or.inl h))
+          · simp only [List.mem_singleton] at h; subst h; exact Nat.le_refl _
+      · exact hs.le p (Or.inr (Or.inr (Or.inl h)))
+      · exact hs.le p (Or.inr (Or.inr (Or.inr h))) }
 
 theorem sim_ok {m : RM S} {x : E3 S} (hs : Sim m x) (hl : m.run = true) :
     Sim (m.step (.ev .ok)) (x.push (.ev .ok)) := by
@@ -393,25 +514,42 @@ theorem sim_ok {m : RM S} {x : E3 S} (hs : Sim m x) (hl : m.run = true) :
   have hq : m.phase = .running := phase_running.mpr ⟨ha, hl⟩
   have hx : x.e.phase = .running := hs.phase.trans hq
   have hm : m.step (.ev .ok) =
-      { m with run := false, init := true, pend := false, dep := m.next, next := [], retry := none } := by
+      { m with run := false, init := true, pend := false, dep := m.next, next := [], startv := [],
+               retry := none } := by
     simp [RM.step, hl]
   have hp : (m.step (.ev .ok)).phase = .idle := by rw [hm]; simp [RM.phase, ha]
-  have hxe : x.push (.ev .ok) = ⟨⟨.idle, x.e.T, []⟩, x.D, false⟩ := by
+  have hxe : x.push (.ev .ok) =
+      ⟨⟨.idle, x.e.T, []⟩, x.D.filter (fun t => decide (t ∈ x.e.T)), false⟩ := by
     simp [E3.push, E.push, hx]
+  have hbase : (m.step (.ev .ok)).base = m.next := by
+    unfold RM.base; rw [hp, hm]; rfl
   rw [hxe]
-  refine ⟨(fun h => by rw [hm] at h; cases h), hp.symm, ?_, (fun h => by rw [hp] at h; cases h),
-    ?_, ?_, ?_, (fun h => by rw [hp] at h; cases h), (fun _ h => by rw [hm] at h; cases h),
-    (fun _ _ _ => by rw [hm]), ?_⟩
-  · rw [hm]; exact hs.T hq
-  · intro _ t; rw [hm]; simp [hs.T hq]
-  · intro t
-    rw [hs.D t]
-    unfold RM.base; rw [hq, hp, hm]; rfl
-  · rw [hm]; simp [RM.fresh]
-  · intro p hp'
-    rw [hm] at hp'
-    simp only [List.not_mem_nil, Option.getD_none, or_false] at hp'
-    rw [hm]; exact hs.le p (Or.inr (Or.inl hp'))
+  exact {
+    run_alive := fun h => by rw [hm] at h; cases h
+    phase := hp.symm
+    C := by rw [hm]; exact hs.T hq
+    T := fun h => by rw [hp] at h; cases h
+    SV := fun h => by rw [hp] at h; cases h
+    rel := fun _ t => by rw [hm]; simp [hs.T hq]
+    D := fun t => by
+      simp only [List.mem_filter, decide_eq_true_eq]
+      rw [hs.D t, hs.T hq, hbase, base_running hq,
+        show (m.step (.ev .ok)).w = m.w by rw [hm]]
+      constructor
+      · rintro ⟨⟨v, hv, hw⟩, hk⟩
+        rcases mem_merge.mp hv with h | ⟨_, hn⟩
+        · exact ⟨v, h, hw⟩
+        · exact absurd hk hn
+      · rintro ⟨v, hv, hw⟩
+        exact ⟨⟨v, mem_merge.mpr (Or.inl hv), hw⟩, mem_keys.mpr ⟨v, hv⟩⟩
+    fresh := by rw [hm]; simp [RM.fresh]
+    pend_run := fun h => by rw [hp] at h; cases h
+    pend_cold := fun _ h => by rw [hm] at h; cases h
+    pend_warm := fun _ _ _ => by rw [hm]
+    le := fun p hp' => by
+      rw [hm] at hp' ⊢
+      simp only [List.not_mem_nil, Option.getD_none, or_false] at hp'
+      exact hs.le p (Or.inr (Or.inl hp')) }
 
 theorem sim_fail {m : RM S} {x : E3 S} (hs : Sim m x) (hl : m.run = true) :
     Sim (m.step (.ev .fail)) (x.push (.ev .fail)) := by
@@ -419,105 +557,147 @@ theorem sim_fail {m : RM S} {x : E3 S} (hs : Sim m x) (hl : m.run = true) :
   have hq : m.phase = .running := phase_running.mpr ⟨ha, hl⟩
   have hx : x.e.phase = .running := hs.phase.trans hq
   have hm : m.step (.ev .fail) =
-      { m with run := false, retry := some (snap m.w (keys m.dep ++ keys m.next)), next := [] } := by
+      { m with run := false, retry := some (merge m.next m.startv), next := [], startv := [] } := by
     simp [RM.step, hl]
   have hp : (m.step (.ev .fail)).phase = .idle := by rw [hm]; simp [RM.phase, ha]
-  have hxe : x.push (.ev .fail) = ⟨⟨.idle, x.e.C, x.e.T⟩, [], false⟩ := by
+  have hxe : x.push (.ev .fail) = ⟨⟨.idle, x.e.C, x.e.T⟩, x.D, false⟩ := by
     simp [E3.push, E.push, hx]
+  have hbase : (m.step (.ev .fail)).base = merge m.next m.startv := by
+    unfold RM.base; rw [hp, hm]; rfl
   rw [hxe]
-  refine ⟨(fun h => by rw [hm] at h; cases h), hp.symm, ?_, (fun h => by rw [hp] at h; cases h),
-    ?_, ?_, ?_, (fun h => by rw [hp] at h; cases h), (fun _ _ => by rw [hm]; exact hs.pend_run hq),
-    (fun _ h => by rw [hm] at h; cases h), ?_⟩
-  · rw [hm]; exact hs.C
-  · intro _ t; rw [hm]; simp [keys_snap, hs.C, hs.T hq]
-  · intro t
-    unfold RM.base; rw [hp, hm]
-    simp only [Option.getD_some, List.not_mem_nil, false_iff, not_exists, not_and]
-    intro v hv hw
-    exact hw (mem_snap.mp hv).2
-  · rw [hm]; simp [RM.fresh]
-  · intro p hp'
-    rw [hm] at hp'
-    rw [hm]
-    simp only [List.not_mem_nil, Option.getD_some, false_or] at hp'
-    rcases hp' with h | h
-    · exact hs.le p (Or.inl h)
-    · obtain ⟨_, h⟩ := mem_snap.mp h; simp [h]
+  exact {
+    run_alive := fun h => by rw [hm] at h; cases h
+    phase := hp.symm
+    C := by rw [hm]; exact hs.C
+    T := fun h => by rw [hp] at h; cases h
+    SV := fun h => by rw [hp] at h; cases h
+    rel := fun _ t => by
+      rw [hm]
+      simp only [Option.getD_some]
+      rw [keys_merge, ← hs.T hq, hs.SV hq, ← hs.C]
+      exact or_comm
+    D := fun t => by
+      rw [hs.D t, hbase, base_running hq, show (m.step (.ev .fail)).w = m.w by rw [hm]]
+    fresh := by rw [hm]; simp [RM.fresh]
+    pend_run := fun h => by rw [hp] at h; cases h
+    pend_cold := fun _ _ => by rw [hm]; exact hs.pend_run hq
+    pend_warm := fun _ h => by rw [hm] at h; cases h
+    le := fun p hp' => by
+      rw [hm] at hp' ⊢
+      simp only [List.not_mem_nil, Option.getD_some, false_or] at hp'
+      rcases hp' with h | h
+      · exact hs.le p (Or.inl h)
+      · obtain ⟨t, v⟩ := p
+        rcases mem_merge.mp h with h | ⟨h, _⟩
+        · exact hs.le _ (Or.inr (Or.inl h))
+        · exact hs.le _ (Or.inr (Or.inr (Or.inl h))) }
 
 theorem getD_drop (s : S) (r : Option (List (S × Nat))) (d : List (S × Nat)) :
     (r.map (drop s)).getD (drop s d) = drop s (r.getD d) := by
   cases r <;> rfl
 
+theorem mem_base_unlink (m : RM S) (s : S) (p : S × Nat) :
+    p ∈ (m.step (.ev (.unlink s))).base ↔ p ∈ m.base ∧ p.1 ≠ s := by
+  obtain ⟨t, v⟩ := p
+  have hp : (m.step (.ev (.unlink s))).phase = m.phase := rfl
+  unfold RM.base
+  rw [hp]
+  cases m.phase with
+  | running =>
+    show (t, v) ∈ merge (drop s m.next) (drop s m.startv) ↔ (t, v) ∈ merge m.next m.startv ∧ t ≠ s
+    rw [mem_merge, mem_merge, mem_drop, mem_drop]
+    constructor
+    · rintro (⟨h, hs⟩ | ⟨⟨h, hs⟩, hn⟩)
+      · exact ⟨Or.inl h, hs⟩
+      · refine ⟨Or.inr ⟨h, fun hk => hn ?_⟩, hs⟩
+        rw [keys_drop]; exact List.mem_filter.mpr ⟨hk, by simpa using hs⟩
+    · rintro ⟨h | ⟨h, hn⟩, hs⟩
+      · exact Or.inl ⟨h, hs⟩
+      · refine Or.inr ⟨⟨h, hs⟩, fun hk => hn ?_⟩
+        rw [keys_drop] at hk; exact (List.mem_filter.mp hk).1
+  | idle =>
+    show (t, v) ∈ (m.retry.map (drop s)).getD (drop s m.dep) ↔ (t, v) ∈ m.retry.getD m.dep ∧ t ≠ s
+    rw [getD_drop, mem_drop]
+  | disposed => simp
+
 theorem sim_unlink {m : RM S} {x : E3 S} (hs : Sim m x) (s : S) :
     Sim (m.step (.ev (.unlink s))) (x.push (.ev (.unlink s))) := by
   have hm : m.step (.ev (.unlink s)) =
-      { m with dep := drop s m.dep, next := drop s m.next, retry := m.retry.map (drop s) } := rfl
+      { m with dep := drop s m.dep, next := drop s m.next, startv := drop s m.startv,
+               retry := m.retry.map (drop s) } := rfl
   have hp : (m.step (.ev (.unlink s))).phase = m.phase := by rw [hm]; rfl
-  have hbase : (m.step (.ev (.unlink s))).base = drop s m.base := by
-    unfold RM.base; rw [hp, hm]
-    cases m.phase
-    · exact getD_drop s m.retry m.dep
-    · rfl
-    · rfl
   have hxe : (x.push (.ev (.unlink s))).e =
       ⟨x.e.phase, x.e.C.filter (· != s), x.e.T.filter (· != s)⟩ := rfl
-  refine ⟨(fun h => by rw [hm] at h ⊢; exact hs.run_alive h), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hxe, hp]; exact hs.phase
-  · rw [hxe, hm]; simp only; rw [keys_drop, hs.C]
-  · intro h; rw [hp] at h; rw [hxe, hm]; simp only; rw [keys_drop, hs.T h]
-  · intro h t
-    rw [hp] at h; rw [hxe, hm]; simp only
-    rw [getD_drop, keys_drop]
-    simp only [List.mem_filter, bne_iff_ne, ne_eq]
-    have := hs.rel h t
-    constructor
-    · rintro (⟨h₁, h₂⟩ | ⟨h₁, h₂⟩)
-      · exact ⟨this.mp (Or.inl h₁), h₂⟩
-      · exact ⟨this.mp (Or.inr h₁), h₂⟩
-    · rintro ⟨h₁, h₂⟩
-      rcases this.mpr h₁ with h₃ | h₃
-      · exact Or.inl ⟨h₃, h₂⟩
-      · exact Or.inr ⟨h₃, h₂⟩
-  · intro t
-    rw [hbase, show (m.step (.ev (.unlink s))).w = m.w from rfl]
-    show t ∈ x.D.filter (· != s) ↔ _
-    simp only [List.mem_filter, bne_iff_ne, ne_eq, mem_drop]
-    rw [hs.D t]
-    constructor
-    · rintro ⟨⟨v, hv, hw⟩, hts⟩; exact ⟨v, ⟨hv, hts⟩, hw⟩
-    · rintro ⟨v, ⟨hv, hts⟩, hw⟩; exact ⟨⟨v, hv, hw⟩, hts⟩
-  · show x.fresh = _
-    rw [hs.fresh, hm]; simp [RM.fresh]
-  · intro h; rw [hp] at h; rw [hm]; exact hs.pend_run h
-  · intro h hr; rw [hp] at h; rw [hm] at hr ⊢
-    simp only [Option.isSome_map] at hr
-    exact hs.pend_cold h hr
-  · intro h hr hi; rw [hp] at h; rw [hm] at hr hi ⊢
-    simp only [Option.map_eq_none_iff] at hr
-    exact hs.pend_warm h hr hi
-  · intro p hp'
-    rw [hm] at hp' ⊢
-    simp only at hp' ⊢
-    rcases hp' with h | h | h
-    · exact hs.le p (Or.inl (List.mem_filter.mp h).1)
-    · exact hs.le p (Or.inr (Or.inl (List.mem_filter.mp h).1))
-    · cases hr : m.retry with
-      | none => rw [hr] at h; cases h
-      | some R =>
-        rw [hr] at h
-        simp only [Option.map_some, Option.getD_some] at h
-        exact hs.le p (Or.inr (Or.inr (by rw [hr]; exact (List.mem_filter.mp h).1)))
+  exact {
+    run_alive := fun h => by rw [hm] at h ⊢; exact hs.run_alive h
+    phase := by rw [hxe, hp]; exact hs.phase
+    C := by rw [hxe, hm]; simp only; rw [keys_drop, hs.C]
+    T := fun h => by rw [hp] at h; rw [hxe, hm]; simp only; rw [keys_drop, hs.T h]
+    SV := fun h => by rw [hp] at h; rw [hm]; simp only; rw [keys_drop, keys_drop, hs.SV h]
+    rel := fun h t => by
+      rw [hp] at h; rw [hxe, hm]; simp only
+      rw [getD_drop, keys_drop]
+      simp only [List.mem_filter, bne_iff_ne, ne_eq]
+      have := hs.rel h t
+      constructor
+      · rintro (⟨h₁, h₂⟩ | ⟨h₁, h₂⟩)
+        · exact ⟨this.mp (Or.inl h₁), h₂⟩
+        · exact ⟨this.mp (Or.inr h₁), h₂⟩
+      · rintro ⟨h₁, h₂⟩
+        rcases this.mpr h₁ with h₃ | h₃
+        · exact Or.inl ⟨h₃, h₂⟩
+        · exact Or.inr ⟨h₃, h₂⟩
+    D := fun t => by
+      show t ∈ x.D.filter (· != s) ↔ _
+      simp only [List.mem_filter, bne_iff_ne, ne_eq]
+      rw [hs.D t]
+      constructor
+      · rintro ⟨⟨v, hv, hw⟩, hts⟩; exact ⟨v, (mem_base_unlink m s _).mpr ⟨hv, hts⟩, hw⟩
+      · rintro ⟨v, hv, hw⟩
+        obtain ⟨hv, hts⟩ := (mem_base_unlink m s _).mp hv
+        exact ⟨⟨v, hv, hw⟩, hts⟩
+    fresh := by show x.fresh = _; rw [hs.fresh, hm]; simp [RM.fresh]
+    pend_run := fun h => by rw [hp] at h; rw [hm]; exact hs.pend_run h
+    pend_cold := fun h hr => by
+      rw [hp] at h; rw [hm] at hr ⊢
+      simp only [Option.isSome_map] at hr
+      exact hs.pend_cold h hr
+    pend_warm := fun h hr hi => by
+      rw [hp] at h; rw [hm] at hr hi ⊢
+      simp only [Option.map_eq_none_iff] at hr
+      exact hs.pend_warm h hr hi
+    le := fun p hp' => by
+      rw [hm] at hp' ⊢
+      simp only at hp' ⊢
+      rcases hp' with h | h | h | h
+      · exact hs.le p (Or.inl (List.mem_filter.mp h).1)
+      · exact hs.le p (Or.inr (Or.inl (List.mem_filter.mp h).1))
+      · exact hs.le p (Or.inr (Or.inr (Or.inl (List.mem_filter.mp h).1)))
+      · cases hr : m.retry with
+        | none => rw [hr] at h; cases h
+        | some R =>
+          rw [hr] at h
+          simp only [Option.map_some, Option.getD_some] at h
+          exact hs.le p (Or.inr (Or.inr (Or.inr (by rw [hr]; exact (List.mem_filter.mp h).1)))) }
 
 theorem sim_dispose {m : RM S} {x : E3 S} (_hs : Sim m x) :
     Sim (m.step (.ev .dispose)) (x.push (.ev .dispose)) := by
   have hp : (m.step (.ev .dispose)).phase = .disposed := rfl
-  refine ⟨(fun h => by cases h), rfl, rfl, (fun h => by rw [hp] at h; cases h),
-    (fun h => by rw [hp] at h; cases h), ?_, rfl, (fun h => by rw [hp] at h; cases h),
-    (fun h => by rw [hp] at h; cases h), (fun h => by rw [hp] at h; cases h), ?_⟩
-  · intro t
-    rw [show (m.step (.ev .dispose)).base = [] by unfold RM.base; rw [hp]]
-    simp [E3.push]
-  · intro p hp'; simp [RM.step] at hp'
+  exact {
+    run_alive := fun h => by cases h
+    phase := rfl
+    C := rfl
+    T := fun h => by rw [hp] at h; cases h
+    SV := fun h => by rw [hp] at h; cases h
+    rel := fun h => by rw [hp] at h; cases h
+    D := fun t => by
+      rw [show (m.step (.ev .dispose)).base = [] by unfold RM.base; rw [hp]]
+      simp [E3.push]
+    fresh := rfl
+    pend_run := fun h => by rw [hp] at h; cases h
+    pend_cold := fun h => by rw [hp] at h; cases h
+    pend_warm := fun h => by rw [hp] at h; cases h
+    le := fun p hp' => by simp [RM.step] at hp' }
 
 theorem sim_step {m : RM S} {x : E3 S} (hs : Sim m x) {e : VEv S} (hl : legal3 m e = true) :
     Sim (m.step e) (x.push e) := by
@@ -556,7 +736,6 @@ omit [DecidableEq S] in
 theorem nonempty_iff (l : List S) : (!l.isEmpty) = true ↔ ∃ t, t ∈ l := by
   cases l <;> simp
 
-omit [DecidableEq S] in
 theorem due_sim {m : RM S} {x : E3 S} (hs : Sim m x) : m.due = x.due := by
   unfold E3.due
   rw [hs.phase]
@@ -663,13 +842,14 @@ theorem equiv3_out {x y : E3 S} (h : x.Equiv y) : x.out = y.out := by
 
 theorem relv_equiv {x y : E S} (h : x.Equiv y) : x.relv = y.relv := by
   funext s
-  obtain ⟨hp, _, hi, hr⟩ := h
+  obtain ⟨hp, hC, hi, hr⟩ := h
   unfold E.relv
   rw [hp]
   cases hq : y.phase
   · rw [← Bool.decide_or, ← Bool.decide_or]
     exact decide_eq_decide.mpr (hi (hp.trans hq) s)
-  · rw [hr (hp.trans hq)]
+  · simp only []
+    rw [hC, hr (hp.trans hq)]
   · rfl
 
 theorem equiv3_push {x y : E3 S} (h : x.Equiv y) (e : VEv S) : (x.push e).Equiv (y.push e) := by
@@ -690,13 +870,39 @@ theorem equiv3_push {x y : E3 S} (h : x.Equiv y) (e : VEv S) : (x.push e).Equiv 
     | read s =>
       have hp : (x.e.push (.read s)).phase = x.e.phase := by
         simp only [E.push]; split <;> rfl
-      exact ⟨equiv_push he (.read s), fun h => hf (by rw [← hp]; exact h),
-        fun h => hd (by rw [← hp]; exact h)⟩
+      have hc : (x.e.phase = .running ∧ s ∉ x.e.T) ↔ (y.e.phase = .running ∧ s ∉ y.e.T) := by
+        constructor
+        · rintro ⟨h1, h2⟩
+          exact ⟨he.1 ▸ h1, by rw [← he.2.2.2 h1]; exact h2⟩
+        · rintro ⟨h1, h2⟩
+          have h1' : x.e.phase = .running := he.1.trans h1
+          exact ⟨h1', by rw [he.2.2.2 h1']; exact h2⟩
+      by_cases hcx : x.e.phase = .running ∧ s ∉ x.e.T
+      · have hcy := hc.mp hcx
+        have ex : x.push (.ev (.read s)) = ⟨x.e.push (.read s), x.D.filter (· != s), x.fresh⟩ := by
+          simp only [E3.push]; exact ite_eq_left hcx
+        have ey : y.push (.ev (.read s)) = ⟨y.e.push (.read s), y.D.filter (· != s), y.fresh⟩ := by
+          simp only [E3.push]; exact ite_eq_left hcy
+        rw [ex, ey]
+        refine ⟨equiv_push he (.read s), fun h => hf (by rw [← hp]; exact h), fun h t => ?_⟩
+        simp only [List.mem_filter]
+        rw [hd (by rw [← hp]; exact h) t]
+      · have hcy : ¬ (y.e.phase = .running ∧ s ∉ y.e.T) := fun h => hcx (hc.mpr h)
+        have ex : x.push (.ev (.read s)) = ⟨x.e.push (.read s), x.D, x.fresh⟩ := by
+          simp only [E3.push]; exact ite_eq_right hcx
+        have ey : y.push (.ev (.read s)) = ⟨y.e.push (.read s), y.D, y.fresh⟩ := by
+          simp only [E3.push]; exact ite_eq_right hcy
+        rw [ex, ey]
+        exact ⟨equiv_push he (.read s), fun h => hf (by rw [← hp]; exact h),
+          fun h => hd (by rw [← hp]; exact h)⟩
     | ok =>
       by_cases hq : x.e.phase = .running
       · have hq' : y.e.phase = .running := he.1 ▸ hq
+        have hT := he.2.2.2 hq
         simp only [E3.push, hq, hq', ↓reduceIte]
-        exact ⟨equiv_push he .ok, fun _ => rfl, fun _ t => hd (Or.inl hq) t⟩
+        refine ⟨equiv_push he .ok, fun _ => rfl, fun _ t => ?_⟩
+        simp only [List.mem_filter, decide_eq_true_eq]
+        rw [hd (Or.inl hq) t, hT]
       · have hq' : ¬ y.e.phase = .running := he.1 ▸ hq
         simp only [E3.push, hq, hq', ↓reduceIte]
         exact ⟨he, hf, hd⟩
@@ -704,7 +910,7 @@ theorem equiv3_push {x y : E3 S} (h : x.Equiv y) (e : VEv S) : (x.push e).Equiv 
       by_cases hq : x.e.phase = .running
       · have hq' : y.e.phase = .running := he.1 ▸ hq
         simp only [E3.push, hq, hq', ↓reduceIte]
-        exact ⟨equiv_push he .fail, fun _ => rfl, fun _ _ => Iff.rfl⟩
+        exact ⟨equiv_push he .fail, fun _ => rfl, fun _ t => hd (Or.inl hq) t⟩
       · have hq' : ¬ y.e.phase = .running := he.1 ▸ hq
         simp only [E3.push, hq, hq', ↓reduceIte]
         exact ⟨he, hf, hd⟩
@@ -759,14 +965,15 @@ theorem due_empty {z : E3 S} (hz : z.e.phase = .idle) (hD : ∀ t, t ∉ z.D) : 
   | cons t _ => exact absurd (by rw [hz']; simp) (hD t)
 
 /-- Non-equivalent evidences (of the same phase) are separated now, after
-one `ok`, after unlinking some sources, or after both. -/
+one `ok`, after unlinking some sources, or after unlinking some sources and
+one `fail`. -/
 theorem equiv3_sep {x y : E3 S} (h : ¬ x.Equiv y) (hp : x.e.phase = y.e.phase) :
     x.out ≠ y.out ∨
     (x.e.phase = .running ∧ (x.push (.ev .ok)).out ≠ (y.push (.ev .ok)).out) ∨
     (∃ L : List S, ((unlinks L).foldl E3.push x).out ≠ ((unlinks L).foldl E3.push y).out) ∨
     (x.e.phase = .running ∧ ∃ L : List S,
-      ((unlinks L ++ [(VEv.ev .ok : VEv S)]).foldl E3.push x).out ≠
-        ((unlinks L ++ [(VEv.ev .ok : VEv S)]).foldl E3.push y).out) := by
+      ((unlinks L ++ [(VEv.ev .fail : VEv S)]).foldl E3.push x).out ≠
+        ((unlinks L ++ [(VEv.ev .fail : VEv S)]).foldl E3.push y).out) := by
   by_cases he : x.e.Equiv y.e
   · by_cases hf : x.e.phase = .idle → x.fresh = y.fresh
     · have hc : x.e.phase = .running ∨ (x.e.phase = .idle ∧ x.fresh = false) := by
@@ -795,9 +1002,9 @@ theorem equiv3_sep {x y : E3 S} (h : ¬ x.Equiv y) (hp : x.e.phase = y.e.phase) 
         have px := push_unlinks L x
         have py := push_unlinks L y
         have ex : ∀ z : E3 S, z.e.phase = .running →
-            ((z.push (.ev .ok)).due = true ↔ ∃ t, t ∈ z.D) := by
+            ((z.push (.ev .fail)).due = true ↔ ∃ t, t ∈ z.D) := by
           intro z hz
-          have : z.push (.ev .ok) = ⟨z.e.push .ok, z.D, false⟩ := by simp [E3.push, hz]
+          have : z.push (.ev .fail) = ⟨z.e.push .fail, z.D, false⟩ := by simp [E3.push, hz]
           rw [this]
           exact due_idle (by simp [E.push, hz]) rfl
         rw [← kx, ← ky, ← ex _ (px.1.trans hr), ← ex _ (py.1.trans hr'), hdue]
@@ -882,8 +1089,8 @@ theorem t3_nerode {h h' : List (VEv S)} (hA : Adm3 h) (hA' : Adm3 h') :
         rw [ev3_append, (push_unlinks L _).1]; exact hr
       have hp1' : (ev3 (h' ++ unlinks L)).e.phase = .running := by
         rw [ev3_append, (push_unlinks L _).1]; exact hr'
-      have hk := Adm3.snoc hu (e := .ev .ok) (run_of hu hp1)
-      have hk' := Adm3.snoc hu' (e := .ev .ok) (run_of hu' hp1')
+      have hk := Adm3.snoc hu (e := .ev .fail) (run_of hu hp1)
+      have hk' := Adm3.snoc hu' (e := .ev .fail) (run_of hu' hp1')
       rw [List.append_assoc] at hk hk'
       exact hne (hout _ hk hk' (hI _ hk hk'))
   · intro hE u hu hu'
@@ -896,7 +1103,6 @@ theorem t3_nerode {h h' : List (VEv S)} (hA : Adm3 h) (hA' : Adm3 h') :
 against. -/
 def RM.stale (m : RM S) (s : S) : Prop := ∃ v, (s, v) ∈ m.base ∧ m.w s ≠ v
 
-omit [DecidableEq S] in
 theorem base_idle {m : RM S} (hq : m.phase = .idle) : m.base = m.retry.getD m.dep := by
   unfold RM.base; rw [hq]
 
@@ -1030,23 +1236,82 @@ theorem t3_tentative_live :
   have := congrArg Prod.snd (hI _ hu hu')
   simp [RM.out, RM.due, rm, RM.step, RM.zero, keys, changed, bump] at this
 
-/-- R4-T3, the failure-time baseline (R4-A5): a change the failed execution
-made after reading `a` is consumed by the failure. Committed instead, it
-would leave the watcher due (`t3_tentative_live`). -/
-theorem t3_fail_consumes :
-    Indist3 ([.ev .start, .ev (.read a), .write a, .ev .fail] : List (VEv S))
-      [.ev .start, .ev (.read a), .ev .fail] := by
-  have h₁ : Adm3 ([.ev .start, .ev (.read a), .write a, .ev .fail] : List (VEv S)) := by
-    simpa using adm_of_admB (pre := []) Adm3.nil
-      (u := [.ev .start, .ev (.read a), .write a, .ev .fail])
-      (by simp [admB, legal3, rm, RM.step, RM.zero, RM.due, keys])
-  have h₂ : Adm3 ([.ev .start, .ev (.read a), .ev .fail] : List (VEv S)) := by
-    simpa using adm_of_admB (pre := []) Adm3.nil (u := [.ev .start, .ev (.read a), .ev .fail])
-      (by simp [admB, legal3, rm, RM.step, RM.zero, RM.due, keys])
+/-- Commit `[a, b]`, then change `b`: the watcher is due. -/
+def pre₂ (x y : S) : List (VEv S) := [.ev .start, .ev (.read x), .ev (.read y), .ev .ok, .write y]
+
+/-- Commit `[b]`, then change `b`: `a` is no relation yet. -/
+def pre₁ (y : S) : List (VEv S) := [.ev .start, .ev (.read y), .ev .ok, .write y]
+
+/-- R4-A5, first case: a change to `a` after the failed execution read it
+leaves the watcher due (P5 survives the failure, F4). -/
+theorem t3_owed_survives (hab : a ≠ b) :
+    ¬ Indist3 (pre₂ a b ++ [.ev .start, .ev (.read a), .write a, .ev .fail])
+      (pre₂ a b ++ [.ev .start, .ev (.read a), .ev .fail]) := by
+  have hba : b ≠ a := fun h => hab h.symm
+  have h₁ := adm_of_admB (pre := []) Adm3.nil
+    (u := pre₂ a b ++ [.ev .start, .ev (.read a), .write a, .ev .fail])
+    (by simp [pre₂, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab, hba])
+  have h₂ := adm_of_admB (pre := []) Adm3.nil
+    (u := pre₂ a b ++ [.ev .start, .ev (.read a), .ev .fail])
+    (by simp [pre₂, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab, hba])
+  simp only [List.nil_append] at h₁ h₂
   rw [t3_nerode h₁ h₂]
-  have : ev3 ([.ev .start, .ev (.read a), .write a, .ev .fail] : List (VEv S)) =
-      ev3 [.ev .start, .ev (.read a), .ev .fail] := by
-    simp [ev3, E3.zero, E3.push, E.push, E.relv, track]
+  intro ⟨_, _, hd⟩
+  have := hd (Or.inr ⟨by simp [pre₂, ev3, E3.zero, E3.push, E.push, E.relv, track, hab, hba],
+    by simp [pre₂, ev3, E3.zero, E3.push, E.push, E.relv, track, hab, hba]⟩) a
+  simp [pre₂, ev3, E3.zero, E3.push, E.push, E.relv, track, hab, hba] at this
+
+/-- R4-A5, second case: a change to a committed `a` before the execution's
+first read of it is seen by that read and consumed (P3), also when the
+execution fails. -/
+theorem t3_seen_consumed (hab : a ≠ b) :
+    Indist3 (pre₂ a b ++ [.ev .start, .write a, .ev (.read a), .ev .fail])
+      (pre₂ a b ++ [.ev .start, .ev (.read a), .ev .fail]) := by
+  have hba : b ≠ a := fun h => hab h.symm
+  have h₁ := adm_of_admB (pre := []) Adm3.nil
+    (u := pre₂ a b ++ [.ev .start, .write a, .ev (.read a), .ev .fail])
+    (by simp [pre₂, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab, hba])
+  have h₂ := adm_of_admB (pre := []) Adm3.nil
+    (u := pre₂ a b ++ [.ev .start, .ev (.read a), .ev .fail])
+    (by simp [pre₂, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab, hba])
+  simp only [List.nil_append] at h₁ h₂
+  rw [t3_nerode h₁ h₂]
+  have : ev3 (pre₂ a b ++ [.ev .start, .write a, .ev (.read a), .ev .fail]) =
+      ev3 (pre₂ a b ++ [.ev .start, .ev (.read a), .ev .fail]) := by
+    simp [pre₂, ev3, E3.zero, E3.push, E.push, E.relv, track, hab, hba]
+  rw [this]; exact E3.equiv_refl _
+
+/-- R4-A5, third case: a change to a committed `a` that the failed execution
+never read leaves the watcher due (P3: owed work). -/
+theorem t3_unread_survives (hab : a ≠ b) :
+    ¬ Indist3 (pre₂ a b ++ [.ev .start, .write a, .ev .fail]) (pre₂ a b ++ [.ev .start, .ev .fail]) := by
+  have hba : b ≠ a := fun h => hab h.symm
+  have h₁ := adm_of_admB (pre := []) Adm3.nil (u := pre₂ a b ++ [.ev .start, .write a, .ev .fail])
+    (by simp [pre₂, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab, hba])
+  have h₂ := adm_of_admB (pre := []) Adm3.nil (u := pre₂ a b ++ [.ev .start, .ev .fail])
+    (by simp [pre₂, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab, hba])
+  simp only [List.nil_append] at h₁ h₂
+  rw [t3_nerode h₁ h₂]
+  intro ⟨_, _, hd⟩
+  have := hd (Or.inr ⟨by simp [pre₂, ev3, E3.zero, E3.push, E.push, E.relv, track, hab, hba],
+    by simp [pre₂, ev3, E3.zero, E3.push, E.push, E.relv, track, hab, hba]⟩) a
+  simp [pre₂, ev3, E3.zero, E3.push, E.push, E.relv, track, hab, hba] at this
+
+/-- R4-A5, control: a change to a source with no relation yet, read after
+the change, is seen by that read; the failure keeps nothing of it. -/
+theorem t3_new_seen (hab : a ≠ b) :
+    Indist3 (pre₁ b ++ [.ev .start, .write a, .ev (.read a), .ev .fail])
+      (pre₁ b ++ [.ev .start, .ev (.read a), .ev .fail]) := by
+  have h₁ := adm_of_admB (pre := []) Adm3.nil
+    (u := pre₁ b ++ [.ev .start, .write a, .ev (.read a), .ev .fail])
+    (by simp [pre₁, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab])
+  have h₂ := adm_of_admB (pre := []) Adm3.nil (u := pre₁ b ++ [.ev .start, .ev (.read a), .ev .fail])
+    (by simp [pre₁, admB, legal3, rm, RM.step, RM.zero, RM.due, keys, changed, bump, hab])
+  simp only [List.nil_append] at h₁ h₂
+  rw [t3_nerode h₁ h₂]
+  have : ev3 (pre₁ b ++ [.ev .start, .write a, .ev (.read a), .ev .fail]) =
+      ev3 (pre₁ b ++ [.ev .start, .ev (.read a), .ev .fail]) := by
+    simp [pre₁, ev3, E3.zero, E3.push, E.push, E.relv, track, hab]
   rw [this]; exact E3.equiv_refl _
 
 /-- R4-T3, the failure-time version is live: after a failure, a change to a
@@ -1063,7 +1328,7 @@ theorem t3_retry_live :
       (u := [.ev .start, .ev (.read a), .ev .fail, .write a])
       (by simp [admB, legal3, rm, RM.step, RM.zero, RM.due, keys])
   have := congrArg Prod.snd (hI _ hu hu')
-  simp [RM.out, RM.due, rm, RM.step, RM.zero, keys, changed, bump, snap] at this
+  simp [RM.out, RM.due, rm, RM.step, RM.zero, keys, changed, bump, snap, merge] at this
 
 end Witnesses
 

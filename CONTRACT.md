@@ -13,7 +13,7 @@ Nothing outside this contract defines correctness: not explanatory documents, no
 
 ### Semantic invariants
 
-P5, F5 and W5 lie outside the executable spec: its program language has no write inside a computation, no batch, and creating a watcher there runs nothing. `test/contract/semantics.test.ts` executes them through the public API. D7 additionally describes automatic watcher delivery, which that spec leaves to its caller. `test/witness/watcher-validation.test.ts` executes D7 through the public API.
+P5, F5, W5 and F3's rule for a change made during a failed run lie outside the executable spec: its program language has no write inside a computation, no batch, and creating a watcher there runs nothing. `test/contract/semantics.test.ts` executes them through the public API. D7 additionally describes automatic watcher delivery, which that spec leaves to its caller. `test/witness/watcher-validation.test.ts` executes D7 through the public API.
 
 `test/witness/failure-boundary.test.ts` exercises D8 in the demand-based model and T3 for a caught exception in an enclosing callback. `test/witness/interrupted-validation.test.ts` exercises D8 through the public API.
 
@@ -43,7 +43,7 @@ subject to F1–F5.
 
 - **F1 failed computed.** A failed computed commits nothing and executes on its next demand.
 - **F2 failed read.** A read that threw is not an observation.
-- **F3 failed watcher.** An established watcher (W5) whose run fails is cold and wakes on committed sources ∪ last-attempt reads.
+- **F3 failed watcher.** An established watcher (W5) whose run fails is cold and wakes on committed sources ∪ last-attempt reads. A failed run keeps what it observed, as P3 says of every pass. A change made during the run to one of those sources is seen when the run first reads that source after the change, and then wakes nothing. A change after the run's first read of the source, or to a committed source the run never read, is owed (P5) and wakes the cold watcher (F4). A change before the run began wakes nothing.
 - **F4 established obligation survives.** Once execution is owed, a failure does not discharge that obligation. Validation interrupted before a change is established creates no execution obligation for the validator or any ancestor solely because of the interruption. Retaining an obligation does not independently schedule delivery (D7).
 - **F5 first error.** An operation that fails rethrows the first error raised in it. Obligations it still discharges afterwards run, and their errors do not replace that first error. Those obligations are the later watchers of the same drain, the watchers a failing batch body deferred, and the rollback of a failed `effect()` call (W5).
 
