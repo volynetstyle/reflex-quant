@@ -5,7 +5,7 @@ name: Research gates
 on:
   push:
     branches: ["prototype/**"]
-    paths: ["src/**", "test/**", "research/mutants.mjs", "research/audit-corpus.mjs", ".github/workflows/research-gates.yml"]
+    paths: ["src/**", "test/**", "research/mutants.mjs", "research/mutants.json", "research/audit-corpus.mjs", ".github/workflows/research-gates.yml"]
   workflow_dispatch:
 permissions:
   contents: read
