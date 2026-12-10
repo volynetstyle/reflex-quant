@@ -246,6 +246,18 @@ export const mutants = [
   ["prepend-subs", "subscribers kept in birth order (append after the head's prevSub, the last subscriber)",
     [K, "  if (first !== null) {\n    tail!.nextSub = e;\n    first.prevSub = e;\n  } else {",
       "  if (first !== null) {\n    e.nextSub = first;\n    first.prevSub = e;\n    s.firstSub = e;\n  } else {"]],
+  // Prototype (GRF-T6): each site that destroys part of a watcher's order
+  // saves it first, and failed-only relations stand behind committed ones.
+  ["journal-no-tail", "a tail move keeps the committed order first",
+    [K, "      keep(c);\n      e.ver = s.ver;", "      e.ver = s.ver;"]],
+  ["journal-no-skip", "a skip keeps the committed order first",
+    [K, "  keep(c);\n  e.ver = s.ver;\n  cursor = e;", "  e.ver = s.ver;\n  cursor = e;"]],
+  ["journal-no-index", "indexing keeps the versions it marks over",
+    [K, "  if (__STATS__) stats.indexes++;\n  keep(c);", "  if (__STATS__) stats.indexes++;"]],
+  ["journal-no-sweep", "a suffix sweep keeps the versions it marks over",
+    [K, "  if (__STATS__) stats.sweeps++;\n  keep(c);", "  if (__STATS__) stats.sweeps++;"]],
+  ["journal-no-partition", "a failed-only relation attached mid-list moves behind the committed ones (D1)",
+    [K, "    if ((n.flags & Flag.Watch) !== 0 && n.fn !== null) restore(n, saved);", "    if (saved !== null && n.fn !== null) restore(n, saved);"]],
 ];
 
 /**
