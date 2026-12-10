@@ -880,10 +880,14 @@ function overwritten(c: Node, e: Edge | null): void {
  * Attaching inserts and no step of a run removes, so undoing the last step
  * first gives every earlier one the list it left, give or take inserted
  * edges, which are tentative. A version comes back only over a marker: an
- * edge the run read keeps what it observed (F3, HVC-T3). The edges `fail`
- * removes, tentative and unread after the cursor, can be a step's anchor, so
- * they are found first and moved to the end; the new `last` is the edge
- * before them, which `fail` removes after.
+ * edge the run read keeps what it observed (F3, HVC-T3).
+ *
+ * The replay puts every edge back, tentative ones too, so the failed-only
+ * edges are taken in this run's read order first: those up to the cursor.
+ * The rest, after the cursor, are what `fail` removes; they can anchor a
+ * step, so they stay listed until the replay is done. The list is then the
+ * committed edges in their order, the read failed-only ones, and the ones to
+ * remove; the new `last` is the edge before those, for `fail` to cut after.
  */
 function rewind(n: Node, base: number, last: Edge | null): Edge | null {
   if (last !== null && last.from.witness === last) unindex(n, base);
@@ -892,33 +896,48 @@ function rewind(n: Node, base: number, last: Edge | null): Edge | null {
   journal = null;
 
   const tentative = (n.gen + 1) & CounterLimit.Mask;
+  const read: Edge[] = [];
   const doomed: Edge[] = [];
+  let e = n.firstDep;
 
-  for (
-    let e = last === null ? n.firstDep : last.nextDep;
-    e !== null;
-    e = e.nextDep
-  )
-    if (e.gen === tentative) doomed.push(e);
+  if (last !== null) {
+    for (;;) {
+      const x = e!;
+
+      if (x.gen === tentative) read.push(x);
+      e = x.nextDep;
+
+      if (x === last) break;
+    }
+  }
+  for (; e !== null; e = e.nextDep) if (e.gen === tentative) doomed.push(e);
 
   for (let i = log.length - 2; i >= 0; i -= 2) {
-    const e = log[i] as Edge;
-    const x = log[i + 1] as Edge | null | number;
+    const x = log[i] as Edge;
+    const y = log[i + 1] as Edge | null | number;
 
-    if (typeof x === "number") {
-      if (e.ver === UNREAD || e.ver === SKIPPED) e.ver = x;
-    } else place(n, e, x);
+    if (typeof y === "number") {
+      if (x.ver === UNREAD || x.ver === SKIPPED) x.ver = y;
+    } else place(n, x, y);
   }
-  for (const e of doomed) place(n, e, n.lastDep);
+  const order: Edge[] = [];
 
-  return doomed.length === 0 ? n.lastDep : doomed[0]!.prevDep;
+  for (e = n.firstDep; e !== null; e = e.nextDep)
+    if (e.gen !== tentative) order.push(e);
+
+  const list = order.concat(read);
+  const kept = list.length;
+  relink(n, list.concat(doomed));
+
+  return kept === 0 ? null : list[kept - 1]!;
 }
 
 /** Put `e`, an edge of `n`, right after `p`, or first when `p` is null. */
 function place(n: Node, e: Edge, p: Edge | null): void {
-  if (e.prevDep === p && (p !== null || n.firstDep === e)) return;
-
   const before = e.prevDep;
+
+  if (before === p) return;
+
   const after = e.nextDep;
 
   if (before !== null) before.nextDep = after;
@@ -936,6 +955,22 @@ function place(n: Node, e: Edge, p: Edge | null): void {
 
   if (next !== null) next.prevDep = e;
   else n.lastDep = e;
+}
+
+/** Make `order` the dependency list of `n`. */
+function relink(n: Node, order: Edge[]): void {
+  let before: Edge | null = null;
+
+  for (const x of order) {
+    x.prevDep = before;
+
+    if (before !== null) before.nextDep = x;
+    else n.firstDep = x;
+    before = x;
+  }
+  if (before !== null) before.nextDep = null;
+  else n.firstDep = null;
+  n.lastDep = before;
 }
 
 /**
@@ -961,17 +996,7 @@ function partition(n: Node): void {
   for (e = n.firstDep; e !== null; e = e.nextDep)
     if (e.gen === tentative) order.push(e);
 
-  let before: Edge | null = null;
-
-  for (const x of order) {
-    x.prevDep = before;
-
-    if (before !== null) before.nextDep = x;
-    else n.firstDep = x;
-    before = x;
-  }
-  before!.nextDep = null;
-  n.lastDep = before;
+  relink(n, order);
 }
 
 /** Detach `n` from its sources for good; inside its own run, at its end. */
