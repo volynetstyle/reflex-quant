@@ -1535,43 +1535,102 @@ committed validation order and first error") executes it as `it.fails`
 until the runtime changes. It is `t4_dual` on running code: one rank
 coordinate per relation cannot keep both orders.
 
-**Where the second order lives (open: gate G-representation).** R4-T4 says
-the open order is information while running; it does not say how a
-representation holds it. Three classes are defined here and none is chosen:
+**Where the second order lives (gate G-representation; GR-T1 to GR-T5
+proved, `R4/Trial.lean`).** R4-T4 says the open order is information while
+running; it does not say how much of it a representation must store. Three
+classes are named, and none is chosen on cost:
 
 - **A, explicit coordinate.** Each relation read by the open execution
   carries its place in `T` (a rank `rT`, a second link, a counter value)
-  next to `C`'s structure. The cost is a field per relation and its writes.
+  next to `C`'s structure.
 - **B, reconstruction.** No second coordinate: `T`'s order is recovered
   when needed from something the runtime keeps anyway, such as the open
-  execution's tracking prefix. The cost moves to the reads that recover it.
-- **C, divergence only.** Keep `C` (for example the intrusive list) and only
-  `Δ`, where `T` departs from it. `Diverged(C, T) :≡ C ≠ T`; `Δ = ∅` when
-  `T = C`. Lifecycle: `start` (no `Δ`), `read` in `C`'s order (no change),
-  the first read out of `C`'s order or of a relation not in `C` (the first
-  splice: `Δ` becomes nonempty), `ok` (`T` becomes `C`, `Δ` is dropped),
-  `fail` (`Δ` is dropped: at idle `T`'s order is dead, `t4_idle_one_rank`).
-  `Δ` is transient: it lives only while running and while `T ≠ C`. One
-  point is open in the definition itself: while running, `T` is a growing
-  prefix, so a run that re-reads `C` in order has `T ≠ C` until its last
-  read; the predicate that matches "no splice yet" is "`T` is an in-order
-  prefix of `C`", and which one the class uses is part of the gate.
+  execution's tracking prefix.
+- **C, residual only.** Keep `C` and store only where `T` departs from it.
 
-Each class must still meet `t4_residual` (an injective image of `T`'s order
-at fixed `C`); they differ in cost and lifetime, which this document does not
-compare yet.
+The measure is the residual **beyond state the runtime already has**. A
+runtime keeps `C` and the cursor of its tracking walk, `κ = |T|`. Counting
+the cursor as new storage would charge for it twice; leaving it out of the
+base would make it free magic. So the base is `(C, κ)`, and two predicates
+replace the earlier `Diverged(C, T) :≡ C ≠ T`. That predicate was wrong
+while running: a run that re-reads `C` in order has `T ≠ C` until its last
+read, yet no second order exists.
 
-**Composition with versions (hypothesis, not claimed).** R4-T3 proved that
-versions enter only as one staleness bit per relation against one live
-baseline (`t3_versions`), with start versions `v_S` and the open
-execution's first observations `v_T`. The target is that the order
-dimension (R4-T4) and the version dimension compose componentwise as
-`(C, v_S) → (C, T, v_T)`: the open order and the open versions begin
-together at `start` and end together at `ok`. At `fail` they need not:
-`T`'s order dies (`t4_idle_one_rank`) while failure baselines stay live
-(`t3_retry_live`), so whether the composition is componentwise there is part
-of the hypothesis. It is recorded for the product question of §10 and is
-not proved.
+- `Aligned(C, T) :≡ T is a prefix of C` (semantic).
+- `ResidualFree(C, κ, T) :≡ T = take κ C` (relative to the base).
+
+Alignment alone does not fix the state: at a fixed `C`, `T = []`, `[a]`,
+`[a, b]` are different open states (`t4_residual`). The cursor
+distinguishes them. So `T = decode(C, κ, Δ)`, not `decode(C, Δ)`.
+
+- **GR-T1** (`gr_t1`, `read_aligned`). With `κ = |T|`, `Aligned` and
+  `ResidualFree` coincide: an aligned state needs no residual, and a first
+  read of the next relation of `C` keeps it aligned and writes nothing.
+- **GR-T2** (`first_divergence`, `reads_keep_divergence`, `gr_t2`). A first
+  read that is not the next relation of `C` (a relation out of order, or one
+  not in `C`) breaks alignment, and later reads never restore it. From then
+  on every residual `δ` that is sufficient over `(C, κ)` (`SuffOver`: with
+  `C` and `κ` it decides every running state) separates the state from the
+  aligned state with the same `C` and `κ`, whenever `|T| ≤ |C|`. When
+  `|T| > |C|` no state of that length is aligned, and only GR-T4 applies.
+- **GR-T3** (`decode_resid`, `gr_t3`). The canonical residual
+  `resid(C, T)` is `T` after its longest common prefix with `C`; it is empty
+  exactly on aligned states, and `C`, `κ` and it decode `T`. The
+  representation `Tr = (phase, C, κ, Δ)` is sufficient: equal
+  representations give indistinguishable histories. So `resid` is itself a
+  sufficient residual (`resid_suff`), and GR-T2 and GR-T4 apply to it.
+- **GR-T4** (`gr_t4`). At a fixed `C` and `κ`, every sufficient residual is
+  injective in `T`. This is R4-T4 restated over the base.
+- **GR-T5** (`gr_t5`, `gr_t5_aligned`, `unlink_realigns`). `Tr.push`
+  maintains the canonical residual on every history:
+  - `start`: `κ = 0`, `Δ = []`.
+  - `read`: an in-order first read moves only the cursor. Any other first
+    read appends to `Δ`, and a re-read changes nothing.
+  - `ok`: `decode` becomes the new `C`.
+  - `fail`: the cursor and the order die, and `Δ` is kept only as a set,
+    covering `C ∪ T` with `C`.
+  - `unlink`: re-normalizes. It can shorten `Δ` or empty it: `C = [a, b]`
+    and `T = [b]` have `Δ = [b]`; after `unlink a`, `C = [b] = T` and
+    `Δ = []`. So alignment is monotone under reads but not under the
+    lifecycle, and the residual's lifecycle includes revocation, as the
+    evidence lifecycle of L-T2.12 does.
+
+What this does not show:
+- the cost of maintaining the representation: deciding `s ∈ T` at a read,
+  and recomputing `resid` after an `unlink` (G-compute);
+- a lower bound on the residual's size beyond injectivity;
+- that class C beats A or B.
+
+The kernel, as the second runtime deviation above describes it, splices a
+re-read relation into the attempt's prefix and does not keep `C`'s order
+for it. On this scale that is a base `(T, κ)` without `C`, the opposite
+loss to the one `t4_residual_C` forbids.
+
+**Composition with versions (H-vcomp, reformulated; not claimed).** The
+hypothesis is no longer that order and versions compose as independent
+components. `fail` already rules that out: the open order dies there, and
+the failure baselines stay live (`t3_retry_live`). The reformulated form:
+**order membership and the live baseline share one first-read transition,
+and have different boundary projections.**
+
+While running there is one live baseline per relation, `B(s) = v_T(s)` for
+`s ∈ T` and `v_S(s)` for `s ∈ C \ T`. This is R4-T3's `RM.base` while
+running, `merge next startv`. A first read moves `s` into `T` and its
+baseline from `v_S` to `v_T`. `E3.push` does both in one step: the read
+extends `T` and clears the stale bit of a first-read relation.
+
+At the boundaries the two components project differently:
+- `fail`: the open order dies, the live set `C ∪ T` is kept, and `B` is
+  kept as the failure baseline. R4-T3's machine sets `retry` to exactly
+  the running `base`, `merge next startv`, so `v_F` is `B` and nothing is
+  recomputed; `E3.push` keeps `D`.
+- `ok`: `T` becomes `C`, and `B` is kept on `T` only (`E3.push` filters `D`
+  to `T`).
+
+The open step is to carry `B` (or R4-T3's stale set `D`) on the
+representation `Tr`, and to prove the shared transition and the two
+projections there. That gives one trial object per relation: seen, order
+residual, baseline.
 
 ---
 
@@ -1687,8 +1746,8 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | R4-T4 **(proved, `R4/T4.lean`)** | `R4-T1`, R2 (ranks compared at use, §9.4) | rank with provenance (O6). The evidence `RE` (memberships, `rC`, `rT`, counter) represents R4-T1's evidence on every history (`rep_ev`); exact Nerode classes read through rank comparisons (`t4_nerode`): `rC` inside `C` always, `rT` inside `T` only while running; `rT` is dead at idle (`t4_idle_one_rank`); `C = [a, b]`, `T = [b, a]` needs both orders and no single rank orders both (`t4_dual`). Generalized over opaque identities (G-identity): a running history is determined by the pair (committed order, open order), `(k!)²` classes on `k` relations (`t4_orders`, `t4_orders_frontier`); at a fixed `C` every sufficient evidence is injective in `T`'s order (`t4_residual`). No claim on how or at what cost the second order is stored | semantic | a decision that reads `T`'s order at idle | general |
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (gate) G-identity **(closed 2026-12-10, `Identity.lean`, `GIdentity.lean`)** | `M_linked`, H-ord | before the gate, a relation's identity in `M_R2a`/`M_R2b` was its read-order position, so rank access was free and the model was `M_ranked`/`M_dense` by construction. Closed by: (1) relation identity in R2 is opaque, a type with equality only (the grep gate `formal/gid-gate.sh` checks the generic files); (2) the read order is an explicit object (`Frontier`), `rankOf`/`head`/`next` its meta-functions; (3) no strategy obtains a rank except through `rankAccess` or traversal: only `rank` answers a position (`ans_pos`, `sem_pos`), and a run legal on `M_linked` reads no rank and makes no `jump` (GID-T1: `gid_t1_a`, `gid_t1_b`); (4) L-T2.1 – L-T2.11 hold over opaque identities, and the calibration `R = Fin d` recovers the positional `Q∃`, `Q_first`, regions, `dom`, the reference and L-T2.1 (`R2a/Calibration.lean`); (5) L-T2.10 pays ≤ k rank reads on `M_ranked`, and its walk is not legal on `M_linked` (`setWalk_ranked`, `setWalk_not_linked`); (6) no bound for ordering a sparse Set on `M_linked` is claimed (H-ord); (7) R4-T4's dual-order necessity is stated over the same opaque identities (`t4_orders`, `t4_residual`) | definition | — | before H-ord or L-T2.12 |
-| (gate) G-representation | R4-T4, `M_linked`/`M_ranked` | where the open order lives while running (§10.1): A explicit coordinate, B reconstruction, C divergence only (`Diverged(C, T)`, `Δ = ∅` when `T = C`, lifecycle start/read/first splice/ok/fail, transient: only while running and `T ≠ C`). Each must meet `t4_residual`; no class is chosen and no cost is compared yet | definition | — | before any claim on the cost of keeping both orders |
-| (not admitted) H-vcomp | R4-T3, R4-T4 | the order and version dimensions compose componentwise, `(C, v_S) → (C, T, v_T)`, beginning at `start` and ending at `ok` together; behaviour at `fail` (order dies, failure baselines live) is part of the hypothesis | — | — | hypothesis; part of R4's product question (§10) |
+| (gate) G-representation **(GR-T1 to GR-T5 proved, `R4/Trial.lean`)** | R4-T1, R4-T4; base `(C, κ)` with `κ = |T|` the tracking cursor | the residual an open execution needs beyond `C` and the cursor (§10.1). `Aligned(C, T)` (prefix) and `ResidualFree(C, κ, T)` coincide at `κ = |T|` (GR-T1); the first out-of-order or new first read breaks alignment, reads never restore it, and any residual sufficient over `(C, κ)` separates a diverged state from the aligned one with the same base (GR-T2, `|T| ≤ |C|`); the canonical residual (`T` after its longest common prefix with `C`) with `(phase, C, κ)` is sufficient (GR-T3) and every sufficient residual is injective in `T` at fixed `(C, κ)` (GR-T4); `start`, `read`, `ok`, `fail`, `unlink`, `dispose` maintain it, `fail` keeps it as a set, `unlink` re-normalizes and can empty it (GR-T5). Classes A, B, C named; none chosen on cost; maintenance cost not claimed (G-compute) | semantic + abstraction soundness | — | before any claim on the cost of keeping both orders |
+| (not admitted) H-vcomp | R4-T3, R4-T4, G-representation | reformulated: order membership and the live baseline (`B = v_T` on `T`, `v_S` on `C \ T`, R4-T3's `RM.base` while running) share one first-read transition and have different boundary projections: at `fail` the order dies and `B` stays as the failure baseline on `C ∪ T`; at `ok` `T` becomes `C` and `B` is kept on `T`. Not an independent product. Open step: carry `B` (or the stale set `D`) on `Tr` and prove it there | — | — | hypothesis; next after G-representation |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
 | (deferred) R4 | — | product soundness and componentwise transitions (§10) | abstraction soundness | — | after R2 |
 
@@ -1717,8 +1776,9 @@ Phase 0 is accepted. No library choice is made here. For each item:
    conforms to the contract. **G-identity (2026-12-10):** closed (its
    row): R2 is stated over opaque identities, with the positional model as a
    calibration instance, and R4-T4 over the same identities. Next is
-   G-representation (open, no class chosen); H-ord and H-vcomp are not
-   claimed.
+   G-representation: GR-T1 to GR-T5 proved (the residual beyond `C` and
+   the cursor; no class chosen on cost). Next is H-vcomp, reformulated, on
+   that representation. H-ord is not claimed.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
 `M_dense` name machines.)

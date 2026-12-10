@@ -15,7 +15,7 @@ runtime, and nothing in `src/` depends on it.
   (`R2a/Calibration.lean`, the calibration section of `Identity.lean`) and
   L-T2.9's counterexamples at `R = Fin 2` (`R2b/Temporal.lean`).
 
-Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11. R2's core is closed; L-T2.12 is deferred. Stage 3: R4, with R4-D1 and R4-T1 to R4-T4. Gate G-identity is closed: R2 and R4-T4 are stated over opaque relation identities (`GIdentity.lean`).
+Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and reviewed. Stage 2: L-D7, L-D8, `M_R2a` with L-T2.1 – L-T2.7 (closed), `M_R2b` with L-T2.8 – L-T2.11. R2's core is closed; L-T2.12 is deferred. Stage 3: R4, with R4-D1 and R4-T1 to R4-T4. Gate G-identity is closed: R2 and R4-T4 are stated over opaque relation identities (`GIdentity.lean`). Gate G-representation: GR-T1 – GR-T5 (`R4/Trial.lean`).
 
 | file | spec items |
 |---|---|
@@ -49,6 +49,7 @@ Scope (spec §13): stage 1 (definitions, `M_R1`, L-T0, L-T1) is complete and rev
 | `QuantEvidence/R4/T3.lean` | R4-T3 (proved): versions with provenance. A reference machine for one watcher (v_C, v_S, v_T, v_F, `prepareWatcherRun`; R4-A5 for changes during a failed run); the evidence `(E, D, fresh)` computes it; exact Nerode classes; versions enter as one staleness bit per relation; witnesses for which version is live and for R4-A5's four cases |
 | `QuantEvidence/R4/T4.lean` | R4-T4 (proved): rank with provenance (O6). The rank evidence (memberships, committed rank `rC`, open-execution rank `rT`) represents R4-T1's evidence; exact Nerode classes read through rank comparisons; `rT` is dead at idle; one run needs both orders on `C ∩ T`, and no single rank orders both. Over opaque identities: running classes are exactly pairs of orders, `(k!)²` (`t4_orders`), and at a fixed `C` any sufficient evidence is injective in `T`'s order (`t4_residual`) |
 | `QuantEvidence/GIdentity.lean` | gate G-identity, closure: GID-T1 (a run legal on `M_linked` reads no rank and, in R2a, makes no `jump`); only `rank` answers a position; every R2b strategy is legal on `M_ranked`; L-T2.10's walk is legal on `M_ranked` and not on `M_linked`; the closure checklist with the theorem for each criterion |
+| `QuantEvidence/R4/Trial.lean` | gate G-representation, GR-T1 – GR-T5 (proved): the residual of the open order beyond the committed list `C` and the cursor `κ = |T|`. `Aligned` (prefix) = `ResidualFree` at `κ = |T|`; the first divergence and its necessity over `(C, κ)`; the canonical residual (after the longest common prefix) is sufficient and every sufficient residual is injective in `T`; the representation `Tr` through `start`, `read`, `ok`, `fail`, `unlink`, `dispose`, with re-normalization at `unlink` |
 
 The `#eval` lines in `R1/Model.lean` and `R4/Model.lean` are sanity runs, not proofs. There is no
 `sorry` and no `native_decide`. Stage 1 theorems use only `propext` and
@@ -60,4 +61,5 @@ classically itself: from "not every source agrees" to "some source
 disagrees", over an arbitrary source type. R4-T3's necessity direction (`t3_nerode`) argues the same way;
 the rest of R4-T3 takes `Classical.choice` from core lemmas, as above. R4-T4's `t4_nerode`,
 `t4_dual`, `t4_orders` and `t4_residual` inherit it from `t1_nerode`. The
-G-identity legality theorems (`GIdentity.lean`) use no `Classical.choice`.
+G-identity legality theorems (`GIdentity.lean`) use no `Classical.choice`. GR-T1 – GR-T5 take it from core list lemmas
+and, for GR-T2 – GR-T4, from `t1_nerode`.
