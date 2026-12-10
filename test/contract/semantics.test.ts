@@ -513,6 +513,105 @@ describe("F3 with P3: a change during a failed run", () => {
     expect(() => set(t, 1)).toThrow("run");
     expect(runs).toBe(2);
   });
+
+  // Three coordinates of the failure projection (research/EVIDENCE-ALGEBRA.md,
+  // HVC-T3, GRF-T4, GRF-T6). `it.fails` marks each until the runtime meets it.
+
+  // Time: the run's own mark is judged by what the run observed, but a mark
+  // delivered after the failure is an ordinary wake of the cold watcher (F4,
+  // R2), even through a computed that recomputes to the same value.
+  it.fails("post-fail wake is not absorbed by failed-run judgement", () => {
+    const t = signal(0);
+    const s = signal(0);
+    const u = signal(0);
+    const c = computed(() => read(u) > 5);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      compute(c);
+      if (runs === 2) {
+        set(s, 5);
+        read(s);
+        throw new Error("run");
+      }
+      read(s);
+    });
+    // Queued after the watcher by t, delivered before its redelivery.
+    effect(() => {
+      if (read(t) === 1) set(u, 1);
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(3);
+  });
+
+  // A source first read by the failed run: its baseline is what the run
+  // observed, and a change is a new version (P1), so a pending computed is
+  // brought up to date and compared, not assumed changed.
+  it.fails("failed-only pending computed is judged, not assumed changed", () => {
+    const t = signal(0);
+    const u = signal(0);
+    const c = computed(() => read(u) > 5);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      if (runs === 2) {
+        compute(c);
+        set(u, 1);
+        throw new Error("run");
+      }
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(2);
+  });
+
+  it("failed-only computed that changes after the run read it is owed", () => {
+    const t = signal(0);
+    const u = signal(0);
+    const c = computed(() => read(u) > 5);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      if (runs === 2) {
+        compute(c);
+        set(u, 10);
+        throw new Error("run");
+      }
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(3);
+  });
+
+  // Baseline: an unread committed source keeps its start version v_S, so a
+  // change before the run began wakes nothing (F3), even when the run's own
+  // mark on another source is judged. A change during the run to such a
+  // source stays owed (tested above).
+  it.fails("unread committed change from before the run is not owed after failure", () => {
+    const t = signal(0);
+    const s = signal(0);
+    const r = signal(0);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      if (runs === 2) {
+        set(r, 1);
+        read(r);
+        throw new Error("run");
+      }
+      read(s);
+      read(r);
+    });
+    expect(() =>
+      batch(() => {
+        set(t, 1);
+        set(s, 1);
+      }),
+    ).toThrow("run");
+    expect(runs).toBe(2);
+  });
 });
 
 // A failed run commits nothing, so the committed frontier keeps its read

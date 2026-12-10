@@ -1,0 +1,91 @@
+name: Research gates
+# Mechanism ablation, validation witnesses and the audit corpus: the
+# research checks ci.yml does not run. A kernel change can move a
+# line-anchored mutant, so these run in CI rather than by hand.
+on:
+  push:
+    branches: ["prototype/**"]
+    paths: ["src/**", "test/**", "research/mutants.mjs", "research/audit-corpus.mjs", ".github/workflows/research-gates.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research-gates-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  witnesses:
+    name: validation witnesses (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [development, production]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: Every mutant edit still finds its anchor
+        if: matrix.mode == 'development'
+        run: node research/mutants.mjs --validate-anchors
+      - name: Each validation mutant fails its named witness
+        run: node research/mutants.mjs --validation --mode ${{ matrix.mode }}
+  ablation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: cp research/mutants.json "$RUNNER_TEMP/mutants.base.json"
+      - name: Remove one mechanism at a time
+        run: node research/mutants.mjs
+      - name: Every mutant killed before is still killed
+        env:
+          BASE: ${{ runner.temp }}/mutants.base.json
+          NOW: research/mutants.json
+        run: |
+          node --input-type=commonjs <<'EOF'
+          const { readFileSync } = require("node:fs");
+          const [base, now] = [process.env.BASE, process.env.NOW].map((f) => JSON.parse(readFileSync(f, "utf8")));
+          const after = new Map(now.map((m) => [m.id, m]));
+          let lost = 0;
+          for (const m of base) {
+            const n = after.get(m.id);
+            if (n === undefined) console.log(`MISSING  ${m.id}`);
+            else if (m.killed && !n.killed) console.log(`SURVIVED ${m.id} (killed before)`), lost++;
+            else if (!m.killed && n.killed) console.log(`KILLED   ${m.id} (survived before): ${n.failed.slice(0, 3).join(" | ")}`);
+          }
+          for (const n of now) if (!base.some((m) => m.id === n.id)) console.log(`NEW      ${n.id} killed=${n.killed}`);
+          console.log(`${now.filter((m) => m.killed).length}/${now.length} killed, ${lost} lost`);
+          if (lost !== 0 || now.length !== base.length) process.exit(1);
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants
+          path: research/mutants.json
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: Audit regression corpus
+        run: node research/audit-corpus.mjs
