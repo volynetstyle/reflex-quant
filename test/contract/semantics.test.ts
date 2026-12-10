@@ -1,7 +1,7 @@
 // Contract layer (test/README.md): observable semantics through the public API.
 import { describe, expect, it } from "vitest";
 import { compute, batch, computed, dispose, effect as watch, read, peek, set, signal, untracked, type Computed, type Effect } from "../../src/index";
-import { idle } from "../../src/kernel";
+import { idle, judge } from "../../src/kernel";
 import { Flag, type Node } from "../../src/graph";
 import { checkGraph } from "../support/graph";
 import { dev } from "../support/mode";
@@ -611,6 +611,57 @@ describe("F3 with P3: a change during a failed run", () => {
       }),
     ).toThrow("run");
     expect(runs).toBe(2);
+  });
+
+  // A judgement is a validation (D7): a source that throws while the failed
+  // run's own mark is judged interrupts it, and consumes no evidence. The
+  // first error is the run's (F5); the owed run (F4) waits for the barrier.
+  it("a source that throws during failed-run judgement consumes no evidence (D7, F4, F5)", () => {
+    const t = signal(0);
+    const broken = signal(false);
+    const c = computed(() => {
+      if (read(broken)) throw new Error("c");
+      return 1;
+    });
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      compute(c);
+      if (runs === 2) {
+        set(broken, true);
+        throw new Error("run");
+      }
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(2);
+    expect(judge.size).toBe(0);
+    set(broken, false);
+    expect(runs).toBe(3);
+    expect(idle()).toBe(true);
+  });
+
+  it("a watcher disposed before its judgement leaves no judgement behind", () => {
+    const t = signal(0);
+    const s = signal(0);
+    let runs = 0;
+    let stop: () => void = () => {};
+    stop = effect(() => {
+      runs++;
+      read(t);
+      const v = read(s);
+      if (runs === 2) {
+        set(s, v + 1);
+        throw new Error("run");
+      }
+    });
+    // Queued after the failing watcher, delivered before its redelivery.
+    effect(() => {
+      if (read(t) === 1) stop();
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(2);
+    expect(judge.size).toBe(0);
   });
 });
 

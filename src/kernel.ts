@@ -837,6 +837,9 @@ function restore(n: Node, saved: unknown[]): void {
 export function dispose(n: Node): void {
   if (n.fn === null) return;
 
+  // Prototype (F3): a disposed watcher's failed-run marks are not judged.
+  if (judge.size !== 0) judge.delete(n);
+
   n.fn = null;
 
   if ((n.flags & Flag.Busy) === 0) detach(n);
