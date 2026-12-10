@@ -242,7 +242,7 @@ export const mutants = [
     [I, "  start(effectNode);", "  run(effectNode);"],
     [I, "import { drainNow, hold, size, start, stop, watcher } from \"./host\";", "import { drainNow, hold, size, run, stop, watcher } from \"./host\";"]],
   ["start-outside-drain", "an effect's unqueued first run opens the drain",
-    [H, "  hold = 1;\n  try {\n    exec(w);", "  try {\n    exec(w);"]],
+    [H, "  hold = 1;\n  try {\n    execWatcher(w);", "  try {\n    execWatcher(w);"]],
   ["prepend-subs", "subscribers kept in birth order (append after the head's prevSub, the last subscriber)",
     [K, "  if (first !== null) {\n    tail!.nextSub = e;\n    first.prevSub = e;\n  } else {",
       "  if (first !== null) {\n    e.nextSub = first;\n    first.prevSub = e;\n    s.firstSub = e;\n  } else {"]],
@@ -257,7 +257,7 @@ export const mutants = [
   ["journal-no-sweep", "a suffix sweep keeps the versions it marks over",
     [K, "  if (__STATS__) stats.sweeps++;\n  keep(c);", "  if (__STATS__) stats.sweeps++;"]],
   ["journal-no-partition", "a failed-only relation attached mid-list moves behind the committed ones (D1)",
-    [K, "    if ((n.flags & Flag.Watch) !== 0 && n.fn !== null) restore(n, saved);", "    if (saved !== null && n.fn !== null) restore(n, saved);"]],
+    [K, "    if (w.fn !== null) restore(w, saved);", "    if (saved !== null && w.fn !== null) restore(w, saved);"]],
 ];
 
 /**
@@ -270,8 +270,8 @@ const consumeEvidence = "for (let e = w.firstDep; e !== null; e = e.nextDep) e.v
 const reflexIdle = [
   [H, "    untracked(cleanup as Cleanup);\n    if (w.fn === null) return;",
     `    try {\n      untracked(cleanup as Cleanup);\n    } catch (error) {\n      w.flags &= ~Flag.Dirty;\n      ${consumeEvidence}\n      throw error;\n    }\n    if (w.fn === null) return;`],
-  [H, "  exec(w);\n}",
-    `  try {\n    exec(w);\n  } catch (error) {\n    w.flags &= ~Flag.Dirty;\n    ${consumeEvidence}\n    throw error;\n  }\n}`],
+  [H, "  execWatcher(w);\n}",
+    `  try {\n    execWatcher(w);\n  } catch (error) {\n    w.flags &= ~Flag.Dirty;\n    ${consumeEvidence}\n    throw error;\n  }\n}`],
 ];
 
 function build(id, edits) {

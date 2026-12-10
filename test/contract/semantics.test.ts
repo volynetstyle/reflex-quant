@@ -613,6 +613,32 @@ describe("F3 with P3: a change during a failed run", () => {
     expect(runs).toBe(2);
   });
 
+  // A signal write after the failure is a direct change: the owed run needs
+  // no validation, whatever the failed run's own mark would conclude.
+  it("a signal write after the failure is not absorbed by failed-run judgement", () => {
+    const t = signal(0);
+    const u = signal(0);
+    const v = signal(0);
+    const c = computed(() => read(u) > 5);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      read(v);
+      compute(c);
+      if (runs === 2) {
+        set(u, 1);
+        throw new Error("run");
+      }
+    });
+    // Queued after the watcher by t, delivered before its redelivery.
+    effect(() => {
+      if (read(t) === 1) set(v, 1);
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(3);
+  });
+
   // A judgement is a validation (D7): a source that throws while the failed
   // run's own mark is judged interrupts it, and consumes no evidence. The
   // first error is the run's (F5); the owed run (F4) waits for the barrier.

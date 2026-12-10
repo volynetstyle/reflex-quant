@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { batch, compute, computed, effect, read, set, signal, type Signal } from "../../src/index";
 import type { Edge, Node } from "../../src/graph";
+import { run, watcher as createWatcher } from "../../src/host";
 
 const n = (x: object) => x as unknown as Node;
 
@@ -117,5 +118,26 @@ describe("a failed watcher run keeps its committed list (GRF-T6)", () => {
     });
     expect(() => set(t, 1)).toThrow("run");
     expect(evaluations).toBe(1);
+  });
+
+  // A mark made while another watcher's run is open inside this one belongs
+  // to this one: the inner run's end must leave it. Judged, `c` is unchanged
+  // and the owed run stays; a lost mark would execute it again.
+  it("a nested watcher run keeps the outer run's own marks", () => {
+    const t = signal(0);
+    const u = signal(0);
+    const c = computed(() => read(u) > 5);
+    let runs = 0;
+    effect(() => {
+      runs++;
+      read(t);
+      compute(c);
+      if (runs === 2) {
+        run(createWatcher(() => void set(u, 1), false));
+        throw new Error("run");
+      }
+    });
+    expect(() => set(t, 1)).toThrow("run");
+    expect(runs).toBe(2);
   });
 });

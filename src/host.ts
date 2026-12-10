@@ -6,7 +6,7 @@ import {
   check,
   createNode,
   dispose,
-  exec,
+  execWatcher,
   judge,
   onWake,
   untracked,
@@ -118,7 +118,7 @@ function deliver(w: Node, flags: Flags): void {
 
     if (w.fn === null) return;
   }
-  exec(w);
+  execWatcher(w);
 }
 
 /** Terminal: detach, then run the last cleanup outside tracking. */
@@ -163,7 +163,7 @@ export function start(w: Node): void {
   hold = 1;
 
   try {
-    exec(w);
+    execWatcher(w);
   } catch (error) {
     return drain(true, error);
   }

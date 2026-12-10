@@ -629,7 +629,6 @@ export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
 export function exec(n: Node): void {
   const prev = active;
   const prevCursor = cursor;
-  const prevJournal = journal;
   const base = top;
 
   if (__STATS__) stats.runs++;
@@ -642,26 +641,21 @@ export function exec(n: Node): void {
   n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;
   active = n;
   cursor = null;
-  journal = null;
   let value: unknown;
 
   try {
     value = n.fn!(n.value);
   } catch (error) {
     const last = cursor as Edge | null;
-    const saved = journal;
     const own = marks.size !== 0 ? marks.get(n) : undefined;
 
     if (own !== undefined) marks.delete(n);
     active = prev;
-    journal = prevJournal;
     cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
     n.flags = (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty : 0);
     fail(n, base, last);
-
-    if ((n.flags & Flag.Watch) !== 0 && n.fn !== null) restore(n, saved);
 
     // Failure projection (HVC-T3): the run's own marks become evidence to
     // judge, and their STALE goes, so a later mark is told apart (F3, F4).
@@ -673,7 +667,6 @@ export function exec(n: Node): void {
   }
   const last = cursor as Edge | null;
   active = prev;
-  journal = prevJournal;
 
   if (marks.size !== 0) marks.delete(n);
   cursor = prevCursor;
@@ -697,6 +690,27 @@ export function exec(n: Node): void {
     n.value = value;
     bump(n);
   }
+}
+
+/**
+ * A watcher's run: `exec`, inside the order journal a failure needs
+ * (GRF-T6). Only the host calls it, so a computed's run carries none of it.
+ */
+export function execWatcher(w: Node): void {
+  const prevJournal = journal;
+  journal = null;
+
+  try {
+    exec(w);
+  } catch (error) {
+    const saved = journal;
+    journal = prevJournal;
+
+    // `exec` has run `fail` by now: only committed and read edges are left.
+    if (w.fn !== null) restore(w, saved);
+    throw error;
+  }
+  journal = prevJournal;
 }
 
 /**
