@@ -1606,31 +1606,72 @@ re-read relation into the attempt's prefix and does not keep `C`'s order
 for it. On this scale that is a base `(T, κ)` without `C`, the opposite
 loss to the one `t4_residual_C` forbids.
 
-**Composition with versions (H-vcomp, reformulated; not claimed).** The
-hypothesis is no longer that order and versions compose as independent
-components. `fail` already rules that out: the open order dies there, and
-the failure baselines stay live (`t3_retry_live`). The reformulated form:
-**order membership and the live baseline share one first-read transition,
-and have different boundary projections.**
+**Composition with versions (H-vcomp; HVC-T1 to HVC-T5 proved,
+`R4/VComp.lean`).** Order and versions are not independent coordinates.
+`fail` rules that out: the open order dies there, and the failure baselines
+stay live (`t3_retry_live`). They form a **reduced product with one shared
+coordinate, the first read**. While running there is one live baseline per
+relation, `B(s) = v_T(s)` for `s ∈ T` and `v_S(s)` for `s ∈ C \ T`
+(R4-T3's `RM.base`, `merge next startv`). No tag says which is active:
+membership in `T` decides it.
 
-While running there is one live baseline per relation, `B(s) = v_T(s)` for
-`s ∈ T` and `v_S(s)` for `s ∈ C \ T`. This is R4-T3's `RM.base` while
-running, `merge next startv`. A first read moves `s` into `T` and its
-baseline from `v_S` to `v_T`. `E3.push` does both in one step: the read
-extends `T` and clears the stale bit of a first-read relation.
+- **HVC-T1** (`hvc_t1`), shared coordinate. On every admissible running
+  state, `(s, v)` is a live baseline iff either `s ∈ T` and `v` is its
+  first observation, or `s ∈ C \ T` and `v` is its start version. No live
+  start version on `T`, no first observation off `T`.
+- **HVC-T2** (`hvc_t2_first`, `hvc_t2_reread`), fused first read. A first
+  read of `s` replaces exactly the baseline of `s` by the current version
+  (a `v_S` dies if `s ∈ C`, a `v_T` appears if not) and changes no other
+  baseline. In the same step the order part extends `T`. A re-read changes
+  nothing (P5: first observation).
+- **HVC-T3** (`hvc_t3`), failure projection. `fail` keeps the live baseline
+  list unchanged as the retry baseline (`v_F = B`, nothing recomputed). It
+  drops the first-observation and start-version lists, so after `fail` the
+  machine no longer records where each baseline came from. The order and
+  the cursor die (GR-T5).
+- **HVC-T4** (`hvc_t4`), success projection. `ok` makes the first
+  observations the committed baseline, which is `B` restricted to `T`;
+  `T` becomes `C`.
+- **HVC-T5** (`hvc_t5_sim`, `hvc_t5`, `hvc_compat`), exact reduced product.
+  The joint evidence `J` is `Tr` plus R4-T3's stale list `D` and `fresh`,
+  with one test (`s` running and not yet in the decoded `T`) driving both
+  parts of a read. It represents R4-T3's evidence on every history:
+  - its order part projects to GR (the representation of R4-T1's `E`);
+  - its version part is `D` and `fresh` literally.
 
-At the boundaries the two components project differently:
-- `fail`: the open order dies, the live set `C ∪ T` is kept, and `B` is
-  kept as the failure baseline. R4-T3's machine sets `retry` to exactly
-  the running `base`, `merge next startv`, so `v_F` is `B` and nothing is
-  recomputed; `E3.push` keeps `D`.
-- `ok`: `T` becomes `C`, and `B` is kept on `T` only (`E3.push` filters `D`
-  to `T`).
+  Equal joint evidences give indistinguishable histories, so no coordinate
+  beyond `Tr` and the staleness set is needed. Reachable states satisfy a
+  compatibility relation (every stale relation is live in its phase), so
+  the joint space is a proper part of the naive product. Not shown: that
+  every compatible pair is reachable.
+- **Cross-dimensional witness** (`unlink_keeps_baseline`, on the admissible
+  history `wit`, `wit_adm`). The run commits `[a, b]`; a write to `a`
+  starts a run with start versions `a ↦ 1`, `b ↦ 0`; `b` is written and
+  then read first (`b ↦ 1`). This gives `C = [a, b]`, `T = [b]` and order
+  residual `[b]`. After `unlink a`, `C = [b] = T` and the residual is `[]`.
+  The live baseline is still `[(b, 1)]` and `b` is not stale, while the
+  start version `(b, 0)` is still stored, unused. Normalizing the order
+  does not roll the version back.
 
-The open step is to carry `B` (or R4-T3's stale set `D`) on the
-representation `Tr`, and to prove the shared transition and the two
-projections there. That gives one trial object per relation: seen, order
-residual, baseline.
+So the first read creates one trial distinction with two projections:
+order (`C → (C, T)`) and observation baseline (`v_S → v_T`). At `fail` the
+order projection dies and the baseline projection stays. At `ok` both are
+absorbed into the committed state. The two runtime deviations in this
+section are each a wrong boundary projection of this one distinction:
+- F3's case (`K`, the kernel's start-time rerun) rolls the observation
+  projection back at `fail`;
+- the validation-order case drops `C`'s order at the first splice.
+
+This is stated, not proved against the runtime.
+
+Whether this becomes one physical record per relation (seen, order
+residual, baseline) is an **implementation hypothesis, not a result**:
+- `seen` is already derivable from `(C, κ, Δ)`;
+- `Δ` need not be a per-relation field (it can be sparse, and transient on
+  the splice path);
+- the baseline may already live in the runtime's edge version.
+
+That is the next stage's question (G-refinement, §13).
 
 ---
 
@@ -1747,7 +1788,8 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | (gate) G-slots | asymptotic families of machines and representations | the slot counts `P`, `N` of `Rep d P N` are fixed outside the quantification over `d` (a family is `∀ d. Rep d P N` for constant `P`, `N`). Today this is a meta-condition: each theorem fixes `P`, `N`, but the types do not forbid a family with `P(d) = d`. No result of R2a depends on it (the upper bounds use one or two pointer slots; `BitsOnly` forbids carrying `S` in the slots). It must be made formal before any comparison of families of machines as `d` grows | definition | — | before L-T2.12 |
 | (gate) G-identity **(closed 2026-12-10, `Identity.lean`, `GIdentity.lean`)** | `M_linked`, H-ord | before the gate, a relation's identity in `M_R2a`/`M_R2b` was its read-order position, so rank access was free and the model was `M_ranked`/`M_dense` by construction. Closed by: (1) relation identity in R2 is opaque, a type with equality only (the grep gate `formal/gid-gate.sh` checks the generic files); (2) the read order is an explicit object (`Frontier`), `rankOf`/`head`/`next` its meta-functions; (3) no strategy obtains a rank except through `rankAccess` or traversal: only `rank` answers a position (`ans_pos`, `sem_pos`), and a run legal on `M_linked` reads no rank and makes no `jump` (GID-T1: `gid_t1_a`, `gid_t1_b`); (4) L-T2.1 – L-T2.11 hold over opaque identities, and the calibration `R = Fin d` recovers the positional `Q∃`, `Q_first`, regions, `dom`, the reference and L-T2.1 (`R2a/Calibration.lean`); (5) L-T2.10 pays ≤ k rank reads on `M_ranked`, and its walk is not legal on `M_linked` (`setWalk_ranked`, `setWalk_not_linked`); (6) no bound for ordering a sparse Set on `M_linked` is claimed (H-ord); (7) R4-T4's dual-order necessity is stated over the same opaque identities (`t4_orders`, `t4_residual`) | definition | — | before H-ord or L-T2.12 |
 | (gate) G-representation **(GR-T1 to GR-T5 proved, `R4/Trial.lean`)** | R4-T1, R4-T4; base `(C, κ)` with `κ = |T|` the tracking cursor | the residual an open execution needs beyond `C` and the cursor (§10.1). `Aligned(C, T)` (prefix) and `ResidualFree(C, κ, T)` coincide at `κ = |T|` (GR-T1); the first out-of-order or new first read breaks alignment, reads never restore it, and any residual sufficient over `(C, κ)` separates a diverged state from the aligned one with the same base (GR-T2, `|T| ≤ |C|`); the canonical residual (`T` after its longest common prefix with `C`) with `(phase, C, κ)` is sufficient (GR-T3) and every sufficient residual is injective in `T` at fixed `(C, κ)` (GR-T4); `start`, `read`, `ok`, `fail`, `unlink`, `dispose` maintain it, `fail` keeps it as a set, `unlink` re-normalizes and can empty it (GR-T5). Classes A, B, C named; none chosen on cost; maintenance cost not claimed (G-compute) | semantic + abstraction soundness | — | before any claim on the cost of keeping both orders |
-| (not admitted) H-vcomp | R4-T3, R4-T4, G-representation | reformulated: order membership and the live baseline (`B = v_T` on `T`, `v_S` on `C \ T`, R4-T3's `RM.base` while running) share one first-read transition and have different boundary projections: at `fail` the order dies and `B` stays as the failure baseline on `C ∪ T`; at `ok` `T` becomes `C` and `B` is kept on `T`. Not an independent product. Open step: carry `B` (or the stale set `D`) on `Tr` and prove it there | — | — | hypothesis; next after G-representation |
+| H-vcomp **(HVC-T1 to HVC-T5 proved, `R4/VComp.lean`)** | R4-T3, G-representation | order and versions form a reduced product with the first read as shared coordinate (§10.1): membership in `T` selects the live baseline (`v_T` on `T`, `v_S` on `C \ T`), no tag (HVC-T1); a first read replaces exactly that baseline, a re-read nothing (HVC-T2); `fail` keeps the baseline list unchanged as `v_F` and drops its provenance (HVC-T3); `ok` commits `B` restricted to `T` (HVC-T4); the joint evidence `(Tr, D, fresh)` represents R4-T3's evidence, is sufficient, and its reachable states satisfy compatibility (a stale relation is live) (HVC-T5); `unlink` re-normalizes the order residual without rolling the baseline back (`unlink_keeps_baseline`, admissible). Not shown: every compatible pair reachable | semantic + abstraction soundness | a reachable state with a live `v_S` on `T` | general |
+| (gate) G-refinement | the runtime's `nextDep`/`prevDep`, cursor, `Edge.ver`, `gen`, `witness` | which parts of the joint evidence the runtime's fields already encode, and exactly which coordinate is missing (the two deviations predict: `C`'s order after the first splice, and the observation baseline at `fail`). Hypothesis, not claimed: no new persistent field is needed (`κ` is the cursor, `B` the edge version, `Δ` transient on the splice path), and `gen` becomes removable | definition + refinement | — | before the runtime repair |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
 | (deferred) R4 | — | product soundness and componentwise transitions (§10) | abstraction soundness | — | after R2 |
 
@@ -1777,8 +1819,10 @@ Phase 0 is accepted. No library choice is made here. For each item:
    row): R2 is stated over opaque identities, with the positional model as a
    calibration instance, and R4-T4 over the same identities. Next is
    G-representation: GR-T1 to GR-T5 proved (the residual beyond `C` and
-   the cursor; no class chosen on cost). Next is H-vcomp, reformulated, on
-   that representation. H-ord is not claimed.
+   the cursor; no class chosen on cost). H-vcomp: HVC-T1 to HVC-T5 proved
+   (order and versions as a reduced product over the first read). Next is
+   G-refinement against the runtime's fields, then the repair. H-ord is not
+   claimed.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
 `M_dense` name machines.)
