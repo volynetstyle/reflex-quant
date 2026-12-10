@@ -32,6 +32,15 @@ let active: Node | null = null;
 /** Last accepted edge of the running pass; saved with `active` on nesting. */
 let cursor: Edge | null = null;
 /**
+ * Prototype (GRF-T6): a running watcher's committed order, saved at its run's
+ * first `miss` as edge, version pairs; null while the run is aligned. Saved
+ * with `active` on nesting. Success drops it: the list is the new frontier.
+ * Failure puts the list back in this order (`restore`).
+ */
+let journal: unknown[] | null = null;
+/** Prototype (F3): failed watchers whose run left a STALE mark; see check. */
+const judge = new WeakSet<Node>();
+/**
  * One LIFO work stack shared by all walks: sibling edges to resume (mark),
  * edges to climb back through (pull), and slot cells an indexed run displaced.
  * Every walk pops back to its own base before returning. Once the stack is
@@ -486,8 +495,14 @@ export function check(w: Node, flags: Flags): Flags {
   for (;;) {
     let e = w.firstDep;
 
-    // A watcher without an execution obligation has only committed edges.
-    if ((flags & Flag.Dirty) === 0) {
+    // Prototype (GRF-T6, F3): a STALE mark left by the failed run itself is
+    // judged by the edges, which hold what the run observed; the owed run
+    // (DIRTY) stays, and executes only on a change. Once only: a fresh mark
+    // after the failure restarts the pass as an ordinary wake (R2, F4).
+    const judged = (flags & Flag.Dirty) !== 0 && judge.delete(w);
+    let changed = false;
+
+    if ((flags & Flag.Dirty) === 0 || judged) {
       while (e !== null) {
         const s = e.from;
 
@@ -499,7 +514,8 @@ export function check(w: Node, flags: Flags): Flags {
             e = e.nextDep;
             continue;
           }
-        } else {
+        } else if (e.gen !== tentative) {
+          // A tentative edge's pending source only wakes: it is not pulled.
           pull(s);
 
           if (s.ver === e.ver) {
@@ -507,6 +523,7 @@ export function check(w: Node, flags: Flags): Flags {
             continue;
           }
         }
+        changed = true;
         w.flags |= Flag.Dirty;
         e = e.nextDep;
         break;
@@ -532,6 +549,8 @@ export function check(w: Node, flags: Flags): Flags {
     if (w.fn === null) return 0;
     flags = w.flags;
 
+    // A judged pass that found no change: the owed run stays, unexecuted.
+    if (judged && !changed && (flags & Flag.Stale) === 0) return flags & ~Flag.Dirty;
     if ((flags & Flag.Stale) === 0) return flags;
     w.flags = flags & ~Flag.Stale;
   }
@@ -570,6 +589,7 @@ export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
 export function exec(n: Node): void {
   const prev = active;
   const prevCursor = cursor;
+  const prevJournal = journal;
   const base = top;
 
   if (__STATS__) stats.runs++;
@@ -582,23 +602,31 @@ export function exec(n: Node): void {
   n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;
   active = n;
   cursor = null;
+  journal = null;
   let value: unknown;
 
   try {
     value = n.fn!(n.value);
   } catch (error) {
     const last = cursor as Edge | null;
+    const saved = journal;
+    // A STALE mark during the run is judged by the edges (F3, see check).
+    if ((n.flags & Flag.Stale) !== 0 && n.fn !== null) judge.add(n);
     active = prev;
     cursor = prevCursor;
+    journal = prevJournal;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
     n.flags = (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty : 0);
     fail(n, base, last);
+
+    if (saved !== null && n.fn !== null) restore(n, saved);
     throw error;
   }
   const last = cursor as Edge | null;
   active = prev;
   cursor = prevCursor;
+  journal = prevJournal;
   const f = n.flags;
 
   if (last !== null && last.from.witness === last) unindex(n, base);
@@ -707,6 +735,52 @@ function fail(n: Node, base: number, last: Edge | null): void {
     }
     e = after;
   }
+}
+
+/** The list of `c` as edge, version pairs, in order (GRF-T6 prototype). */
+function snapshot(c: Node): unknown[] {
+  const saved: unknown[] = [];
+
+  for (let e = c.firstDep; e !== null; e = e.nextDep) saved.push(e, e.ver);
+  return saved;
+}
+
+/**
+ * After a failed watcher run and `fail`: the edges the run started with, in
+ * their order then, followed by the edges it attached. Order only: an edge
+ * the run read keeps the version it observed (F3, HVC-T3); an edge a
+ * tracking marker overwrote gets its version back.
+ */
+function restore(n: Node, saved: unknown[]): void {
+  const live = new Set<Edge>();
+
+  for (let e = n.firstDep; e !== null; e = e.nextDep) live.add(e);
+
+  const order: Edge[] = [];
+
+  for (let i = 0; i < saved.length; i += 2) {
+    const e = saved[i] as Edge;
+
+    if (!live.has(e)) continue;
+    live.delete(e);
+    order.push(e);
+
+    if (e.ver === UNREAD || e.ver === SKIPPED) e.ver = saved[i + 1] as number;
+  }
+  for (let e = n.firstDep; e !== null; e = e.nextDep) if (live.has(e)) order.push(e);
+
+  let before: Edge | null = null;
+
+  for (const e of order) {
+    e.prevDep = before;
+
+    if (before !== null) before.nextDep = e;
+    else n.firstDep = e;
+    before = e;
+  }
+  if (before !== null) before.nextDep = null;
+  else n.firstDep = null;
+  n.lastDep = before;
 }
 
 /** Detach `n` from its sources for good; inside its own run, at its end. */
@@ -839,6 +913,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  * the two reads stays visible to the next validation.
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+  // Before the first move of a watcher's run: its committed order (GRF-T6).
+  if (journal === null && (c.flags & Flag.Watch) !== 0) journal = snapshot(c);
   // An indexed pass owns its cursor's source slot. Nested passes restore it.
   if (last !== null && last.from.witness === last)
     return slot(c, s, last, next);

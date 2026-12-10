@@ -460,11 +460,9 @@ describe("F3 with P3: a change during a failed run", () => {
     expect(runs).toBe(3);
   });
 
-  // Quant runs the watcher again here: it judges a committed source from the
-  // start of the run even after the run's first read has seen the change
-  // (research/REPORT.md, "Change during a failed watcher run"). `it.fails`
-  // marks that deviation until the runtime changes.
-  it.fails("change, read, throw: the first read saw the change, so the cold watcher stays cold", () => {
+  // The STALE mark the run left is judged by the edges, which hold what the
+  // run observed (research/EVIDENCE-ALGEBRA.md, GRF-T4 and GRF-T6).
+  it("change, read, throw: the first read saw the change, so the cold watcher stays cold", () => {
     const t = signal(0);
     const s = signal(0);
     let runs = 0;
@@ -520,10 +518,9 @@ describe("F3 with P3: a change during a failed run", () => {
 // A failed run commits nothing, so the committed frontier keeps its read
 // order [t, a, b] even though the failed run read b before a. The next
 // delivery validates that frontier in that order (P4, D1, D7), so a's error
-// is the first error (F5). Quant validates in the failed run's order and
-// reports b's: a known runtime conformance gap (research/EVIDENCE-ALGEBRA.md
-// §10.1, R4-T4). `it.fails` marks it until the runtime changes.
-it.fails("failed watcher retry preserves committed validation order and first error (P4, D1, F5)", () => {
+// is the first error (F5). The failed run restores the order it moved
+// (research/EVIDENCE-ALGEBRA.md, R4-T4, GRF-T3 and GRF-T6).
+it("failed watcher retry preserves committed validation order and first error (P4, D1, F5)", () => {
   const t = signal(0);
   const x = signal(0);
   const y = signal(0);
