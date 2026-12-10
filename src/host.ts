@@ -2,7 +2,15 @@
 // cleanup, run), a FIFO queue for scheduled watchers, and batching.
 import { Flag, KEEP, TRIM } from "./graph";
 import type { Cleanup, Flags, Node, NodeFn } from "./graph";
-import { check, createNode, dispose, exec, onWake, untracked } from "./kernel";
+import {
+  check,
+  createNode,
+  dispose,
+  exec,
+  judge,
+  onWake,
+  untracked,
+} from "./kernel";
 
 /**
  * The queue: a ring of `mask + 1` slots, a power of two, holding the `size`
@@ -79,13 +87,22 @@ export function run(w: Node): void {
  * woke it, and they made it DIRTY: no check, no reload.
  */
 function deliver(w: Node, flags: Flags): void {
-  if (w.fn === null || (flags & Flag.Wake) === 0) {
+  // Prototype (F3): a failed run's own marks, without STALE, still call for
+  // a check (see kernel `check`). Signals that woke it since owe the run.
+  let judged = false;
+
+  if (judge.size !== 0 && judge.has(w)) {
+    if (w.fn === null || (flags & Flag.Wake) === Flag.Woken) judge.delete(w);
+    else judged = true;
+  }
+
+  if (w.fn === null || ((flags & Flag.Wake) === 0 && !judged)) {
     w.flags = flags;
     return;
   }
   w.flags = flags & ~Flag.Wake;
 
-  if ((flags & Flag.Stale) !== 0) {
+  if ((flags & Flag.Stale) !== 0 || judged) {
     try {
       if ((check(w, flags) & Flag.Dirty) === 0) return;
     } catch (error) {

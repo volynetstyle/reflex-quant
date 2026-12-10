@@ -38,8 +38,27 @@ let cursor: Edge | null = null;
  * Failure puts the list back in this order (`restore`).
  */
 let journal: unknown[] | null = null;
-/** Prototype (F3): failed watchers whose run left a STALE mark; see check. */
-const judge = new WeakSet<Node>();
+/**
+ * Prototype (F3): the edges through which a running watcher was marked,
+ * by watcher, until its run ends. A successful run drops them.
+ */
+const marks = new Map<Node, Edge[]>();
+/**
+ * Prototype (F3): a failed watcher's own marks, moved here at the failure
+ * boundary with its STALE cleared (HVC-T3). Without STALE they are still to
+ * be judged by the edges; STALE again means a later mark, an ordinary wake.
+ * Read by the host's delivery.
+ */
+export const judge: Map<Node, Set<Edge>> = new Map();
+
+/** Prototype (F3): record that `e` marked its running watcher. */
+function marked(e: Edge): void {
+  const n = e.to;
+  const list = marks.get(n);
+
+  if (list === undefined) marks.set(n, [e]);
+  else list.push(e);
+}
 /**
  * One LIFO work stack shared by all walks: sibling edges to resume (mark),
  * edges to climb back through (pull), and slot cells an indexed run displaced.
@@ -146,6 +165,8 @@ export function write(s: Node, value: unknown): boolean {
       // Running: it may not have read s yet, so versions decide. The write
       // is an obligation of its own (P5) that no marked cause covers.
       if ((f & Flag.Watch) !== 0) {
+        marked(e);
+
         if ((f & Flag.Stale) === 0) {
           n.flags = f | Flag.Stale;
           wake(n);
@@ -208,6 +229,7 @@ function mark(first: Edge): void {
       if (__STATS__) stats.marks++;
       // A watcher has no subscribers; the host deduplicates, so it is always told.
       if ((f & Flag.Watch) !== 0) {
+        if ((f & Flag.Busy) !== 0) marked(e);
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
@@ -491,18 +513,28 @@ function reopen(n: Node): void {
  */
 export function check(w: Node, flags: Flags): Flags {
   const tentative = (w.gen + 1) & CounterLimit.Mask;
+  // Prototype (F3): the failed run's own marks, judged when no later mark
+  // came (no STALE). A judged edge holds what the run observed: a pending
+  // source is brought up to date and compared, tentative or not. The owed
+  // run (DIRTY) stays; it executes only if a judged edge changed.
+  let causes: Set<Edge> | null = null;
+  let changed = false;
+
+  if (judge.size !== 0) {
+    const c = judge.get(w);
+
+    if (c !== undefined) {
+      judge.delete(w);
+
+      if ((flags & Flag.Stale) === 0) causes = c;
+    }
+  }
 
   for (;;) {
     let e = w.firstDep;
 
-    // Prototype (GRF-T6, F3): a STALE mark left by the failed run itself is
-    // judged by the edges, which hold what the run observed; the owed run
-    // (DIRTY) stays, and executes only on a change. Once only: a fresh mark
-    // after the failure restarts the pass as an ordinary wake (R2, F4).
-    const judged = (flags & Flag.Dirty) !== 0 && judge.delete(w);
-    let changed = false;
-
-    if ((flags & Flag.Dirty) === 0 || judged) {
+    // A watcher without an execution obligation has only committed edges.
+    if ((flags & Flag.Dirty) === 0) {
       while (e !== null) {
         const s = e.from;
 
@@ -514,8 +546,7 @@ export function check(w: Node, flags: Flags): Flags {
             e = e.nextDep;
             continue;
           }
-        } else if (e.gen !== tentative) {
-          // A tentative edge's pending source only wakes: it is not pulled.
+        } else {
           pull(s);
 
           if (s.ver === e.ver) {
@@ -523,7 +554,6 @@ export function check(w: Node, flags: Flags): Flags {
             continue;
           }
         }
-        changed = true;
         w.flags |= Flag.Dirty;
         e = e.nextDep;
         break;
@@ -534,6 +564,13 @@ export function check(w: Node, flags: Flags): Flags {
       if (__STATS__) stats.checks++;
 
       const s = e.from;
+
+      if (causes !== null && causes.has(e)) {
+        if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) !== 0) pull(s);
+        if (s.ver !== e.ver) changed = true;
+        e = e.nextDep;
+        continue;
+      }
 
       if (
         (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||
@@ -550,8 +587,9 @@ export function check(w: Node, flags: Flags): Flags {
     flags = w.flags;
 
     // A judged pass that found no change: the owed run stays, unexecuted.
-    if (judged && !changed && (flags & Flag.Stale) === 0)
-      return flags & ~Flag.Dirty;
+    if (causes !== null && (flags & Flag.Stale) === 0)
+      return changed ? flags : flags & ~Flag.Dirty;
+    causes = null;
     if ((flags & Flag.Stale) === 0) return flags;
     w.flags = flags & ~Flag.Stale;
   }
@@ -611,23 +649,33 @@ export function exec(n: Node): void {
   } catch (error) {
     const last = cursor as Edge | null;
     const saved = journal;
-    // A STALE mark during the run is judged by the edges (F3, see check).
-    if ((n.flags & Flag.Stale) !== 0 && n.fn !== null) judge.add(n);
+    const own = marks.size !== 0 ? marks.get(n) : undefined;
+
+    if (own !== undefined) marks.delete(n);
     active = prev;
-    cursor = prevCursor;
     journal = prevJournal;
+    cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
     n.flags = (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty : 0);
     fail(n, base, last);
 
     if (saved !== null && n.fn !== null) restore(n, saved);
+
+    // Failure projection (HVC-T3): the run's own marks become evidence to
+    // judge, and their STALE goes, so a later mark is told apart (F3, F4).
+    if (own !== undefined && n.fn !== null) {
+      judge.set(n, new Set(own));
+      n.flags &= ~Flag.Stale;
+    }
     throw error;
   }
   const last = cursor as Edge | null;
   active = prev;
-  cursor = prevCursor;
   journal = prevJournal;
+
+  if (marks.size !== 0) marks.delete(n);
+  cursor = prevCursor;
   const f = n.flags;
 
   if (last !== null && last.from.witness === last) unindex(n, base);

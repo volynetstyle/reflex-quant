@@ -515,12 +515,12 @@ describe("F3 with P3: a change during a failed run", () => {
   });
 
   // Three coordinates of the failure projection (research/EVIDENCE-ALGEBRA.md,
-  // HVC-T3, GRF-T4, GRF-T6). `it.fails` marks each until the runtime meets it.
+  // HVC-T3, GRF-T4, GRF-T6).
 
   // Time: the run's own mark is judged by what the run observed, but a mark
   // delivered after the failure is an ordinary wake of the cold watcher (F4,
   // R2), even through a computed that recomputes to the same value.
-  it.fails("post-fail wake is not absorbed by failed-run judgement", () => {
+  it("post-fail wake is not absorbed by failed-run judgement", () => {
     const t = signal(0);
     const s = signal(0);
     const u = signal(0);
@@ -548,7 +548,7 @@ describe("F3 with P3: a change during a failed run", () => {
   // A source first read by the failed run: its baseline is what the run
   // observed, and a change is a new version (P1), so a pending computed is
   // brought up to date and compared, not assumed changed.
-  it.fails("failed-only pending computed is judged, not assumed changed", () => {
+  it("failed-only pending computed is judged, not assumed changed", () => {
     const t = signal(0);
     const u = signal(0);
     const c = computed(() => read(u) > 5);
@@ -588,7 +588,7 @@ describe("F3 with P3: a change during a failed run", () => {
   // change before the run began wakes nothing (F3), even when the run's own
   // mark on another source is judged. A change during the run to such a
   // source stays owed (tested above).
-  it.fails("unread committed change from before the run is not owed after failure", () => {
+  it("unread committed change from before the run is not owed after failure", () => {
     const t = signal(0);
     const s = signal(0);
     const r = signal(0);
