@@ -27,7 +27,7 @@ const directory = path.join(root, ".cache/bench");
 const manifest = JSON.parse(readFileSync(path.join(directory, "manifest.json"), "utf8"));
 const compareMain = manifest["quant-main"] !== undefined;
 const references = ownOnly ? ["quant"] : ["quant", "reflex", "alien"];
-const runtimes = compareMain ? ["quant", "quant-main", "reflex", "alien"] : references;
+const runtimes = compareMain ? [...references.slice(0, 1), "quant-main", ...references.slice(1)] : references;
 const worker = path.join(root, "bench/worker.mjs");
 const selected = scenarios.filter((s) => only.test(s.id));
 if (selected.length === 0) throw new Error(`no workloads selected in ${suite}`);
