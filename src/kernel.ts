@@ -550,7 +550,8 @@ export function check(w: Node, flags: Flags): Flags {
     flags = w.flags;
 
     // A judged pass that found no change: the owed run stays, unexecuted.
-    if (judged && !changed && (flags & Flag.Stale) === 0) return flags & ~Flag.Dirty;
+    if (judged && !changed && (flags & Flag.Stale) === 0)
+      return flags & ~Flag.Dirty;
     if ((flags & Flag.Stale) === 0) return flags;
     w.flags = flags & ~Flag.Stale;
   }
@@ -767,7 +768,8 @@ function restore(n: Node, saved: unknown[]): void {
 
     if (e.ver === UNREAD || e.ver === SKIPPED) e.ver = saved[i + 1] as number;
   }
-  for (let e = n.firstDep; e !== null; e = e.nextDep) if (live.has(e)) order.push(e);
+  for (let e = n.firstDep; e !== null; e = e.nextDep)
+    if (live.has(e)) order.push(e);
 
   let before: Edge | null = null;
 
