@@ -29,4 +29,5 @@ import QuantEvidence.R4.T3
 import QuantEvidence.R4.T4
 import QuantEvidence.R4.Trial
 import QuantEvidence.R4.VComp
+import QuantEvidence.R4.Refine
 import QuantEvidence.GIdentity

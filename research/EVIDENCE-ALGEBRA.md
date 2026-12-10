@@ -1673,6 +1673,108 @@ residual, baseline) is an **implementation hypothesis, not a result**:
 
 That is the next stage's question (G-refinement, §13).
 
+**G-refinement (GRF-T1 to GRF-T4 proved, `R4/Refine.lean`).** The kernel is
+compared with the joint evidence through a **shadow**: one watcher over
+signal sources, with the fields its path touches:
+- the dependency list in its one physical order;
+- per edge, the source, `Edge.ver` and whether `gen` is the next generation
+  (tentative);
+- the cursor as a count;
+- the flags `Busy`, `Stale`, `Dirty`, `Woken`;
+- source versions, a source without subscribers not bumped.
+
+The shadow models these paths of `read`/`miss`: the hit, the repeat of the
+cursor's own source, the attach of an absent source, and the tail move. It
+also models `exec`, `fail`, the commit, `write`, and the run decision of
+`deliver`/`check`. Every other path (skip, near, lookup, index), `unlink`
+and `dispose` is left out. Generations are a bit, not a counter. `witness`
+is not a field: on this path the kernel never writes it for a watcher over
+signals. The probe below confirms it is null.
+
+- **GRF-T1** (`grf_t1`). On the hit path the list keeps its sources in
+  order and only the cursor moves: an aligned run carries no order state
+  beyond list and cursor. This is GR-T1 on the kernel, and why the stable
+  path is cheap.
+- **GRF-T2** (`grf_t2_hit`, `grf_t2_attach`). A first read stamps its edge
+  with the current version (HVC-T2's per-relation step) and leaves every
+  flag. In particular a `Stale` set by an earlier write survives the read
+  that observed the write.
+- **GRF-T3** (`grf_t3`, `grf_t3_no_refinement`), the splice collision.
+  Take committed `[a, b, c]` with `c` read first, and committed `[c, a, b]`
+  with `c` read first. Both are admissible and reach the same shadow state:
+  the tail move of `miss` puts `c` in front and leaves no marker. Yet they
+  are not indistinguishable (their `C` differs, which the decisions read
+  after a failure). So no evidence sufficient for the decisions is a
+  function of the kernel's state: `C`'s order is lost at the first splice,
+  not kept in another field. A probe of the current `src` (bundled, run
+  outside the repository) shows the two physical states equal: list
+  `c a b`, every `ver`, every `gen` offset, the flags, and `witness` null on
+  every source.
+
+  The swap example `[a, b]` vs `[b, a]` with `b` read first does not
+  collide: the skip path marks the passed edge `SKIPPED`, so one bit of the
+  move survives (also probed). Whether such markers could keep `C` in
+  general is not claimed; the tail path keeps nothing.
+- **GRF-T4** (`grf_t4`, `grf_t4_sanity`), the failure projection. History:
+  commit `[t, s]`, a change to `t`, then a run that reads `t`, sees `s`
+  change, reads `s` and throws. That is the `it.fails` F3 witness.
+  - Before and after `fail`, the edges' per-relation staleness (`ver` ≠ the
+    source's version) equals the reference's stale set: empty.
+  - The kernel still decides to run again, because `fail` sets `Dirty` and
+    keeps the node's `Stale` from the write, and `check` skips validation
+    under `Dirty`. The reference (`E3.due`, `RM.due`) says no.
+
+  With the change after the read, both say run. So the F3 gap is not a
+  missing coordinate: the per-relation coordinate is right in the edges. The
+  boundary decision reads a node-level bit that over-approximates `D`: it
+  is set by any write to a linked source during the run, and no first read
+  clears it.
+
+**GRF-T5, what each field carries** (from the code, the shadow and the
+probes; a classification, not a theorem):
+
+| field | carries | kind |
+|---|---|---|
+| cursor | `κ`, the accepted prefix | control state (free base) |
+| `nextDep`/`prevDep` | one physical order: `C` while aligned, `T` then the rest after a splice | semantic, lossy after the first marker-free move |
+| `Edge.ver` | the per-relation baseline (`v_C` until read, then `v_T`), plus the sentinels `UNREAD`, `SKIPPED`, `EXPIRED` | semantic + encoding bookkeeping |
+| `Edge.gen` vs node `gen` | committed or tentative: whether the relation was in `C` | provenance bookkeeping (set membership, not order) |
+| `witness` | a slot (indexed-pass addressing) or a computed's cause (R2 `Single`) | addressing / R2 evidence; null on the watcher-over-signals path |
+| `Busy` / `Dirty` | phase / the owed run (F4) | control state |
+| `Stale` / `Woken` | a wake: node-level, set by a write to any linked source | obligation, coarser than `D` (GRF-T4) |
+
+`gen`'s information in this table is the membership bit `s ∈ C`. Any
+representation that keeps `C` across the run has it. Removing `gen` is
+therefore an option for a repair that keeps `C`; it is not shown here.
+
+**GRF-T6, the repair obligation** (derived from GRF-T1 to GRF-T4 and HVC-T3;
+a specification for the repair, not a proof about one):
+
+1. **Order.** Keep enough to restore `C`'s order from the first splice that
+   leaves no marker until the boundary. GRF-T3 shows the current fields do
+   not, so some state must be added. GRF-T1 bounds where: the aligned path
+   needs none. At idle only `C`'s order and the set are needed
+   (`t4_idle_one_rank`). So once `fail` has restored `C`, the added state
+   can be transient: it lives only between the first splice and `ok`/`fail`.
+   A candidate is an undo journal of destructive moves, replayed at `fail`
+   and discarded at `ok`; where it lives (for example the shared work stack)
+   is open.
+2. **Failure projection.** At `fail`:
+   - restore `C`'s order;
+   - drop `T`'s order;
+   - keep the edges' current versions (first observations) as the retry
+     baseline: undoing the order is not undoing the observations (HVC-T3);
+   - keep the live set `C ∪ T`.
+3. **Obligation.** After a failed run, decide the next run from per-relation
+   staleness (an edge whose `ver` differs from its source), which the edges
+   already carry (GRF-T4), not from the node's `Stale` and `Dirty`. In the
+   witness this needs no new field. That it needs none in general is a
+   hypothesis.
+
+The hypothesis to test in the prototype: no new persistent field, transient
+order state only between the first splice and the boundary, and `gen`
+removable.
+
 ---
 
 ## 11. Stop-condition check
@@ -1789,7 +1891,7 @@ Phase 0 is accepted. No library choice is made here. For each item:
 | (gate) G-identity **(closed 2026-12-10, `Identity.lean`, `GIdentity.lean`)** | `M_linked`, H-ord | before the gate, a relation's identity in `M_R2a`/`M_R2b` was its read-order position, so rank access was free and the model was `M_ranked`/`M_dense` by construction. Closed by: (1) relation identity in R2 is opaque, a type with equality only (the grep gate `formal/gid-gate.sh` checks the generic files); (2) the read order is an explicit object (`Frontier`), `rankOf`/`head`/`next` its meta-functions; (3) no strategy obtains a rank except through `rankAccess` or traversal: only `rank` answers a position (`ans_pos`, `sem_pos`), and a run legal on `M_linked` reads no rank and makes no `jump` (GID-T1: `gid_t1_a`, `gid_t1_b`); (4) L-T2.1 – L-T2.11 hold over opaque identities, and the calibration `R = Fin d` recovers the positional `Q∃`, `Q_first`, regions, `dom`, the reference and L-T2.1 (`R2a/Calibration.lean`); (5) L-T2.10 pays ≤ k rank reads on `M_ranked`, and its walk is not legal on `M_linked` (`setWalk_ranked`, `setWalk_not_linked`); (6) no bound for ordering a sparse Set on `M_linked` is claimed (H-ord); (7) R4-T4's dual-order necessity is stated over the same opaque identities (`t4_orders`, `t4_residual`) | definition | — | before H-ord or L-T2.12 |
 | (gate) G-representation **(GR-T1 to GR-T5 proved, `R4/Trial.lean`)** | R4-T1, R4-T4; base `(C, κ)` with `κ = |T|` the tracking cursor | the residual an open execution needs beyond `C` and the cursor (§10.1). `Aligned(C, T)` (prefix) and `ResidualFree(C, κ, T)` coincide at `κ = |T|` (GR-T1); the first out-of-order or new first read breaks alignment, reads never restore it, and any residual sufficient over `(C, κ)` separates a diverged state from the aligned one with the same base (GR-T2, `|T| ≤ |C|`); the canonical residual (`T` after its longest common prefix with `C`) with `(phase, C, κ)` is sufficient (GR-T3) and every sufficient residual is injective in `T` at fixed `(C, κ)` (GR-T4); `start`, `read`, `ok`, `fail`, `unlink`, `dispose` maintain it, `fail` keeps it as a set, `unlink` re-normalizes and can empty it (GR-T5). Classes A, B, C named; none chosen on cost; maintenance cost not claimed (G-compute) | semantic + abstraction soundness | — | before any claim on the cost of keeping both orders |
 | H-vcomp **(HVC-T1 to HVC-T5 proved, `R4/VComp.lean`)** | R4-T3, G-representation | order and versions form a reduced product with the first read as shared coordinate (§10.1): membership in `T` selects the live baseline (`v_T` on `T`, `v_S` on `C \ T`), no tag (HVC-T1); a first read replaces exactly that baseline, a re-read nothing (HVC-T2); `fail` keeps the baseline list unchanged as `v_F` and drops its provenance (HVC-T3); `ok` commits `B` restricted to `T` (HVC-T4); the joint evidence `(Tr, D, fresh)` represents R4-T3's evidence, is sufficient, and its reachable states satisfy compatibility (a stale relation is live) (HVC-T5); `unlink` re-normalizes the order residual without rolling the baseline back (`unlink_keeps_baseline`, admissible). Not shown: every compatible pair reachable | semantic + abstraction soundness | a reachable state with a live `v_S` on `T` | general |
-| (gate) G-refinement | the runtime's `nextDep`/`prevDep`, cursor, `Edge.ver`, `gen`, `witness` | which parts of the joint evidence the runtime's fields already encode, and exactly which coordinate is missing (the two deviations predict: `C`'s order after the first splice, and the observation baseline at `fail`). Hypothesis, not claimed: no new persistent field is needed (`κ` is the cursor, `B` the edge version, `Δ` transient on the splice path), and `gen` becomes removable | definition + refinement | — | before the runtime repair |
+| (gate) G-refinement **(GRF-T1 to GRF-T4 proved, `R4/Refine.lean`)** | a shadow of the kernel for one watcher over signals (list order, `Edge.ver`, tentative `gen` bit, cursor, `Busy`/`Stale`/`Dirty`/`Woken`; hit, repeat, attach, tail move; `exec`, `fail`, commit, `write`, `deliver`/`check`) | the aligned path needs no order state beyond list and cursor (GRF-T1); a first read stamps the edge and leaves the flags (GRF-T2); committed `[a, b, c]` and `[c, a, b]` with `c` read first reach one shadow state, are not indistinguishable, so no sufficient evidence is a function of the kernel's state (GRF-T3; the real kernel's states probed equal, `witness` null); in the F3 witness the edges' staleness equals the reference's (empty) while the kernel's flags decide to run again (GRF-T4). GRF-T5 (field classification) and GRF-T6 (repair obligation) are specification text (§10.1) | refinement | — | before the runtime repair |
 | (gate) G-compute | `Ord(S)` claims | the probe model charges probes only; strategy-internal work (sorting, heap maintenance) is free in it. A claim such as `Ord(S) = O(k log k)`, or the open `O(k)` question for integer ranks, needs a computation-cost layer: a RAM charge on strategy steps, or the todo as a data structure with charged operations | definition | — | before any `Ord(S)` bound is stated as a theorem |
 | (deferred) R4 | — | product soundness and componentwise transitions (§10) | abstraction soundness | — | after R2 |
 
@@ -1820,8 +1922,12 @@ Phase 0 is accepted. No library choice is made here. For each item:
    calibration instance, and R4-T4 over the same identities. Next is
    G-representation: GR-T1 to GR-T5 proved (the residual beyond `C` and
    the cursor; no class chosen on cost). H-vcomp: HVC-T1 to HVC-T5 proved
-   (order and versions as a reduced product over the first read). Next is
-   G-refinement against the runtime's fields, then the repair. H-ord is not
+   (order and versions as a reduced product over the first read).
+   G-refinement: GRF-T1 to GRF-T4 proved on a kernel shadow. Both runtime
+   gaps are localized: `C`'s order is lost at a marker-free splice, and the
+   failure decision reads a node bit instead of per-relation staleness.
+   Next is a prototype against the GRF-T6 obligation (the runtime freeze
+   still holds; a prototype needs the user's decision). H-ord is not
    claimed.
 
 (`M_R1`, `M_R2a`, `M_R2b` name semantic models; `M_linked`, `M_ranked` and
