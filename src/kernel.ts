@@ -32,11 +32,12 @@ let active: Node | null = null;
 /** Last accepted edge of the running pass; saved with `active` on nesting. */
 let cursor: Edge | null = null;
 /**
- * Prototype (GRF-T6): a running watcher's list as edge, version pairs, saved
- * before the run first destroys part of it: a move, or a tracking marker over
- * a version (`keep`). Attaching destroys nothing. Null while the committed
- * edges still stand in their order. Saved with `active` on nesting; success
- * drops it, failure puts the order back (`restore`).
+ * Prototype (GRF-T6): the inverse of what a running watcher's tracking did to
+ * its list, as pairs: an edge and its predecessor before a move, or an edge
+ * and its version before a tracking marker overwrote it (a number). Attaching
+ * destroys nothing and is not logged. Null until the first such step. Saved
+ * around a watcher's run (`execWatcher`); success drops it, failure replays it
+ * backwards (`rewind`).
  */
 let journal: unknown[] | null = null;
 /**
@@ -704,13 +705,13 @@ export function execWatcher(w: Node): void {
   try {
     exec(w);
   } catch (error) {
-    const saved = journal;
     const causes = own.length === base ? null : takeOwn(w, base, true);
     journal = prevJournal;
 
-    // `exec` has run `fail` by now: only committed and read edges are left.
+    // `exec` has run `fail` (and `rewind`) by now: the committed edges are
+    // back in their order, with the failed-only ones among them.
     if (w.fn !== null) {
-      restore(w, saved);
+      partition(w);
 
       // Failure projection (HVC-T3): the run's own marks become evidence to
       // judge, and their STALE goes, so a later mark is told apart (F3, F4).
@@ -807,6 +808,10 @@ function disposed(n: Node, value: unknown): void {
  * edges earlier failed runs left behind.
  */
 function fail(n: Node, base: number, last: Edge | null): void {
+  // Prototype (GRF-T6): a watcher's run that destroyed part of its order
+  // undoes that first; the edges removed below then stand at the end.
+  if (journal !== null && (n.flags & Flag.Watch) !== 0 && n.fn !== null)
+    last = rewind(n, base, last);
   if (last !== null && last.from.witness === last) unindex(n, base);
 
   if (n.fn === null) return detach(n);
@@ -832,64 +837,140 @@ function fail(n: Node, base: number, last: Edge | null): void {
   }
 }
 
-/** Save the list of a watcher's run before it destroys part of it (GRF-T6). */
-function keep(c: Node): void {
-  if (journal !== null || (c.flags & Flag.Watch) === 0) return;
-
-  journal = [];
-
-  for (let e = c.firstDep; e !== null; e = e.nextDep) journal.push(e, e.ver);
+/** Log that a watcher's `e` is about to move: its predecessor now (GRF-T6). */
+function moved(c: Node, e: Edge): void {
+  if ((c.flags & Flag.Watch) !== 0) (journal ??= []).push(e, e.prevDep);
 }
 
 /**
- * After a failed watcher run and `fail`: the committed edges in the order the
- * run started with, then the failed-only ones (tentative) as they stand.
- * Order only: an edge the run read keeps the version it observed (F3,
- * HVC-T3); an edge a tracking marker overwrote gets its version back. With
- * nothing saved, the committed edges are in order already.
+ * Log the inverse of a watcher's `skip` (GRF-T6), in the order it acts: the
+ * first time, `next` is marked SKIPPED and `e` moves; again, `next` goes to
+ * the end (and becomes UNREAD there inside a marked suffix), then `e` moves
+ * unless it was right behind `next`.
  */
-function restore(n: Node, saved: unknown[] | null): void {
-  const tentative = (n.gen + 1) & CounterLimit.Mask;
+function skipped(c: Node, next: Edge, e: Edge): void {
+  const log = (journal ??= []);
 
-  if (saved === null) {
-    // Only an edge attached before a committed one needs a move.
-    let e = n.firstDep;
-
-    while (e !== null && e.gen !== tentative) e = e.nextDep;
-    while (e !== null && e.gen === tentative) e = e.nextDep;
-
-    if (e === null) return;
+  if (next.ver !== SKIPPED) {
+    log.push(next, next.ver);
+    log.push(e, e.prevDep);
+    return;
   }
+  log.push(next, next.prevDep);
+
+  if (c.lastDep!.ver === UNREAD) log.push(next, next.ver);
+
+  if (e !== next.nextDep) log.push(e, e.prevDep);
+}
+
+/**
+ * Log the versions UNREAD is about to overwrite on a watcher's list, from `e`
+ * to the end (GRF-T6): a marked suffix (`begin`) or an index (`index`).
+ */
+function overwritten(c: Node, e: Edge | null): void {
+  if ((c.flags & Flag.Watch) === 0) return;
+
+  const log = (journal ??= []);
+
+  for (; e !== null; e = e.nextDep) log.push(e, e.ver);
+}
+
+/**
+ * The start of a failed watcher run's `fail`: replay the journal backwards.
+ * Attaching inserts and no step of a run removes, so undoing the last step
+ * first gives every earlier one the list it left, give or take inserted
+ * edges, which are tentative. A version comes back only over a marker: an
+ * edge the run read keeps what it observed (F3, HVC-T3). The edges `fail`
+ * removes, tentative and unread after the cursor, can be a step's anchor, so
+ * they are found first and moved to the end; the new `last` is the edge
+ * before them, which `fail` removes after.
+ */
+function rewind(n: Node, base: number, last: Edge | null): Edge | null {
+  if (last !== null && last.from.witness === last) unindex(n, base);
+
+  const log = journal!;
+  journal = null;
+
+  const tentative = (n.gen + 1) & CounterLimit.Mask;
+  const doomed: Edge[] = [];
+
+  for (
+    let e = last === null ? n.firstDep : last.nextDep;
+    e !== null;
+    e = e.nextDep
+  )
+    if (e.gen === tentative) doomed.push(e);
+
+  for (let i = log.length - 2; i >= 0; i -= 2) {
+    const e = log[i] as Edge;
+    const x = log[i + 1] as Edge | null | number;
+
+    if (typeof x === "number") {
+      if (e.ver === UNREAD || e.ver === SKIPPED) e.ver = x;
+    } else place(n, e, x);
+  }
+  for (const e of doomed) place(n, e, n.lastDep);
+
+  return doomed.length === 0 ? n.lastDep : doomed[0]!.prevDep;
+}
+
+/** Put `e`, an edge of `n`, right after `p`, or first when `p` is null. */
+function place(n: Node, e: Edge, p: Edge | null): void {
+  if (e.prevDep === p && (p !== null || n.firstDep === e)) return;
+
+  const before = e.prevDep;
+  const after = e.nextDep;
+
+  if (before !== null) before.nextDep = after;
+  else n.firstDep = after;
+
+  if (after !== null) after.prevDep = before;
+  else n.lastDep = before;
+
+  const next = p === null ? n.firstDep : p.nextDep;
+  e.prevDep = p;
+  e.nextDep = next;
+
+  if (p !== null) p.nextDep = e;
+  else n.firstDep = e;
+
+  if (next !== null) next.prevDep = e;
+  else n.lastDep = e;
+}
+
+/**
+ * After a failed watcher run: the failed-only edges (tentative) behind the
+ * committed ones, each part in its order. A committed source is then judged
+ * before any relation only the failed run has (D1).
+ */
+function partition(n: Node): void {
+  const tentative = (n.gen + 1) & CounterLimit.Mask;
+  let e = n.firstDep;
+
+  // Only an edge attached before a committed one needs a move.
+  while (e !== null && e.gen !== tentative) e = e.nextDep;
+  while (e !== null && e.gen === tentative) e = e.nextDep;
+
+  if (e === null) return;
+
   const order: Edge[] = [];
 
-  if (saved === null) {
-    for (let e = n.firstDep; e !== null; e = e.nextDep)
-      if (e.gen !== tentative) order.push(e);
-  } else {
-    // A run and `fail` remove no committed edge: all are still listed.
-    for (let i = 0; i < saved.length; i += 2) {
-      const e = saved[i] as Edge;
+  for (e = n.firstDep; e !== null; e = e.nextDep)
+    if (e.gen !== tentative) order.push(e);
 
-      if (e.gen === tentative) continue;
-      order.push(e);
-
-      if (e.ver === UNREAD || e.ver === SKIPPED) e.ver = saved[i + 1] as number;
-    }
-  }
-  for (let e = n.firstDep; e !== null; e = e.nextDep)
+  for (e = n.firstDep; e !== null; e = e.nextDep)
     if (e.gen === tentative) order.push(e);
 
   let before: Edge | null = null;
 
-  for (const e of order) {
-    e.prevDep = before;
+  for (const x of order) {
+    x.prevDep = before;
 
-    if (before !== null) before.nextDep = e;
-    else n.firstDep = e;
-    before = e;
+    if (before !== null) before.nextDep = x;
+    else n.firstDep = x;
+    before = x;
   }
-  if (before !== null) before.nextDep = null;
-  else n.firstDep = null;
+  before!.nextDep = null;
   n.lastDep = before;
 }
 
@@ -936,7 +1017,7 @@ function detach(n: Node): void {
 export function index(c: Node, next: Edge | null): void {
   if (__STATS__) stats.indexes++;
 
-  keep(c);
+  overwritten(c, next);
 
   let unread = false;
 
@@ -1062,7 +1143,7 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     if (e.from === s) {
       if (__STATS__) stats.tails++;
 
-      keep(c);
+      moved(c, e);
       e.ver = s.ver;
       cursor = e;
       return moveDep(c, e, last, next);
@@ -1125,9 +1206,10 @@ function near(
  * tail scan in `miss` finds it if it is read after all.
  */
 function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
-  keep(c);
   e.ver = s.ver;
   cursor = e;
+
+  if ((c.flags & Flag.Watch) !== 0) skipped(c, next, e);
 
   if (next.ver === SKIPPED) return skipDep(c, last, next, e);
 
@@ -1154,6 +1236,7 @@ function lookup(
   if (found !== null && found !== undefined) {
     if (found.ver === SKIPPED) {
       if (__STATS__) stats.moves++;
+      moved(c, found);
       found.ver = s.ver;
       cursor = found;
       return moveDep(c, found, last, next!);
@@ -1235,7 +1318,7 @@ function begin(c: Node, e: Edge, first: Edge | null, next: Edge | null): void {
 
   if (__STATS__) stats.sweeps++;
 
-  keep(c);
+  overwritten(c, next);
 
   for (let u: Edge | null = next; u !== null; u = u.nextDep) {
     if (__STATS__) stats.indexed++;
@@ -1263,6 +1346,7 @@ function take(
   if (__STATS__) stats.moves++;
 
   e.ver = s.ver;
+  moved(c, e);
   moveDep(c, e, last, next!);
   cursor = e;
 }
