@@ -257,7 +257,7 @@ export const mutants = [
   ["journal-no-sweep", "a suffix sweep keeps the versions it marks over",
     [K, "  if (__STATS__) stats.sweeps++;\n  keep(c);", "  if (__STATS__) stats.sweeps++;"]],
   ["journal-no-partition", "a failed-only relation attached mid-list moves behind the committed ones (D1)",
-    [K, "    if (w.fn !== null) restore(w, saved);", "    if (saved !== null && w.fn !== null) restore(w, saved);"]],
+    [K, "      restore(w, saved);", "      if (saved !== null) restore(w, saved);"]],
 ];
 
 /**

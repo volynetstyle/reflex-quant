@@ -40,10 +40,10 @@ let cursor: Edge | null = null;
  */
 let journal: unknown[] | null = null;
 /**
- * Prototype (F3): the edges through which a running watcher was marked,
- * by watcher, until its run ends. A successful run drops them.
+ * Prototype (F3): edges that marked a running watcher, until its run ends
+ * (`takeOwn`). A run nested inside another leaves the outer one's in place.
  */
-const marks = new Map<Node, Edge[]>();
+const own: Edge[] = [];
 /**
  * Prototype (F3): a failed watcher's own marks, moved here at the failure
  * boundary with its STALE cleared (HVC-T3). Without STALE they are still to
@@ -52,14 +52,6 @@ const marks = new Map<Node, Edge[]>();
  */
 export const judge: Map<Node, Set<Edge>> = new Map();
 
-/** Prototype (F3): record that `e` marked its running watcher. */
-function marked(e: Edge): void {
-  const n = e.to;
-  const list = marks.get(n);
-
-  if (list === undefined) marks.set(n, [e]);
-  else list.push(e);
-}
 /**
  * One LIFO work stack shared by all walks: sibling edges to resume (mark),
  * edges to climb back through (pull), and slot cells an indexed run displaced.
@@ -166,7 +158,7 @@ export function write(s: Node, value: unknown): boolean {
       // Running: it may not have read s yet, so versions decide. The write
       // is an obligation of its own (P5) that no marked cause covers.
       if ((f & Flag.Watch) !== 0) {
-        marked(e);
+        own.push(e);
 
         if ((f & Flag.Stale) === 0) {
           n.flags = f | Flag.Stale;
@@ -230,7 +222,7 @@ function mark(first: Edge): void {
       if (__STATS__) stats.marks++;
       // A watcher has no subscribers; the host deduplicates, so it is always told.
       if ((f & Flag.Watch) !== 0) {
-        if ((f & Flag.Busy) !== 0) marked(e);
+        if ((f & Flag.Busy) !== 0) own.push(e);
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
@@ -647,28 +639,16 @@ export function exec(n: Node): void {
     value = n.fn!(n.value);
   } catch (error) {
     const last = cursor as Edge | null;
-    const own = marks.size !== 0 ? marks.get(n) : undefined;
-
-    if (own !== undefined) marks.delete(n);
     active = prev;
     cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
     n.flags = (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty : 0);
     fail(n, base, last);
-
-    // Failure projection (HVC-T3): the run's own marks become evidence to
-    // judge, and their STALE goes, so a later mark is told apart (F3, F4).
-    if (own !== undefined && n.fn !== null) {
-      judge.set(n, new Set(own));
-      n.flags &= ~Flag.Stale;
-    }
     throw error;
   }
   const last = cursor as Edge | null;
   active = prev;
-
-  if (marks.size !== 0) marks.delete(n);
   cursor = prevCursor;
   const f = n.flags;
 
@@ -693,24 +673,56 @@ export function exec(n: Node): void {
 }
 
 /**
- * A watcher's run: `exec`, inside the order journal a failure needs
- * (GRF-T6). Only the host calls it, so a computed's run carries none of it.
+ * A watcher's run: `exec`, with the transient evidence a failure needs
+ * around it (GRF-T6, F3). Only the host calls it, so a computed's run carries
+ * none of it.
  */
 export function execWatcher(w: Node): void {
   const prevJournal = journal;
+  const base = own.length;
   journal = null;
 
   try {
     exec(w);
   } catch (error) {
     const saved = journal;
+    const causes = own.length === base ? null : takeOwn(w, base, true);
     journal = prevJournal;
 
     // `exec` has run `fail` by now: only committed and read edges are left.
-    if (w.fn !== null) restore(w, saved);
+    if (w.fn !== null) {
+      restore(w, saved);
+
+      // Failure projection (HVC-T3): the run's own marks become evidence to
+      // judge, and their STALE goes, so a later mark is told apart (F3, F4).
+      if (causes !== null) {
+        judge.set(w, causes);
+        w.flags &= ~Flag.Stale;
+      }
+    }
     throw error;
   }
   journal = prevJournal;
+
+  if (own.length !== base) takeOwn(w, base, false);
+}
+
+/**
+ * Remove the marks of `w` collected since `base`, returning them if asked;
+ * those of watchers whose runs are still open stay.
+ */
+function takeOwn(w: Node, base: number, collect: boolean): Set<Edge> | null {
+  let mine: Set<Edge> | null = null;
+  let kept = base;
+
+  for (let i = base; i < own.length; i++) {
+    const e = own[i]!;
+
+    if (e.to !== w) own[kept++] = e;
+    else if (collect) (mine ??= new Set()).add(e);
+  }
+  own.length = kept;
+  return mine;
 }
 
 /**
