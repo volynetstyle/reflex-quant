@@ -16,7 +16,7 @@ import { assertEquivalent, integer, option, pairedRatio, pool, PROTOCOL, randomO
 
 const root = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
-const { name: suite, scenarios } = suiteOf(args);
+const { name: suite, scenarios, quantOnly: ownOnly = false } = suiteOf(args);
 const rounds = integer(option(args, "--rounds", 9), "--rounds");
 const seed = integer(option(args, "--seed", 0x2545f491), "--seed", 0, 0xffffffff);
 const only = new RegExp(option(args, "--only", "."));
@@ -26,7 +26,7 @@ if (!outFile.endsWith(".json")) throw new Error("--out must end in .json (the Ma
 const directory = path.join(root, ".cache/bench");
 const manifest = JSON.parse(readFileSync(path.join(directory, "manifest.json"), "utf8"));
 const compareMain = manifest["quant-main"] !== undefined;
-const references = ["quant", "reflex", "alien"];
+const references = ownOnly ? ["quant"] : ["quant", "reflex", "alien"];
 const runtimes = compareMain ? ["quant", "quant-main", "reflex", "alien"] : references;
 const worker = path.join(root, "bench/worker.mjs");
 const selected = scenarios.filter((s) => only.test(s.id));
@@ -87,9 +87,11 @@ const rows = selected.map((s) => {
     .map((name) => [name, pairedRatio(row.quant.rounds, row[name].rounds)]));
   // Historical consumers use ratios of medians. Keep them explicitly separate
   // from the median of within-round ratios used by the new report.
-  row.quantVsBest = row.quant.median / Math.min(row.reflex.median, row.alien.median);
-  row.quantVsReflex = row.quant.median / row.reflex.median;
-  row.quantVsAlien = row.quant.median / row.alien.median;
+  if (!ownOnly) {
+    row.quantVsBest = row.quant.median / Math.min(row.reflex.median, row.alien.median);
+    row.quantVsReflex = row.quant.median / row.reflex.median;
+    row.quantVsAlien = row.quant.median / row.alien.median;
+  }
   if (compareMain) row.mainComparison = { ...row.comparisons["quant-main"], quant: row.quant.rounds, main: row["quant-main"].rounds };
   return row;
 });

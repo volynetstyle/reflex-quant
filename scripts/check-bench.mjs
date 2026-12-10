@@ -16,6 +16,7 @@ const smoke = {
   scaling: "^shuffle@16$",
   topologies: "^topo\\.profile-chain$",
   tradeoffs: "^swaps@1$",
+  repair: "^aligned\\.hit-repeat$",
 };
 for (const [suite, cell] of Object.entries(smoke)) {
   run("bench/run.mjs", ["--suite", suite, "--verify-only", ...(args.includes("--smoke") ? ["--only", cell] : [])]);
