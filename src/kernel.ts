@@ -35,11 +35,16 @@ let cursor: Edge | null = null;
  * Prototype (GRF-T6): the inverse of what a running watcher's tracking did to
  * its list, as pairs: an edge and its predecessor before a move, or an edge
  * and its version before a tracking marker overwrote it (a number). Attaching
- * destroys nothing and is not logged. Null until the first such step. Saved
- * around a watcher's run (`execWatcher`); success drops it, failure replays it
- * backwards (`rewind`).
+ * destroys nothing and is not logged. One stack for all runs, never shrunk,
+ * so a run allocates nothing once it has grown: the innermost open watcher
+ * run owns the entries from `opened` to `logged`; success drops them, failure
+ * replays them backwards (`rewind`).
  */
-let journal: unknown[] | null = null;
+const journal: unknown[] = [];
+/** Entries of `journal` in use. */
+let logged = 0;
+/** Where the innermost open watcher run's entries start. */
+let opened = 0;
 /**
  * Prototype (F3): edges that marked a running watcher, until its run ends
  * (`takeOwn`). A run nested inside another leaves the outer one's in place.
@@ -698,15 +703,16 @@ export function exec(n: Node): void {
  * none of it.
  */
 export function execWatcher(w: Node): void {
-  const prevJournal = journal;
+  const prevOpened = opened;
   const base = own.length;
-  journal = null;
+  opened = logged;
 
   try {
     exec(w);
   } catch (error) {
     const causes = own.length === base ? null : takeOwn(w, base, true);
-    journal = prevJournal;
+    drop(opened);
+    opened = prevOpened;
 
     // `exec` has run `fail` (and `rewind`) by now: the committed edges are
     // back in their order, with the failed-only ones among them.
@@ -722,7 +728,8 @@ export function execWatcher(w: Node): void {
     }
     throw error;
   }
-  journal = prevJournal;
+  drop(opened);
+  opened = prevOpened;
 
   if (own.length !== base) takeOwn(w, base, false);
 }
@@ -810,7 +817,7 @@ function disposed(n: Node, value: unknown): void {
 function fail(n: Node, base: number, last: Edge | null): void {
   // Prototype (GRF-T6): a watcher's run that destroyed part of its order
   // undoes that first; the edges removed below then stand at the end.
-  if (journal !== null && (n.flags & Flag.Watch) !== 0 && n.fn !== null)
+  if (logged !== opened && (n.flags & Flag.Watch) !== 0 && n.fn !== null)
     last = rewind(n, base, last);
   if (last !== null && last.from.witness === last) unindex(n, base);
 
@@ -839,7 +846,18 @@ function fail(n: Node, base: number, last: Edge | null): void {
 
 /** Log that a watcher's `e` is about to move: its predecessor now (GRF-T6). */
 function moved(c: Node, e: Edge): void {
-  if ((c.flags & Flag.Watch) !== 0) (journal ??= []).push(e, e.prevDep);
+  if ((c.flags & Flag.Watch) !== 0) note(e, e.prevDep);
+}
+
+/** Push one journal entry. */
+function note(e: Edge, inverse: Edge | null | number): void {
+  journal[logged++] = e;
+  journal[logged++] = inverse;
+}
+
+/** Drop the journal entries from `start` on, letting go of their edges. */
+function drop(start: number): void {
+  while (logged > start) journal[--logged] = null;
 }
 
 /**
@@ -849,18 +867,16 @@ function moved(c: Node, e: Edge): void {
  * unless it was right behind `next`.
  */
 function skipped(c: Node, next: Edge, e: Edge): void {
-  const log = (journal ??= []);
-
   if (next.ver !== SKIPPED) {
-    log.push(next, next.ver);
-    log.push(e, e.prevDep);
+    note(next, next.ver);
+    note(e, e.prevDep);
     return;
   }
-  log.push(next, next.prevDep);
+  note(next, next.prevDep);
 
-  if (c.lastDep!.ver === UNREAD) log.push(next, next.ver);
+  if (c.lastDep!.ver === UNREAD) note(next, next.ver);
 
-  if (e !== next.nextDep) log.push(e, e.prevDep);
+  if (e !== next.nextDep) note(e, e.prevDep);
 }
 
 /**
@@ -870,9 +886,7 @@ function skipped(c: Node, next: Edge, e: Edge): void {
 function overwritten(c: Node, e: Edge | null): void {
   if ((c.flags & Flag.Watch) === 0) return;
 
-  const log = (journal ??= []);
-
-  for (; e !== null; e = e.nextDep) log.push(e, e.ver);
+  for (; e !== null; e = e.nextDep) note(e, e.ver);
 }
 
 /**
@@ -892,9 +906,6 @@ function overwritten(c: Node, e: Edge | null): void {
 function rewind(n: Node, base: number, last: Edge | null): Edge | null {
   if (last !== null && last.from.witness === last) unindex(n, base);
 
-  const log = journal!;
-  journal = null;
-
   const tentative = (n.gen + 1) & CounterLimit.Mask;
   const read: Edge[] = [];
   const doomed: Edge[] = [];
@@ -912,14 +923,15 @@ function rewind(n: Node, base: number, last: Edge | null): Edge | null {
   }
   for (; e !== null; e = e.nextDep) if (e.gen === tentative) doomed.push(e);
 
-  for (let i = log.length - 2; i >= 0; i -= 2) {
-    const x = log[i] as Edge;
-    const y = log[i + 1] as Edge | null | number;
+  for (let i = logged - 2; i >= opened; i -= 2) {
+    const x = journal[i] as Edge;
+    const y = journal[i + 1] as Edge | null | number;
 
     if (typeof y === "number") {
       if (x.ver === UNREAD || x.ver === SKIPPED) x.ver = y;
     } else place(n, x, y);
   }
+  drop(opened);
   const order: Edge[] = [];
 
   for (e = n.firstDep; e !== null; e = e.nextDep)
