@@ -46,9 +46,9 @@ let journal: unknown[] | null = null;
 const own: Edge[] = [];
 /**
  * Prototype (F3): a failed watcher's own marks, moved here at the failure
- * boundary with its STALE cleared (HVC-T3). Without STALE they are still to
- * be judged by the edges; STALE again means a later mark, an ordinary wake.
- * Read by the host's delivery.
+ * boundary with its STALE cleared (HVC-T3) and JUDGED set. Without STALE
+ * they are still to be judged by the edges; STALE again means a later mark,
+ * an ordinary wake.
  */
 export const judge: Map<Node, Set<Edge>> = new Map();
 
@@ -505,23 +505,8 @@ function reopen(n: Node): void {
  * the watcher was disposed. Tentative edges from failed runs only wake.
  */
 export function check(w: Node, flags: Flags): Flags {
+  if ((flags & Flag.Judged) !== 0) return checkJudged(w, flags);
   const tentative = (w.gen + 1) & CounterLimit.Mask;
-  // Prototype (F3): the failed run's own marks, judged when no later mark
-  // came (no STALE). A judged edge holds what the run observed: a pending
-  // source is brought up to date and compared, tentative or not. The owed
-  // run (DIRTY) stays; it executes only if a judged edge changed.
-  let causes: Set<Edge> | null = null;
-  let changed = false;
-
-  if (judge.size !== 0) {
-    const c = judge.get(w);
-
-    if (c !== undefined) {
-      judge.delete(w);
-
-      if ((flags & Flag.Stale) === 0) causes = c;
-    }
-  }
 
   for (;;) {
     let e = w.firstDep;
@@ -558,13 +543,6 @@ export function check(w: Node, flags: Flags): Flags {
 
       const s = e.from;
 
-      if (causes !== null && causes.has(e)) {
-        if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) !== 0) pull(s);
-        if (s.ver !== e.ver) changed = true;
-        e = e.nextDep;
-        continue;
-      }
-
       if (
         (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||
         e.gen === tentative
@@ -579,13 +557,54 @@ export function check(w: Node, flags: Flags): Flags {
     if (w.fn === null) return 0;
     flags = w.flags;
 
-    // A judged pass that found no change: the owed run stays, unexecuted.
-    if (causes !== null && (flags & Flag.Stale) === 0)
-      return changed ? flags : flags & ~Flag.Dirty;
-    causes = null;
     if ((flags & Flag.Stale) === 0) return flags;
     w.flags = flags & ~Flag.Stale;
   }
+}
+
+/**
+ * Prototype (F3): `check` of a failed watcher with marks of its own run. Only
+ * the marked edges are judged: each holds what the run observed, so a pending
+ * source is brought up to date and compared, tentative or not. The owed run
+ * (DIRTY) stays, and executes only if one changed. A mark delivered after the
+ * failure, or while judging, is an ordinary wake (F4, R2).
+ */
+function checkJudged(w: Node, flags: Flags): Flags {
+  const causes = judge.get(w)!;
+  judge.delete(w);
+  w.flags &= ~Flag.Judged;
+  flags &= ~Flag.Judged;
+  const wake = flags & Flag.Wake;
+
+  // Signals alone woke it since: the run is owed, nothing to validate.
+  if (wake === Flag.Woken) return flags;
+
+  if ((wake & Flag.Stale) !== 0) return check(w, flags);
+
+  const tentative = (w.gen + 1) & CounterLimit.Mask;
+  let changed = false;
+
+  for (let e = w.firstDep; e !== null; e = e.nextDep) {
+    if (__STATS__) stats.checks++;
+
+    const s = e.from;
+    const pending = (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) !== 0;
+
+    if (causes.has(e)) {
+      if (pending) pull(s);
+      if (s.ver !== e.ver) changed = true;
+    } else if (pending && e.gen !== tentative) pull(s);
+  }
+
+  if (w.fn === null) return 0;
+  flags = w.flags;
+
+  if ((flags & Flag.Stale) !== 0) {
+    w.flags = flags & ~Flag.Stale;
+    return check(w, flags & ~Flag.Stale);
+  }
+  // No change: the owed run stays, unexecuted.
+  return changed ? flags : flags & ~Flag.Dirty;
 }
 
 export function untracked<T>(fn: () => T): T {
@@ -697,7 +716,7 @@ export function execWatcher(w: Node): void {
       // judge, and their STALE goes, so a later mark is told apart (F3, F4).
       if (causes !== null) {
         judge.set(w, causes);
-        w.flags &= ~Flag.Stale;
+        w.flags = (w.flags & ~Flag.Stale) | Flag.Judged;
       }
     }
     throw error;
@@ -879,7 +898,8 @@ export function dispose(n: Node): void {
   if (n.fn === null) return;
 
   // Prototype (F3): a disposed watcher's failed-run marks are not judged.
-  if (judge.size !== 0) judge.delete(n);
+  if ((n.flags & (Flag.Watch | Flag.Judged)) === (Flag.Watch | Flag.Judged))
+    judge.delete(n);
 
   n.fn = null;
 

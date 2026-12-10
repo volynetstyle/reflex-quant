@@ -7,7 +7,6 @@ import {
   createNode,
   dispose,
   execWatcher,
-  judge,
   onWake,
   untracked,
 } from "./kernel";
@@ -87,22 +86,14 @@ export function run(w: Node): void {
  * woke it, and they made it DIRTY: no check, no reload.
  */
 function deliver(w: Node, flags: Flags): void {
-  // Prototype (F3): a failed run's own marks, without STALE, still call for
-  // a check (see kernel `check`). Signals that woke it since owe the run.
-  let judged = false;
-
-  if (judge.size !== 0 && judge.has(w)) {
-    if (w.fn === null || (flags & Flag.Wake) === Flag.Woken) judge.delete(w);
-    else judged = true;
-  }
-
-  if (w.fn === null || ((flags & Flag.Wake) === 0 && !judged)) {
+  // Prototype (F3): JUDGED calls for a check without STALE (kernel `check`).
+  if (w.fn === null || (flags & (Flag.Wake | Flag.Judged)) === 0) {
     w.flags = flags;
     return;
   }
   w.flags = flags & ~Flag.Wake;
 
-  if ((flags & Flag.Stale) !== 0 || judged) {
+  if ((flags & (Flag.Stale | Flag.Judged)) !== 0) {
     try {
       if ((check(w, flags) & Flag.Dirty) === 0) return;
     } catch (error) {

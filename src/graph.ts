@@ -84,6 +84,11 @@ export const enum Flag {
   Busy = 1 << 2,
   /** Interrupted computed validation. A demand rechecks it and a push passes through. */
   Unverified = 1 << 3,
+  /**
+   * Prototype (F3): a failed watcher whose run left marks to judge (see
+   * `check`). UNVERIFIED's bit, which is a computed's.
+   */
+  Judged = 1 << 3,
   /** A watcher: handed to the host, never read. */
   Watch = 1 << 4,
   /** Woken by signals only; computed sources need no validation. */
