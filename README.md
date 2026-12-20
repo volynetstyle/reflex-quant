@@ -147,9 +147,11 @@ dispose(connection);
 // leave random
 ```
 
-Effects are delivered synchronously. An effect created inside a batch or an
-active delivery may have its first run deferred until that batch or delivery
-drains. Reads are tracked only while the callback runs: read values before
+Effects are delivered synchronously. `effect()` runs its callback before it
+returns, also when it is called inside another effect. Only an open `batch`
+defers that first run, until the batch ends or, for a batch inside a running
+effect, until that effect has returned. Later runs never interrupt a running
+effect. Reads are tracked only while the callback runs: read values before
 scheduling a timer or promise if the effect should depend on them. The effect
 callback may return a cleanup function synchronously.
 
@@ -250,9 +252,12 @@ not schedule a retry. A later delivered invalidation can retry validation;
 changes already coalesced into the failed delivery do not independently do so.
 
 If `effect()` throws before returning a handle, it rolls back the new effect.
-Already scheduled work in the same drain can still run before rollback, so any
-side effects it performed remain. A first run deferred until after the handle
-was returned is an established effect and follows the recovery rule above.
+At top level, already scheduled work in the same drain can still run before
+rollback, so any side effects it performed remain. Inside another effect the
+new effect is rolled back at once and the error is thrown from the inner
+`effect()` call, where the outer effect can catch it. A first run deferred by a
+batch happens after the handle was returned: that effect is established and
+follows the recovery rule above.
 When a batch or drain encounters multiple errors, the first error is preserved
 while required deferred deliveries are processed.
 
@@ -262,13 +267,15 @@ source it reaches afterwards, and otherwise subsequent work observes it. See the
 for the precise failure and in-pass invalidation rules.
 
 A computation must not demand a node whose execution or validation is already
-in progress. This includes reactive cycles. The development build diagnoses
+in progress. This includes reactive cycles, and an effect created inside a
+computed that reads that computed in its first run. The development build diagnoses
 such demands; for example, enable it in Node with
 `--conditions=development`. The production build does not diagnose such
 demands.
 
 Quant's stack-safety guarantee applies to its own graph walks. It does not
-cover unbounded synchronous nesting of user callbacks that demand one another.
+cover unbounded synchronous nesting of user callbacks that demand one another or
+create effects inside effects.
 
 ## Scope
 
