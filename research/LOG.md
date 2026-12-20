@@ -3086,3 +3086,26 @@ a first run outside a drain loses the redelivery its own write establishes.
 What it requires is an open drain around the run, not a pass through the
 queue. Its sentence "Effects created inside a batch or another effect run
 after it" now holds for a batch only.
+
+**Implementation.** `hold` is 1 for an open drain plus 2 per open batch, so
+`hold === 1` says "a drain is open and no batch is" without a second
+register. `start` runs the watcher directly in that state. No field, flag or
+kernel change. The callable entry wraps core's `effect()` and needs no code.
+
+**Evidence.** This entry was ported from `feat/w6-construction-boundary`,
+which is based on a later `main`.
+
+- There: CI run 50643845727 (Ubuntu and Windows, Node 22 and 24, both modes)
+  and run 50642493586 (validation witnesses, audit corpus, full ablation:
+  79 of 82 mutants killed, none lost). `src/host.ts` is identical here.
+- Here, locally on Node 25: the semantic and witness tests in both modes, the
+  release build and its check, and one case through the callable entry. The
+  W6 cases were red before the runtime change.
+- Here, against `semantics` and `callable` only: `run-direct`,
+  `start-outside-drain`, `construction-queued`, `construction-ignores-batch`
+  and `construction-commits` are killed. `run-direct` and
+  `start-outside-drain` fail "a nested first run that invalidates itself is
+  delivered again after the active callback (W2)", the form entry 11's
+  counterexample takes when the run is nested.
+- Not done here: the full suite, and a full ablation, so `mutants.json` does
+  not list the two new mutants yet. Timing was not measured on either branch.
