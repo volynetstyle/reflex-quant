@@ -20,8 +20,8 @@ It tracks dependencies dynamically, propagates changes without glitches, and
 defines how the graph behaves when callbacks fail. Its graph walks are
 stack-safe, and unchanged computed values stop downstream propagation.
 
-Quant has no runtime dependencies. The production ESM build of version 1.4.0 is
-2,963 bytes gzip, including its banner. The package includes ESM, CommonJS and
+Quant has no runtime dependencies. The production ESM build of version 1.5.1 is
+2,975 bytes gzip, including its banner. The package includes ESM, CommonJS and
 TypeScript declarations, and supports Node.js 18+ and modern browsers.
 
 ## Install
