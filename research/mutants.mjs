@@ -242,7 +242,7 @@ export const mutants = [
     [I, "  start(effectNode);", "  run(effectNode);"],
     [I, "import { drainNow, hold, size, start, stop, watcher } from \"./host\";", "import { drainNow, hold, size, run, stop, watcher } from \"./host\";"]],
   ["start-outside-drain", "an effect's unqueued first run opens the drain",
-    [H, "  hold = 1;\n  try {\n    exec(w);", "  try {\n    exec(w);"]],
+    [H, "  hold = DRAIN;\n  try {\n    exec(w);", "  try {\n    exec(w);"]],
   ["prepend-subs", "subscribers kept in birth order (append after the head's prevSub, the last subscriber)",
     [K, "  if (first !== null) {\n    tail!.nextSub = e;\n    first.prevSub = e;\n  } else {",
       "  if (first !== null) {\n    e.nextSub = first;\n    first.prevSub = e;\n    s.firstSub = e;\n  } else {"]],
