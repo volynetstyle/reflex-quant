@@ -13,6 +13,7 @@ and [alien-signals comparison](https://volynetstyle.github.io/reflex-quant/alien
 - [ENGINE-FEEDBACK.md](ENGINE-FEEDBACK.md) records V8 guard, deopt and inlining feedback and checked optimization hints.
 - [ACCESS-AUDIT.md](ACCESS-AUDIT.md) records object-access reuse, callback boundaries, stable-read budgets and rejected hot-path reshapes.
 - [WITNESS-AUDIT.md](WITNESS-AUDIT.md), [mutants.mjs](mutants.mjs) and [mutants.json](mutants.json) record and reproduce ablations.
+- [ablation-diff.mjs](ablation-diff.mjs) compares an ablation with earlier ones: a killed mutant may not survive or disappear, new mutants are allowed. Give both parents after a merge. `research-gates.yml` runs it on `prototype/**`.
 - [watcher-validation.mjs](watcher-validation.mjs) checks F4, F5 and the D7 validation barrier against the existing runtime.
 - [stack-commit-points.mjs](stack-commit-points.mjs) probes how the runtime degrades at the actual native stack limit, outside the contract (LOG, "RQ6 closed"), against a bundle of `src/` or of `--src <dir>`.
 - [audit-corpus.mjs](audit-corpus.mjs) runs the external audit of 1.2.0 (PeshoVurtoleta, pinned commit `5d29274`, 30 repro scripts) against PROD and DEV bundles of `src/` and checks each exit code against its recorded verdict: fixed (0), contract boundary (1), or outside the contract (RQ6, 0 or 1). `node research/audit-corpus.mjs [--src <dir>]`.
