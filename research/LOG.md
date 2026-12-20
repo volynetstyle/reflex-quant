@@ -3510,8 +3510,8 @@ which is based on a later `main`.
 - The first CI run of this branch (50645210600) failed in `check:bench`, for
   a reason older than W6: the cost variants still edited `index.ts`. The site
   validators read node fields off callable handles. Both now use `core.ts`.
-- Not measured: timing. It waits for the merge with `main`, so that the
-  comparison does not mix in harness changes.
+- Timing was not measured here. It waited for the merge with `main`, so that
+  the comparison does not mix in harness changes; see "Benchmark" below.
 
 **Merge with `main`.** Callable handles and W6 were merged with `main`
 dbe8ef5 in 084792a. Both runs are on that tree:
@@ -3530,3 +3530,37 @@ dbe8ef5 in 084792a. Both runs are on that tree:
   `main` had removed, renamed or moved ("Test layers", "Certificate
   soundness"), and `retract-same-cause-moved` is no longer killed by the
   generated programs, as in `main`'s own ablation; its witness still kills it.
+
+**Benchmark.** `benchmark.yml` against `main` dbe8ef5, built on the same
+runner, twice per tree, 51 of 51 jobs in each run. It measures `core`; the
+callable layer is not in it. Ratios are quant / main over 171 paired rows, A/A
+rows excluded.
+
+| tree | run | geomean | `batch.empty` | CPU of that row |
+| --- | --- | --- | --- | --- |
+| de38b51 | 50650328997 | 1.004 | 1.177 [1.175, 1.178] | EPYC 7763 |
+| de38b51 | 50650332000 | 1.002 | 1.177 [1.174, 1.179] | EPYC 7763 |
+| b3c6f4a | 50653722296 | 1.001 | 1.000 [0.999, 1.001] | EPYC 9V74 |
+| b3c6f4a | 50653724783 | 1.004 | 1.000 [0.999, 1.001] | Xeon 6975P-C |
+
+- *The regression.* On de38b51 `batch.empty` was the only row whose interval
+  excluded 1 on the same side in both runs: 2.93 to 3.45 us per 1000 batches.
+  The two parts of `hold` were module constants, and the minified bundle kept
+  them as variables, so every use was a load.
+- *The fix.* b3c6f4a names them in a `const enum`, which leaves literals. The
+  bytecode of `batch` goes from 101 to 90 bytes (`main`: 87). No row repeats
+  on b3c6f4a.
+- *Limit.* Neither run of b3c6f4a put `batch.empty` on an EPYC 7763, the only
+  CPU the regression was seen on, and de38b51 was not measured on the other
+  two. That the enum closed the gap rests on the bytecode and on parity on two
+  other CPUs, not on a comparison on one CPU.
+- *Construction.* No repeated difference in the rows W6 touches.
+  `mount-dispose` at five sizes is 0.974 to 1.013 on b3c6f4a (0.991 to 1.009
+  on de38b51), `effect-mount-dispose` 0.974 and 0.989, `mount-100` 0.994 and
+  0.996. This is no evidence of a gain.
+- *Noise.* A/A rows span 0.943 to 1.084 in the first pair and 0.850 to 1.078
+  in the second. `topo.form-autofill` is 1.052 and 1.099 on b3c6f4a, with 1
+  inside both intervals.
+- CI 50653719637 on b3c6f4a is green. The full ablation was not repeated for
+  it: the anchors of all 82 mutants validate, and the four mutants of W2, W4
+  and W6 are still killed by the contract tests.
