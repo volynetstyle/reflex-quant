@@ -141,3 +141,19 @@ describe("one graph with core", () => {
     expect(sources(viaCore as unknown as Node)).toEqual([node(a)]);
   });
 });
+
+describe("construction through the main entry (W6)", () => {
+  it.fails("effect() returns after the first run, also inside another effect", () => {
+    const x = signal(0);
+    const log: string[] = [];
+    const outer = effect(() => {
+      log.push("outer");
+      const child = effect(() => void log.push(`child ${x()}`));
+      log.push(`created ${typeOf(child)}`);
+      set(x, 1);
+      log.push("outer end");
+    });
+    expect(log).toEqual(["outer", "child 0", "created effect", "outer end", "child 1"]);
+    dispose(outer);
+  });
+});
