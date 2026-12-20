@@ -3022,3 +3022,67 @@ unchanged source that has more sources after it (`advance`).
 - **Pins.** The old pins no longer reached the certificate, and five mutants
   survived until a settled source was added to them. Two pins are new.
 - **Principle.** ARCHITECTURE.md, "Who pays for an asymptotic mechanism".
+
+## W6: the construction boundary outside batching (2026-12-20)
+
+**Classification:** semantic contract decision, a breaking change for a major
+version. It is not derived: no invariant and no bound fails without it.
+
+**Question:** may `effect()` return a handle before the watcher's first run
+was attempted, only because another watcher is being delivered?
+
+- **Before.** Two unrelated facts deferred a first run: an explicit `batch`,
+  and a drain that happened to be open. At top level `effect()` returned a
+  watcher that had run. The same call inside a delivery returned one that had
+  not, and its failure was F3 instead of an error of the call.
+- **Decision (W6).** With no batch open, `effect()` attempts the first run
+  before it returns. `batch` stays the only exception, because the program
+  opened it (W4).
+- **Claim, and its limit.** Internal drain state no longer permits
+  publication before the first run was attempted. It still determines whether
+  the obligations that run creates are discharged before `effect()` returns:
+  a call that opens the drain waits for them, a call inside an open drain does
+  not. Construction is not phase-independent. A first run that writes its own
+  source and throws runs `[0, 1]` before the rollback at top level and `[0]`
+  when nested.
+- **Why not "first runs are always synchronous".** Under
+  `batch(() => { set(x, 1); effect(() => log(read(x))); set(x, 2); })` the
+  effect sees `2`. Ignoring the batch would give `1, 2`, a different meaning
+  of batching.
+- **Why not a rule for nested effects.** An effect can be created from a
+  watcher's body, from its cleanup, or from a computed that a validation runs.
+  Naming one of them "nested" would need a host phase no other rule needs.
+  "No batch is open" is stated by a public operation.
+- **Ownership stays outside.** W6 orders execution. A child outlives a
+  creator that fails or is disposed, as before. Lifetime layers were already
+  expressible without W6, by forcing the first run through a computed and
+  `peek`; W6 spares them that node outside a batch. A layer that needs the
+  first run inside a batch too still has to force it.
+
+**Consequences, accepted with the decision:**
+
+- *Execution history, not only order.*
+  `effect(() => { effect(() => log(read(x))); set(x, 1); })` logged `1` and
+  now logs `0, 1`.
+- *Error path.* A nested first run that throws leaves through `effect()` into
+  its creator, which can catch it; the unpublished watcher is rolled back.
+  Uncaught, it interrupts the creator. Before, the creator had returned and
+  the child was an established watcher that failed cold (F3).
+- *C1 is not widened, but more programs reach it.* A watcher created while a
+  computed is evaluated may demand that computed, or an ancestor still being
+  validated. The deferred first run used to come after the evaluation. C1
+  already excluded a demand on an evaluation in progress, and the same
+  program already broke it outside a drain. Development builds throw; a
+  production build may give the child the old committed value and leave it
+  there until the next change.
+- *Stack.* A chain of effects that create effects was iterative and is now
+  native recursion. The contract already ends where nested user callbacks
+  exhaust the native stack; S7 named only callbacks that demand computations
+  and now says the same thing. No depth is stated: it depends on the engine
+  and the frames.
+
+**Supersedes** part of entries 11 and 24. Entry 11's counterexample stands:
+a first run outside a drain loses the redelivery its own write establishes.
+What it requires is an open drain around the run, not a pass through the
+queue. Its sentence "Effects created inside a batch or another effect run
+after it" now holds for a batch only.
