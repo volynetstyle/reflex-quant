@@ -4,6 +4,53 @@ These are Quant's own targeted workloads, not a general ranking of reactive
 libraries. The runtime contract remains in `CONTRACT.md`; benchmark results do
 not add semantic obligations or admit mechanisms into the core.
 
+## Layers
+
+Each workload is evidence of one kind. Every suite is checked from up to
+three sides: a verification trace that all runtimes must agree on
+(results and callback work, machine-independent), Quant's structural
+counters per step (`bench/structure.mjs`, machine-independent), and timing
+(CI only).
+
+| layer | question it answers | where | in CI |
+|---|---|---|---|
+| gate | Is the harness itself sound? Protocol, statistics, reports, engine budgets. | `protocol.test.mjs`, `inlining.test.mjs` (`npm run test:bench`) | every push |
+| comparison | How does Quant compare with Reflex and alien-signals on graph shapes? The published set. | `scenarios.mjs` | scenario shards |
+| growth | How does cost per step grow with N? The slope, not the level. | `scaling.mjs`, `scaling-report.mjs` | one job per family |
+| mechanism | Which mechanism costs what, one at a time? | `mechanisms.mjs` | one job per mechanism |
+| cost model | Where does the CPU bill a pass? Internals, layout, lower-bound and candidate variants. | `cost/` | one job per probe |
+| trade-off | Does a cost that LOG 47–49 accepted stay constant along its load axis? | `tradeoffs.mjs` | verified only |
+| application | Application shapes against the causal certificate. | `topologies.mjs` | two shards and an A/A |
+| isolated probe | One data-structure cost with no runtime around it. | `edge-churn.mjs` | one job |
+| tools | Diagnostics: JIT traces, retention, CI history, the historical adapter A/B. No evidence of their own. | `tools/` | no |
+
+`npm run check:bench` builds every bundle and verifies every suite and every
+cost cell without timing; `--smoke` keeps one cell per suite. Verification
+runs in fresh processes, `--jobs` of them at a time (default: available
+parallelism); timing always runs one process at a time.
+
+### Removing or merging a workload
+
+A workload may go only when another one dominates it:
+
+- the same program with the same parameters, so the same quantity is
+  measured: equal verification traces, not just equal counters (the
+  counters do not see list positions, allocation or value semantics);
+- the other one is timed in CI against the same runtimes;
+- it is not a same-runner reference for a paired ratio (the `lb.*` and
+  `regime.*` cells re-time scaling programs on purpose);
+- its id is not a published series: `scenarios` and `scaling` ids feed the
+  site, `tools/history.mjs` and the Rust port in `alien-rs/`.
+
+A program another suite already defines is imported from there, not copied.
+Before and after a change, compare the verification digests of every kept
+id on every runtime and the structural counters; both must be unchanged.
+
+### Names
+
+Ids are cited in `research/` notes and published reports. Keep them stable;
+a removed id is recorded in `research/LOG.md` with the id that replaces it.
+
 ## Reproduction
 
 Use the repository's development Node version and locked dependencies:
@@ -18,8 +65,8 @@ node bench/run.mjs --suite scaling --only '^shuffle@' --rounds 9 --out .cache/be
 node bench/scaling-report.mjs .cache/bench/scaling-shuffle.json
 ```
 
-`check:bench` builds the bundles and verifies all three public suites and all
-seven cost probes without timing. `--smoke` selects a small preflight. To compare
+`check:bench` builds the bundles and verifies every suite and all seven cost
+probes without timing (see Layers). To compare
 a candidate with another checkout, build with
 `node bench/build.mjs --main /path/to/main` and run the same commands. Candidate
 and main use the same adapter, compiler settings and worker, and run adjacently
@@ -101,7 +148,7 @@ an aggregate winner. A result applies to that version, protocol, runner and
 workload. Historical snapshots on the site retain their original numbers and
 methodology; they do not measure the current release or this new protocol.
 
-`adapter-ab.mjs` is a separate historical whole-program experiment. It loads
+`tools/adapter-ab.mjs` is a separate historical whole-program experiment. It loads
 the chosen baseline's workload and worker as well as its adapters; it cannot
 attribute the whole difference to adapter calls alone. The standalone fireflies
 lab also has its own pinned versions and method, documented in its README.

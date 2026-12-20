@@ -7,7 +7,7 @@ made by this audit. Inlining is covered separately in LOG 41.
 
 ## Method
 
-The workloads in `bench/feedback.mjs` use the public API and production
+The workloads in `bench/tools/feedback.mjs` use the public API and production
 flags. The name-retaining production twin makes source positions readable;
 minified bundles are used for timing. The profiles exercise indexed reorders
 (eight branches, width 600), a 1,200-deep push/pull chain, fanout to 1,000

@@ -48,6 +48,10 @@ let wake: (w: Node) => void = () => {};
  * The host deduplicates notifications for watchers a write or mark reaches.
  * A push can stop at an already stale computed before reaching a watcher
  * whose previous check failed (D7).
+ *
+ * Precondition (ARCHITECTURE.md, host policy): `fn` runs inside `write` and
+ * `mark`, mid-propagation. It must run no user code and call no kernel
+ * operation synchronously; it may only record the watcher.
  */
 export function onWake(fn: (w: Node) => void): void {
   wake = fn;
@@ -138,7 +142,7 @@ export function write(s: Node, value: unknown): boolean {
           wake(n);
         }
       } else {
-        n.flags = f | Flag.Stale | Flag.Ambiguous;
+        n.flags = f | Flag.Stale | Flag.Uncertified;
 
         if ((f & Flag.Stale) === 0) {
           const subs = n.firstSub;
@@ -198,18 +202,25 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = (f & ~Flag.Ambiguous) | Flag.Stale;
+        n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
-        // indexing reader's edge) keeps its place.
-        const w: Edge | null = n.witness;
+        // indexing reader's edge) keeps its place. A node with one dependency
+        // never consults a cause (`advance` runs only with sources after a
+        // settled one), so the cause is not even looked at. Sound: `e` is in
+        // its dependency list, so a cause left from earlier is `e` itself (an
+        // unlinked edge leaves `witness`), and dependencies added later by a
+        // run in progress find it null or `e`.
+        if (e.nextDep !== null || e.prevDep !== null) {
+          const w: Edge | null = n.witness;
 
-        if (
-          w !== e &&
-          (f & Flag.Unverified) === 0 &&
-          (w === null || w.to === n)
-        )
-          n.witness = e;
+          if (
+            w !== e &&
+            (f & Flag.Unverified) === 0 &&
+            (w === null || w.to === n)
+          )
+            n.witness = e;
+        }
 
         const subs: Edge | null = n.firstSub;
 
@@ -221,9 +232,9 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if ((f & Flag.Ambiguous) === 0 && n.witness !== e) {
+      } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
         // A second cause: the first no longer certifies (see `advance`).
-        n.flags = f | Flag.Ambiguous;
+        n.flags = f | Flag.Uncertified;
       }
       e = e.nextSub;
     }
@@ -624,7 +635,7 @@ function advance(n: Node, e: Edge): Edge | null {
   if (
     w !== null &&
     w.to === n &&
-    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0
+    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
   ) {
     if (!settled(w)) return w;
     if (__STATS__) stats.checks++;

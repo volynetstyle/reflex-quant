@@ -1,7 +1,7 @@
 // Cost-model probes: where the CPU bills for the architecture.
 //
 //   node bench/build.mjs && node bench/cost/build.mjs
-//   node bench/cost/run.mjs <probe> [--rounds 5] [--only <regex>] [--out <file>] [--verify-only]
+//   node bench/cost/run.mjs <probe> [--rounds 5] [--only <regex>] [--out <file>] [--verify-only] [--jobs n]
 //
 //   regime       shuffle / reverse at N = 512..8192 on quant, Reflex, alien:
 //                ns per N, local growth exponent, collections while sampling;
@@ -31,13 +31,14 @@
 // bundles must agree on full numeric traces and callback work; a lower-bound variant
 // that disagrees is excluded, not timed. Timing counts on CI only; the
 // structural columns are machine-independent.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { arch, cpus, platform, release } from "node:os";
+import { arch, availableParallelism, cpus, platform, release } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { reorderVariants, surfaceVariants, variants } from "./build.mjs";
 import { DECOMPOSE_SIZES, LAYOUT_SIZES, LOWER_SIZES, OPS, REGIME_SIZES } from "./scenarios.mjs";
-import { integer, option as getOption, PROTOCOL, randomOf, roundOrder, sha256, shuffle as shuffled, TIMING, verificationKey, verifyBundles } from "../protocol.mjs";
+import { integer, option as getOption, pool, PROTOCOL, randomOf, roundOrder, sha256, shuffle as shuffled, TIMING, verificationKey, verifyBundles } from "../protocol.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const args = process.argv.slice(2);
@@ -46,6 +47,7 @@ const probeName = args[0];
 const rounds = integer(option("--rounds", 5), "--rounds");
 const seed = integer(option("--seed", 0x2545f491), "--seed", 0, 0xffffffff);
 const only = new RegExp(option("--only", "."));
+const jobs = integer(option("--jobs", availableParallelism()), "--jobs");
 const outFile = option("--out", path.join(root, `.cache/cost/${probeName}.json`));
 if (!outFile.endsWith(".json")) throw new Error("--out must end in .json");
 const worker = path.join(root, "bench/worker.mjs");
@@ -65,8 +67,11 @@ const REORDER_WORK = [
   ...["long-reorder.256", "shared-chaotic.64x32", "reorder.reverse-8", "reorder.rotate-256", "value-sort.256x32", "replace-half.256", "edit.insert-one-256", "branch.switch-100"].map((id) => [id, "scenarios"]),
   ...["track.stable-64", "track.swap-32", "track.duplicate-64"].map((id) => [id, "mechanisms"]),
 ];
-/** Mechanisms (bench/mechanisms.mjs) for the surface A/B: empty and full write paths. */
-const SURFACE_WORK = ["read.signal", "write.no-subscribers", "write.same-value", "effect.rerun-1", "effect.through-computed", "batch.coalesce-64", "push.effects-1000"];
+/** Workloads for the surface A/B, [id, suite]: empty and full write paths. */
+const SURFACE_WORK = [
+  ...["read.signal", "write.no-subscribers", "write.same-value", "effect.rerun-1", "effect.through-computed", "batch.coalesce-64"].map((id) => [id, "mechanisms"]),
+  ["fan-out.effects-1000", "scenarios"], // one write reaching 1000 effects (was mechanisms push.effects-1000, the same program)
+];
 const sizeOf = (id) => Number(id.split("@")[1]);
 const perRuntime = (id) => Object.entries(RUNTIMES).map(([r, b]) => cell(r, b, id));
 
@@ -141,7 +146,7 @@ const probes = {
     cells: () =>
       Object.keys(surfaceVariants).flatMap((v) => [
         ...["leaf.write.E-set", "leaf.read.E-get"].map((id) => cell(v, `cost/surface-${v}`, id)),
-        ...SURFACE_WORK.map((id) => cell(v, `cost/surface-${v}-api`, id, [], "mechanisms")),
+        ...SURFACE_WORK.map(([id, suite]) => cell(v, `cost/surface-${v}-api`, id, [], suite)),
       ]),
     report: surfaceReport,
   },
@@ -157,7 +162,12 @@ const json = (script, extra) =>
       .split("\n")
       .pop(),
   );
-const runCell = (c, extra = []) => json(worker, [path.join(root, ".cache", c.bundle), c.id, "--suite", c.suite, ...c.flags, ...extra]);
+const cellArgs = (c, extra) => [path.join(root, ".cache", c.bundle), c.id, "--suite", c.suite, ...c.flags, ...extra];
+const runCell = (c, extra = []) => json(worker, cellArgs(c, extra));
+const execFileAsync = promisify(execFile);
+// Verification only: concurrent fresh processes, finished before any timing.
+const verifyCell = async (c) =>
+  JSON.parse((await execFileAsync(process.execPath, ["--expose-gc", worker, ...cellArgs(c, ["--verify"])], { encoding: "utf8", timeout: 180_000, maxBuffer: 1 << 24 })).stdout.trim().split("\n").pop());
 
 const random = randomOf(seed);
 const shuffle = (list) => shuffled(list, random);
@@ -175,14 +185,12 @@ const excluded = [];
 const verification = {};
 if (!probe.independent) {
   const sums = new Map();
-  for (const c of cells) {
-    const k = `${c.bundle}|${c.id}`;
-    if (!sums.has(k)) {
-      const result = runCell({ ...c, flags: [] }, ["--verify"]);
-      verification[k] = result;
-      sums.set(k, verificationKey(result));
-    }
-  }
+  const unique = [...new Map(cells.map((c) => [`${c.bundle}|${c.id}`, { ...c, flags: [] }])).entries()];
+  const results = await pool(unique, jobs, ([, c]) => verifyCell(c));
+  unique.forEach(([k], at) => {
+    verification[k] = results[at];
+    sums.set(k, verificationKey(results[at]));
+  });
   const reference = new Map();
   for (const c of cells) if (!reference.has(c.id)) reference.set(c.id, sums.get(`${c.bundle}|${c.id}`));
   cells = cells.filter((c) => {
@@ -195,7 +203,8 @@ if (!probe.independent) {
   if (excluded.length && probeName !== "lower-bound") throw new Error(`${probeName}: a candidate changes answers or callback work: ${excluded.map((x) => `${x.label} ${x.id}`).join(", ")}`);
 }
 if (probe.independent) {
-  for (const c of cells) verification[c.key] = runCell(c, ["--verify"]);
+  const results = await pool(cells, jobs, verifyCell);
+  cells.forEach((c, at) => (verification[c.key] = results[at]));
 }
 if (args.includes("--verify-only")) {
   // Independent probes have different answers by design, but every cell must

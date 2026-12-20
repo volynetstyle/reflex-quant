@@ -35,12 +35,19 @@ export interface Node {
    * An exact edge certificate; its immutable ends tell which.
    * - `witness.from === this` (slot): while a reader indexes, this node's
    *   edge into that reader. Tracking depends on it.
-   * - `witness.to === this` (cause), meaningful only while STALE: the one
-   *   edge whose mark made this node STALE. Every other source is then
-   *   settled at its observed version, so a validation may start at this
-   *   edge and end once it resolves unchanged. It holds unless AMBIGUOUS.
+   * - `witness.to === this` (cause): the last edge kept as this node's
+   *   cause, a retained identity. It certifies only while STALE and not
+   *   UNCERTIFIED: then it is the one edge whose mark made this node STALE,
+   *   every other source is settled at its observed version, and a
+   *   validation may start at this edge and end once it resolves unchanged.
+   *   It is kept across waves, so a later wave through the same edge stores
+   *   nothing.
    * A slot displaces a cause, never the reverse: the cause is only an
-   * optimization. Dropped when the edge is unlinked: it retains nothing.
+   * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
+   * cause is always one of this node's dependencies. `advance` relies on
+   * that: a cut cause would keep its authority and send a validation to a
+   * former source (T1, D1). The drop also retains nothing (S4).
+   * UNCERTIFIED decides whether a live cause is trusted.
    */
   witness: Edge | null;
 }
@@ -92,11 +99,14 @@ export const enum Flag {
   /** Host policy: scheduled by the reference host. */
   Auto = 1 << 6,
   /**
-   * A computed's `witness` is not its only cause: a second edge marked it, or
-   * a direct write reached it while it ran (P5). The next first mark clears
-   * it; at rest it means nothing. AUTO's bit, which is a watcher's.
+   * A computed's `witness` has no authority over this wave: a second edge
+   * marked it, or a direct write reached it while it ran (P5). One bit, not
+   * a null `witness`, so that the cause's identity outlives the wave; a node
+   * that drops it instead stores it again on every wave (research/LOG.md,
+   * "Cause bookkeeping after T1"). The next first mark clears it; at rest
+   * it means nothing. AUTO's bit, which is a watcher's.
    */
-  Ambiguous = 1 << 6,
+  Uncertified = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
   // Pull masks. Computed push suppression tests STALE alone.
@@ -233,6 +243,7 @@ export function settleDeps(c: Node): void {
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
 
+  // A cause leaves with its edge: `advance` trusts only a dependency.
   if (e.to.witness === e) e.to.witness = null;
 
   const s = e.from;

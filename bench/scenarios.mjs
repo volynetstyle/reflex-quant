@@ -10,18 +10,7 @@
 // and, over the first steps, into a checksum that must agree across runtimes.
 // Orders and permutations are precomputed: generating them is not measured.
 
-const range = (n) => Array.from({ length: n }, (_, i) => i);
-
-function permutation(n, seed) {
-  const order = range(n);
-  let s = seed >>> 0 || 1;
-  for (let i = n - 1; i > 0; i--) {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    const j = s % (i + 1);
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  return order;
-}
+import { permutation, range } from "./scaling.mjs";
 
 const sumOf = (nodes, order, read) => {
   let t = 0;

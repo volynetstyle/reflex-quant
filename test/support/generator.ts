@@ -144,3 +144,53 @@ export const slotStackProgramArbitrary: fc.Arbitrary<Op[]> = fc
     ops.push({ type: "dispose", id: "w" }, { type: "set", id: order[0]!, value: 99 }, { type: "read", id: top }, { type: "flush" });
     return ops;
   }));
+
+/**
+ * Arity transitions: each computed reads one, two, many or the reversed many
+ * of its sources as producer `m` selects, so writes and reads interleave
+ * with 1 → 2 → wide → 1 changes of in-degree. Cut-off computeds (`k`) make
+ * single cut-off causes; `f` makes a computed throw, leaving tentative edges
+ * and interrupted validations behind.
+ */
+export const arityProgramArbitrary: fc.Arbitrary<Op[]> = fc
+  .record({ levels: fc.integer({ min: 2, max: 4 }), seedOrder: fc.array(fc.nat(), { minLength: 24, maxLength: 24 }) })
+  .chain(({ levels, seedOrder }) => {
+    const p = Array.from({ length: 6 }, (_, i) => `p${i}`);
+    const k = Array.from({ length: 3 }, (_, i) => `k${i}`);
+    const get = (id: string): Expr => ({ type: "read", id });
+    const constant = (value: Value): Expr => ({ type: "constant", value });
+    const sum = (list: Expr[]): Expr => list.reduce((left, right): Expr => ({ type: "add", left, right }), constant(0));
+    const is = (id: string, value: number): Expr => ({ type: "equal", left: get(id), right: constant(value) });
+    const ops: Op[] = [
+      ...p.map((id, i): Op => ({ type: "signal", id, value: i % 3 })),
+      { type: "signal", id: "m", value: 0 },
+      { type: "signal", id: "f", value: 0 },
+      ...k.map((id, i): Op => ({ type: "computed", id, expression: { type: "greaterThan", left: get(p[i]!), right: constant(1) } })),
+    ];
+    let r = 0;
+    const pick = (pool: string[]) => pool[seedOrder[r++ % seedOrder.length]! % pool.length]!;
+    for (let level = 0; level < levels; level++) {
+      const pool = [...p, ...k, ...(level > 0 ? [`c${level - 1}`] : [])];
+      const wide = Array.from({ length: 5 }, () => pick(pool));
+      if (level > 0) wide[2] = `c${level - 1}`;
+      const one = pick(pool);
+      ops.push({ type: "computed", id: `c${level}`, expression: sum([
+        { type: "if", condition: is("m", 0), then: get(one), else: {
+          type: "if", condition: is("m", 1), then: sum([get(one), get(wide[0]!)]), else: {
+            type: "if", condition: is("m", 2), then: sum(wide.map(get)), else: sum([...wide].reverse().map(get)),
+          },
+        } },
+        { type: "if", condition: is("f", level + 1), then: { type: "throw", message: `arity-${level}` }, else: constant(0) },
+      ]) });
+    }
+    const top = `c${levels - 1}`;
+    ops.push({ type: "effect", id: "w0", expression: get(top) }, { type: "effect", id: "w1", expression: get("c0") }, { type: "flush" });
+    const action = fc.oneof(
+      { weight: 6, arbitrary: fc.tuple(fc.constantFrom(...p), fc.integer({ min: 0, max: 3 })).map(([id, value]): Op => ({ type: "set", id, value })) },
+      { weight: 3, arbitrary: fc.integer({ min: 0, max: 3 }).map((value): Op => ({ type: "set", id: "m", value })) },
+      { weight: 1, arbitrary: fc.integer({ min: 0, max: levels }).map((value): Op => ({ type: "set", id: "f", value })) },
+      { weight: 3, arbitrary: fc.integer({ min: 0, max: levels - 1 }).map((i): Op => ({ type: "read", id: `c${i}` })) },
+      { weight: 2, arbitrary: fc.constant<Op>({ type: "flush" }) },
+    );
+    return fc.array(action, { minLength: 8, maxLength: 30 }).map((actions) => [...ops, ...actions, { type: "set", id: "f", value: 0 } as Op, { type: "read", id: top } as Op, { type: "flush" } as Op]);
+  });

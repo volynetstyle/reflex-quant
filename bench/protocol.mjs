@@ -72,6 +72,24 @@ export function pairedRatio(candidate, reference) {
   return { ...summary, ci95 };
 }
 
+/**
+ * Runs `task` over `items`, at most `jobs` at a time, and returns the results
+ * in item order. For verification only: it is deterministic, so concurrent
+ * fresh processes give the same answers. Timing never runs concurrently.
+ */
+export async function pool(items, jobs, task) {
+  const results = new Array(items.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const at = next++;
+      results[at] = await task(items[at], at);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(jobs, items.length) }, lane));
+  return results;
+}
+
 export const fold = (acc, value) => (Math.imul(acc, 31) + (value | 0)) | 0;
 
 export function verifyScenario(scenario, api) {

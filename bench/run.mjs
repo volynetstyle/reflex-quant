@@ -1,13 +1,18 @@
 // Fresh process per runtime/scenario/round. Scenario blocks keep comparisons
 // close in time; balanced runtime positions limit order and drift bias.
 //   node bench/build.mjs && node bench/run.mjs [--suite scenarios|mechanisms|scaling]
-//     [--rounds 9] [--seed 625341585] [--only regex] [--out file.json] [--verify-only]
-import { execFileSync } from "node:child_process";
+//     [--rounds 9] [--seed 625341585] [--only regex] [--out file.json] [--verify-only] [--jobs n]
+//
+// --jobs bounds the concurrent verification processes (default: available
+// parallelism). Verification ends before the first timed process starts, and
+// timed processes always run one at a time.
+import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { arch, cpus, platform, release } from "node:os";
+import { arch, availableParallelism, cpus, platform, release } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { suiteOf } from "./suites.mjs";
-import { assertEquivalent, integer, option, pairedRatio, PROTOCOL, randomOf, roundOrder, sha256, shuffle, summarize, TIMING, verifyBundles } from "./protocol.mjs";
+import { assertEquivalent, integer, option, pairedRatio, pool, PROTOCOL, randomOf, roundOrder, sha256, shuffle, summarize, TIMING, verifyBundles } from "./protocol.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -15,6 +20,7 @@ const { name: suite, scenarios } = suiteOf(args);
 const rounds = integer(option(args, "--rounds", 9), "--rounds");
 const seed = integer(option(args, "--seed", 0x2545f491), "--seed", 0, 0xffffffff);
 const only = new RegExp(option(args, "--only", "."));
+const jobs = integer(option(args, "--jobs", availableParallelism()), "--jobs");
 const outFile = path.resolve(option(args, "--out", path.join(root, ".cache/bench/results.json")));
 if (!outFile.endsWith(".json")) throw new Error("--out must end in .json (the Markdown report uses the same stem)");
 const directory = path.join(root, ".cache/bench");
@@ -30,19 +36,19 @@ for (const [file, expected] of Object.entries(manifest.harness?.files ?? {})) {
   if (sha256(readFileSync(path.join(root, "bench", file))) !== expected) throw new Error(`${file}: harness changed since bundle build; run node bench/build.mjs`);
 }
 
-const runWorker = (runtime, id, extra = []) => JSON.parse(
-  execFileSync(process.execPath, ["--expose-gc", worker, path.join(directory, runtime), id, "--suite", suite, ...extra], {
-    cwd: root, encoding: "utf8", timeout: 180_000,
-  }).trim().split("\n").pop(),
-);
+const workerArgs = (runtime, id, extra) => ["--expose-gc", worker, path.join(directory, runtime), id, "--suite", suite, ...extra];
+const options = { cwd: root, encoding: "utf8", timeout: 180_000, maxBuffer: 1 << 26 };
+const lastLine = (stdout) => JSON.parse(stdout.trim().split("\n").pop());
+const runWorker = (runtime, id, extra = []) => lastLine(execFileSync(process.execPath, workerArgs(runtime, id, extra), options));
+const execFileAsync = promisify(execFile);
 
 // A disagreement is fatal before any timing, even without --verify-only.
+// Each runtime/scenario pair still verifies in its own fresh process.
+const pairs = selected.flatMap((s) => runtimes.map((name) => [s.id, name]));
+const checks = await pool(pairs, jobs, async ([id, name]) => lastLine((await execFileAsync(process.execPath, workerArgs(name, id, ["--verify"]), options)).stdout));
 const verification = {};
-for (const s of selected) {
-  const checked = Object.fromEntries(runtimes.map((name) => [name, runWorker(name, s.id, ["--verify"])]));
-  assertEquivalent(s.id, checked);
-  verification[s.id] = checked;
-}
+pairs.forEach(([id, name], at) => ((verification[id] ??= {})[name] = checks[at]));
+for (const s of selected) assertEquivalent(s.id, verification[s.id]);
 if (args.includes("--verify-only")) {
   console.log(`${selected.length} scenarios verified on ${runtimes.join(", ")}: full numeric traces and callback work agree`);
   process.exit(0);

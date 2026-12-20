@@ -18,11 +18,12 @@ const K = "kernel.ts";
 const T = "kernel.ts";
 const H = "host.ts";
 const I = "core.ts";
+const G = "graph.ts";
 
 // Causal certificate (Node.witness with witness.to === node): the edge whose mark alone made a node
 // STALE. Ablations below remove one condition that keeps it a proof; the
 // additive mutants here build a push-side use of it (retract, confirm) that
-// is missing one condition, so the pins in test/evidence-lifetime.test.ts
+// is missing one condition, so the pins in test/witness/evidence-lifetime.test.ts
 // stay the gate for any future one.
 const commit = "  if ((n.gen & SETTLE) === 0) settleDeps(n);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}";
 /** A node proved unchanged (clean walk or cutoff) clears the STALE it alone caused below. */
@@ -38,7 +39,7 @@ function retract(first: Edge): void {
     while (e !== null) {
       const m: Node = e.to;
       const f = m.flags;
-      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) {
+      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Uncertified)) === 0) {
         m.flags = f & ~Flag.Stale;
         const subs = m.firstSub;
         if (subs !== null) {
@@ -61,7 +62,7 @@ const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Fl
       for (let e = n.firstSub; e !== null; e = e.nextSub) {
         const m = e.to;
         const f = m.flags;
-        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Ambiguous)) === 0) m.flags = f | Flag.Dirty;
+        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Uncertified)) === 0) m.flags = f | Flag.Dirty;
       }
     }
   }
@@ -76,26 +77,28 @@ export const mutants = [
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
     confirmAsDirty],
   ["busy-write-keeps-cause", "causal certificate: a direct write to a running computed is an obligation of its own (P5), so no certificate survives it",
-    [K, "        n.flags = f | Flag.Stale | Flag.Ambiguous;", "        n.flags = f | Flag.Stale;"]],
+    [K, "        n.flags = f | Flag.Stale | Flag.Uncertified;", "        n.flags = f | Flag.Stale;"]],
   ["second-cause-keeps-certificate", "causal certificate: a mark through a second edge leaves no single cause",
-    [K, "        n.flags = f | Flag.Ambiguous;\n      }\n      e = e.nextSub;", "      }\n      e = e.nextSub;"]],
+    [K, "        n.flags = f | Flag.Uncertified;\n      }\n      e = e.nextSub;", "      }\n      e = e.nextSub;"]],
   ["exit-ignores-mark", "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
-    [K, "    (n.flags & (Flag.Pending | Flag.Ambiguous)) === 0\n  ) {", "    (n.flags & Flag.Ambiguous) === 0\n  ) {"]],
+    [K, "    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0\n  ) {", "    (n.flags & Flag.Uncertified) === 0\n  ) {"]],
   ["exit-keeps-old-cause", "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
     [K, "  if (w !== null && w.to === n) n.witness = null;\n  const flags", "  const flags"]],
   ["cause-displaces-slot", "witness: a first mark leaves an indexing reader's slot in place (tracking needs it; the cause is an optimization)",
-    [K, "          (f & Flag.Unverified) === 0 &&\n          (w === null || w.to === n)\n", "          (f & Flag.Unverified) === 0\n"]],
+    [K, "            (f & Flag.Unverified) === 0 &&\n            (w === null || w.to === n)\n", "            (f & Flag.Unverified) === 0\n"]],
   ["start-takes-slot", "witness: only an inward edge certifies a validation start; a slot is another reader's",
     [K, "    w !== null &&\n    w.to === n &&\n", "    w !== null &&\n"]],
   ["settled-cause-unversioned", "causal certificate: a settled cause ends a validation only at its observed version (P1)",
     [K, "    if (!settled(w)) return w;", "    if ((w.from.flags & Flag.Pending) !== 0) return w;"]],
   ["interrupted-mark-keeps-cause", "causal certificate: a mark of an interrupted node is not its only open question (D8)",
-    [K, "          (f & Flag.Unverified) === 0 &&\n", ""]],
+    [K, "            (f & Flag.Unverified) === 0 &&\n", ""]],
+  ["unlink-keeps-cause", "causal certificate: an unlinked edge takes its cause along, so a cause is always a dependency (T1, D1)",
+    [G, "  if (e.to.witness === e) e.to.witness = null;\n", ""]],
   ["claim-keeps-cause", "witness: a slot displaces a cause for good; giving it back would make it some source's slot",
     [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", "  if (cell !== null) stack[top++] = cell;"]],
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
     [K, "          n.flags = f | Flag.Stale;\n          wake(n);", "          n.flags = f | Flag.Stale | Flag.Dirty;\n          wake(n);"],
-    [K, "        n.flags = f | Flag.Stale | Flag.Ambiguous;", "        n.flags = f | Flag.Stale | Flag.Dirty;"]],
+    [K, "        n.flags = f | Flag.Stale | Flag.Uncertified;", "        n.flags = f | Flag.Stale | Flag.Dirty;"]],
   ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
     [K, "      n.flags = f | Flag.Dirty;\n    } else {\n      n.flags = f | Flag.Dirty | Flag.Stale;", "      n.flags = f;\n    } else {\n      n.flags = f | Flag.Stale;"]],
   ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
@@ -321,11 +324,11 @@ if (process.argv.includes("--validation")) {
   const mode = modeAt < 0 ? "development" : process.argv[modeAt + 1];
   if (mode !== "development" && mode !== "production") throw new Error("expected development or production mode");
   mkdirSync(cache, { recursive: true });
-  const interrupted = "test/interrupted-validation.test.ts";
-  const delivery = "test/validation-delivery.test.ts";
-  const rollover = "test/version-rollover.test.ts";
-  const evidence = "test/evidence-lifetime.test.ts";
-  const witness = "test/witness.test.ts";
+  const interrupted = "test/witness/interrupted-validation.test.ts";
+  const delivery = "test/witness/validation-delivery.test.ts";
+  const rollover = "test/witness/version-rollover.test.ts";
+  const evidence = "test/witness/evidence-lifetime.test.ts";
+  const witness = "test/witness/witness.test.ts";
   const retry = "retries an interrupted validation on demand and preserves cutoff (D8)";
   const witnesses = [
     ["watcher-detach-keeps-chain", delivery, "ends a disposed watcher's validation after the current pull (Q1, changed)"],
@@ -345,6 +348,9 @@ if (process.argv.includes("--validation")) {
     ["second-cause-keeps-certificate", evidence, "a second cause leaves no single cause to validate from (D1)"],
     ["interrupted-mark-keeps-cause", evidence, "a mark after an interrupted validation does not cover what that one still owes (D8)"],
     ["exit-keeps-old-cause", evidence, "a cause left from an interrupted validation does not certify a later one (D8)"],
+    ["settled-cause-unversioned", evidence, "a cause another demand resolved as changed still makes its node run (P1)"],
+    ["unlink-keeps-cause", evidence, "a cause its own run cuts does not certify a later validation (T1, D1)"],
+    ["unlink-keeps-cause", evidence, "a cause a run cut is not left for a later single-dependency mark (T1, D1)"],
     ["cause-displaces-slot", witness, "a first mark during an indexed run leaves the reader's slot in place"],
     ["start-takes-slot", witness, "a source holding its reader's slot is validated from its first dependency"],
     ["claim-keeps-cause", witness, "an indexed run drops a cause it displaces instead of giving it back"],

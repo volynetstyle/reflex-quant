@@ -18,8 +18,13 @@
 //
 // A public API cannot run push without pull or vice versa; where both occur,
 // the scenario is shaped so that the named mechanism dominates the step.
+//
+// One program, one definition: a mechanism that another suite already sweeps
+// takes that suite's builder (same trace), and a mechanism another suite
+// already times at the same size is not repeated here (bench/README.md).
+import { range } from "./scaling.mjs";
+import { families as tradeoffs } from "./tradeoffs.mjs";
 
-const range = (n) => Array.from({ length: n }, (_, i) => i);
 const N = 1000;
 
 export const scenarios = [
@@ -196,37 +201,13 @@ export const scenarios = [
     id: "track.link-fanout-256",
     group: "track",
     note: "256 computeds alternate between a and b: each pass appends 256 subscribers to one source and removes them from the other",
-    setup(api) {
-      const cond = api.signal(true);
-      const a = api.signal(1);
-      const b = api.signal(2);
-      const cs = range(256).map(() => api.computed(() => (api.readSignal(cond) ? api.readSignal(a) : api.readSignal(b))));
-      for (const c of cs) api.compute(c);
-      return (i) => {
-        api.set(cond, (i & 1) === 0);
-        let t = 0;
-        for (const c of cs) t += api.compute(c);
-        return t;
-      };
-    },
+    setup: (api) => tradeoffs["link-fanout"].build(api, 256),
   },
   {
     id: "track.replace-all-256",
     group: "track",
     note: "computed alternates between two disjoint sets of 256 sources, each also read by one other computed",
-    setup(api) {
-      const cond = api.signal(true);
-      const pools = range(2).map((side) => range(256).map((k) => api.signal(side * 256 + k)));
-      for (const pool of pools) for (const s of pool) api.compute(api.computed(() => api.readSignal(s)));
-      const c = api.computed(() => {
-        const set = pools[api.readSignal(cond) ? 0 : 1];
-        let t = 0;
-        for (let k = 0; k < 256; k++) t += api.readSignal(set[k]);
-        return t;
-      });
-      api.compute(c);
-      return (i) => (api.set(cond, (i & 1) === 0), api.compute(c));
-    },
+    setup: (api) => tradeoffs["replace-all-k1"].build(api, 256),
   },
   {
     id: "track.new-sources-64",
@@ -268,17 +249,6 @@ export const scenarios = [
       return (i) => (api.set(s, i + 1), runs);
     },
   },
-  {
-    id: "push.effects-1000",
-    group: "push",
-    note: "one write reaches 1000 effects directly",
-    setup(api) {
-      const s = api.signal(0);
-      let out = 0;
-      for (let k = 0; k < N; k++) api.effect(() => void (out = (out + api.readSignal(s)) & 0x3fffffff));
-      return (i) => (api.set(s, i), out);
-    },
-  },
   // --------------------------------------------------------------- pull
   {
     id: "pull.recompute-chain-100",
@@ -294,24 +264,6 @@ export const scenarios = [
       const leaf = node;
       api.compute(leaf);
       return (i) => (api.set(s, i), api.compute(leaf));
-    },
-  },
-  {
-    id: "pull.validate-wide-256",
-    group: "pull",
-    note: "256 sources behind cut-off computeds; one changes; the sink validates, does not recompute",
-    setup(api) {
-      const ps = range(256).map((k) => api.signal(k + 1));
-      const gates = ps.map((p) => api.computed(() => (api.readSignal(p) > 0 ? 1 : 0)));
-      let runs = 0;
-      const sink = api.computed(() => {
-        runs++;
-        let t = 0;
-        for (let k = 0; k < 256; k++) t += api.compute(gates[k]);
-        return t;
-      });
-      api.compute(sink);
-      return (i) => (api.set(ps[i & 255], i + 1), api.compute(sink) + runs);
     },
   },
   {

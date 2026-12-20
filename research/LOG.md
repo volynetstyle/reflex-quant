@@ -3023,6 +3023,401 @@ unchanged source that has more sources after it (`advance`).
   survived until a settled source was added to them. Two pins are new.
 - **Principle.** ARCHITECTURE.md, "Who pays for an asymptotic mechanism".
 
+## T1: `mark` skips the cause of a single-dependency node (2026-12-05)
+
+The application traces (APP-TRACES.md) mark 90–100% of their computeds at
+d = 1. Such a node never consults a cause: `advance` runs only past a
+settled source with sources after it. T1 skips the cause bookkeeping in
+`mark` for these nodes, and changes nothing else.
+
+- **Hypothesis corrected before timing.** The tax was thought to be the
+  store. Counted on all bench workloads, `mark` stores a cause 11 times per
+  step in total but looks at one 52,146 times, because a repeated cause is
+  never stored again. The guard therefore goes ahead of the look.
+- **Soundness.** The marking edge `e` is in the node's dependency list, and
+  unlinking an edge clears `witness`. So an old cause on a d = 1 node is
+  null, a slot, or `e` itself. Dependencies that a running node adds later
+  find null or `e`.
+- **Counts** (`research/t1-counts.mjs` against main, 173 workloads):
+  - result, runs, marks, checks and reads are identical (0 differences);
+  - cause looks fall from 52,146 to 22,857 per step (−56%);
+  - chain-cutoff@1024 and frontier-narrow@1024 fall from 1024 to 0,
+    viewport and clock from 500 to 0, diamonds from 768 to 256;
+  - strength rows are unchanged.
+- **Three spellings of the guard.** Branches `perf/t1-unary-{a,b,c}` are
+  kept as history.
+  - A `n.firstDep !== n.lastDep`
+  - B `n.firstDep!.nextDep !== null`
+  - C `e.nextDep !== null || e.prevDep !== null`
+
+  A and B ask the node and C asks the edge already in hand. The `mark`
+  bytecode grows from 259 to 274–277 bytes; the inlining limit is 460.
+- **Validation witnesses.** Three witnesses pinned cause mechanisms on a
+  d = 1 node: P1 retract, slot displacement and claim give-back. A node
+  that records no cause gives a mutant nothing to break, so they survived.
+  These nodes now have a second source. Two mutant anchors follow the new
+  indentation. All 20 witnesses are killed in both modes.
+- **Two full CI runs per variant against main 5c9bb74**
+  (run 1: 47560626708 / 47560629889 / 47560633750;
+  run 2: 47565241679 / 47565244861 / 47565248356). Each cell is the paired
+  quant / main geomean, run 1 → run 2.
+
+  | | A | B | C |
+  | --- | --- | --- | --- |
+  | all 200 rows | 1.004 → 1.004 | 0.997 → 1.000 | 0.999 → 0.998 |
+  | topologies A/A (T1 against itself) | 1.001 → 0.999 | 0.997 → 0.994 | 1.007 → 1.000 |
+  | topologies, causal axes | 1.015 → 0.995 | 0.984 → 0.999 | 0.992 → 0.985 |
+  | topologies, applications | 0.998 → 1.007 | 0.992 → 0.999 | 0.999 → 0.996 |
+  | topo.diamonds-256 | 1.006 → 0.956 | 0.987 → 0.945 | 0.975 → 0.929 |
+  | topo.viewport-resize | 0.996 → 1.003 | 0.959 → 0.983 | 0.994 → 0.990 |
+  | scaling-diamonds | 1.011 → 1.018 | 1.005 → 0.996 | 0.950 → 0.984 |
+  | frontier-narrow | 0.994 → 1.010 | 0.982 → 0.974 | 0.980 → 0.970 |
+  | chain-cutoff | 1.009 → 1.022 | 1.013 → 1.022 | 0.979 → 1.009 |
+  | scaling-frontier (guard always true) | **1.038 → 1.044** | 1.019 → 1.031 | 1.013 → 1.012 |
+  | validate-wide | 1.017 → 1.014 | 1.013 → 1.018 | 1.003 → 0.994 |
+
+  - **Noise.** A single row in the A/A reaches 0.92–1.08, sometimes with an
+    interval that excludes 1 (C's A/A: kd.cutoff-k2 0.923 [0.738, 0.977]).
+    Only aggregates and repeats are read.
+  - **A is rejected.** On scaling-frontier it costs about 4% in both runs
+    (frontier@4096 1.082 [1.06, 1.12] in run 2), and its targets do not
+    move. Comparing first with last is two loads from the node on every
+    first mark.
+  - **B is rejected.** It has the same profile, weaker: scaling-frontier
+    1.019 → 1.031 (frontier@4096 1.045), validate-wide 1.013 → 1.018.
+  - **C is merged.**
+    - Its targets move in both runs: frontier-narrow 0.98 → 0.97,
+      scaling-diamonds 0.95 → 0.98, topo.diamonds-256 0.975 → 0.929
+      [0.908, 0.978]. The causal-axes geomean is 0.985 against an A/A of
+      1.000.
+    - The strength rows keep their gain: form-typing 0.992,
+      status-dashboard 0.983, funnel-w64 0.987, kd.cutoff-k1 0.986.
+    - On scaling-frontier, where the guard is always true, no single size
+      repeats (C at 16–1024: 1.000–1.033 in run 1, 1.004–1.026 in run 2),
+      but the geomean is +1.2% in both runs. That is the most the guard
+      can cost on the always-true path. It is within the per-row A/A
+      spread, and it is a third of B's and a quarter of A's cost.
+- **chain-cutoff is not recovered.** C gave 0.979 in run 1 and 1.009 in
+  run 2 (chain-cutoff@4096 1.050). T1 does not return the whole 2.6–3% tax
+  measured in T2. It removes 56% of the cause looks, and the time follows
+  on diamonds, frontier-narrow and the application topologies.
+- **Why C.** C was chosen on its balance across the positive and negative
+  controls in two runs, not on its best row.
+
+## Cause bookkeeping after T1: T1b, dropped AMBIGUOUS, a degree threshold, T1c (2026-12-05/06)
+
+After T1, the next question was which nodes should enter the causal
+subsystem at all. There were four experiments, each on its own branch.
+The kernel stays at T1. What the series established about the mechanism
+is below; AMBIGUOUS is renamed UNCERTIFIED.
+
+- **Instruments** (on the branches):
+  - `research/cause-counts.mjs` counts witness looks, cause stores and
+    UNCERTIFIED stores in `mark`.
+  - `cause-threshold.mjs` keeps a cause only at d ≥ K; with `--degree` it
+    times one node at a time by d and cause position.
+  - `cause-eligibility.mjs` compares eligibility policies. It also counts
+    causes kept and used by in-degree, and classifies what each kept cause
+    stores.
+
+  Results, runs, marks, checks and reads are identical in every variant
+  (0 differences, 173 workloads).
+
+- **T1b** (`research/t1b`, f9c558b). Two states that do causal work with
+  no possible use:
+  - a DIRTY node gets a cause on its first mark, although it runs without
+    a validation;
+  - a second mark of a d = 1 node, whose cause T1 never kept, sets
+    AMBIGUOUS.
+
+  T1b removes both. No bench workload visits either state: the counts
+  equal main's, and only a hand-built scene shows the difference. CI
+  47572921013 has an overall geomean of 0.999, with positive controls
+  ≈ 1.0. It is not merged: no material gain, and more code.
+
+- **AMBIGUOUS replaced by dropping the cause** (`research/drop-ambiguous`,
+  b07d721). A second cause or a busy write nulls an inward witness, and
+  `advance` tests PENDING alone. Semantically this is equivalent: all
+  validation witnesses kill the mutants that keep the cause, and 60k
+  differential programs pass. But cause stores go from 11 to 6001 per step
+  and looks rise 34%, because a join stores its first cause again on every
+  wave. CI 47572927055: 1.005 overall, diamonds and frontier-one +3–7%.
+  - **What this shows.** A null witness and a set bit are not two codes
+    for one fact. The pair means "the last kept cause, without authority
+    in this wave".
+  - **Why one bit is needed.** Consider two states with the same pointer,
+    topology and STALE: the cause is the only one, or a second cause has
+    already arrived. `advance` must tell them apart. If the identity is to
+    outlive the wave, that takes one more bit or an equivalent epoch.
+  - **Rename.** AMBIGUOUS was the wrong name even before this series, since
+    a busy write sets it with no second cause. It is now UNCERTIFIED.
+  - **Measured lifetime.** At d = 5 (`topo.store-selectors`), all 200 first
+    marks per step that keep a cause find their own edge already in place
+    and store nothing. Stores happen only where the cause moves between
+    waves: validate-wide, form, status and sheet, about one per step each.
+    No witness is lost between waves, and none is displaced by a slot.
+
+- **Degree threshold.** One cut-off cause; checks per validation,
+  certificate / ordered walk:
+
+  | d | pending cause | cause already settled |
+  | --- | --- | --- |
+  | 2 | 2 / 2 in every position | 3 / 3 |
+  | 3 | 3 / 3 first or middle, 2 / 3 last | 3 / 4 |
+  | 4–16 | 2–4 / d | 3 / d + 1 |
+
+  - Below three dependencies, a certificate cannot shorten a validation.
+    At three it can (the cause last, or already settled). From four on,
+    it shortens every position.
+  - The worst case is a pending cause in the middle: it is checked twice,
+    one check more than at the ends. The supposed bound of d ≥ 6 does not
+    hold.
+  - Bench: checks are equal for every K from 2 to 16, since no workload
+    saves anything at d = 2–15. d = 2 nodes (diamond joins) carry a third
+    of all cause looks. No marked node has d = 3 or 4, so d ≥ 3, d ≥ 4 and
+    "d ≥ 4, or d = 3 with the cause last" are indistinguishable on the
+    bench.
+  - Causes are used by `advance` only at d ≥ 16. The d = 5 causes
+    (store-selectors) are kept but never used: that cone's selectors go
+    pending in one wave.
+
+- **T1c** (`research/t1c`, 1776df9), rejected.
+  - **The change.**
+    - Keep a cause only at d ≥ 3, read off the marking edge's
+      neighbours.
+    - Any other first mark of a node that can validate sets UNCERTIFIED,
+      so its soundness at d ≤ 2 no longer rests on old witnesses.
+    - `reopen` clears UNCERTIFIED.
+  - **Correctness.**
+    - Six validation witnesses needed a third source.
+    - A new mutant, `narrow-mark-keeps-cause`, is killed.
+    - The arity fuzz passes 20k programs.
+  - **Counts.** Cause looks fall from 34,298 to 16,824 per step, a 51%
+    cut beyond T1.
+  - **Time is worse, and the repeat agrees row for row.** Two runs
+    (47572933141, 47576053890) against main cb635de:
+
+    | | run 1 | run 2 |
+    | --- | --- | --- |
+    | scaling-frontier | 1.099 | 1.095 |
+    | frontier@4096 | 1.295 | 1.363 |
+    | validate-wide | 1.060 | 1.066 |
+    | validate-wide@16–1024 | 1.06–1.09 | 1.07–1.10 |
+    | targets: diamonds | 0.99 | 0.99 |
+    | targets: frontier-narrow | 1.026 | 1.011 |
+    | overall | 1.0065 | 1.0059 |
+
+  - **Why.** The guard is a branch on the edge's position, plus a
+    dependent `before.prevDep` when the cause is last. There is also a
+    separate PENDING branch, and `mark` grows from 259 to 321 bytes. The
+    loads it saves read `witness` on a node that is already hot. frontier-
+    narrow (d = 1) slowed in run 1 too, although its guard is the same two
+    loads as T1's; so shape (code size, branches, layout) costs as well as
+    loads.
+  - **Lesson.** A more selective predicate is not a cheaper one. What has
+    to be minimized is the machine cost of keeping and reading the
+    evidence. A spare read of a hot `witness` can be cheaper than proving
+    it unnecessary.
+
+- **Arity transitions** (`test/arity-transitions.test.ts`, merged).
+  - In-degree is state that successful runs, failed runs and cut
+    dependencies change between waves, while a cause is an identity kept
+    across them.
+  - Generated 1 → 2 → wide → 1 programs are compared with the contract
+    spec. Five pins check values and cutoffs:
+    - a mark during a run that has read one edge;
+    - narrowing;
+    - a failed widening run;
+    - a cause left from a wider wave, with the next wave through another
+      edge;
+    - the next wave through the same edge.
+  - The generator alone kills second-cause-keeps-certificate,
+    settled-cause-unversioned, and a cause kept across waves without
+    being overwritten.
+  - Mutants that need writes during a run, indexing or an interrupted
+    validation stay with their own pins: the program language has none of
+    them.
+- **Witness lifetime is not certificate soundness.** *Wrong; corrected in
+  "Certificate soundness and contract wording" below.* Remove the witness clearing in `unlinkSub`,
+  and only `disposal-retention` fails: 4 of 258 tests. Certificate
+  soundness does not rely on that store. It serves S4 (retention), and
+  graph.ts now says so.
+- **Kept on branches only:**
+  - the T1b and T1c kernels;
+  - `narrow-mark-keeps-cause`;
+  - witnesses widened to three sources;
+  - the counting and threshold scripts.
+
+  The degree bounds are properties of the mechanism, not something this
+  kernel uses: it keeps causes from d ≥ 2 (T1).
+
+## Certificate soundness and contract wording (2026-12-06)
+
+A review of the certificate and the in-pass rules against `f8da929`. The
+runtime is unchanged: comments in `src/`, new pins, one new mutant, and
+contract and architecture wording.
+
+- **Witness lifetime is certificate soundness, not only S4.** This
+  corrects "Cause bookkeeping after T1".
+  - `advance` trusts an inward `witness` without asking whether the edge is
+    still a dependency. `unlinkSub` dropping the cause is what makes every
+    cause one. Without it, a cut cause keeps its authority and the next
+    validation pulls a former source (T1, D1).
+  - The earlier ablation saw 4 failures because no test cut a cause and
+    validated afterwards, not because soundness was independent.
+  - Two programs show it. In the first, a run records a cause through a
+    mark it makes itself (three sources), then leaves that edge unread, so
+    the commit cuts it; the degree guard plays no part, and a kernel without
+    the guard fails as well. In the second, a run cuts the cause, and a
+    later first mark at one dependency stores nothing.
+  - Both are pins in `test/evidence-lifetime.test.ts` ("a cause its own run
+    cuts does not certify a later validation (T1, D1)" and "a cause a run
+    cut is not left for a later single-dependency mark (T1, D1)"). The new
+    mutant `unlink-keeps-cause` has both as validation witnesses, and both
+    kill it in both modes. `graph.ts` now says so.
+- **D6 states the ordered walk.** D6 said a write during a validation
+  "does not change the answer of the demand in progress". The run-path pin
+  "a write during the resolution of a cause outlives the cause's proof"
+  requires the opposite when the written source comes after the walk's
+  position, and that is what the ordered D1 walk does: it judges each source
+  when it reaches it. Model (b) of Q3 stands; only its wording was too
+  strong.
+  - D6 now says that a validation does not reopen a source it has already
+    passed, and that a source it reaches after the write is judged at its
+    version then. P3 says the same for both kinds of pass: the pass keeps
+    what it already observed and sees a write only through a source it
+    reaches afterwards. README follows.
+  - No behaviour, pin or spec program changes: the executable spec has no
+    writes inside a computation.
+  - The Q3 pin is renamed to match: "a write during validation is a new
+    change: the walk does not reopen a source it has passed (P3, D6)". Its
+    old name ("the demand in progress answers as of its start") described a
+    snapshot. Its body is unchanged, and `research/mutants.json` carries the
+    new name.
+- **`settled-cause-unversioned` has a named witness.** "a cause another
+  demand resolved as changed still makes its node run (P1)": a sibling's
+  demand runs the cause's source, which changes, so the cause is settled
+  again at a version its node has not observed. Before this only the
+  generators killed the mutant.
+- **The wake hook is not reentrant.** ARCHITECTURE (host policy) and
+  `onWake` now state it as a host precondition. The kernel's arguments
+  treat `mark` as one step user code cannot interleave. The public API
+  installs only the reference host, which only queues.
+- **The certificate is admitted on asymptotic separation, not on S1–S8.**
+  No structural bound names validation cost, and the kernel is correct
+  without the certificate. So it is no consequence of an existing bound,
+  and its record no longer reads as one.
+  - ARCHITECTURE has a second admission ground, "Admission on asymptotic
+    separation". A mechanism with no obligation may enter only if, on a
+    semantically admissible family of graphs it is meant for, the runtime
+    evidence it keeps avoids repeated search or validation, and baseline
+    and candidate differ in proved asymptotic cost. A measured advantage at
+    fixed sizes is not enough. Benchmarks then check that constants did not
+    eat the separation.
+  - Certificate: on nodes whose STALE comes from one marked edge, the
+    ordered walk checks Θ(d) edges. A validator that knows only "STALE" and
+    learns about a source only by inspecting its edge needs d inspections
+    in the worst case: an adversary can keep the one changed source among
+    the edges not yet inspected. With the certificate the node's walk does
+    O(1) checks (at most 4 as `stats.checks` counts them).
+  - The chain this sets: semantic necessity → runtime evidence → asymptotic
+    separation → empirical viability.
+- **Validation witnesses:** 23/23 KILLED in both modes on Node 25.2.0 (20
+  before, plus `settled-cause-unversioned` and two for
+  `unlink-keeps-cause`).
+- **`research/mutants.json` regenerated:** 80 mutants against 263 tests, 77
+  KILLED. The three survivors are the truthful-state conventions
+  (`busy-in-fail`, `queued-before-grow`, `queued-in-deliver`), which
+  survived before as well and have no contract witness by design
+  (ARCHITECTURE, "Truthful transient state").
+
+## Test layers: normalization without loss of evidence (2026-12-07)
+
+**Question:** can the suite be grouped by what each test is evidence of,
+and its overlapping cases removed, without weakening what the suite
+detects?
+
+- **Layers.** Tests live in `test/contract`, `test/witness`,
+  `test/structural`, `test/adversarial` and `test/build`. `test/README.md`
+  states what each layer answers. Witness titles are unchanged: the
+  validation list in `research/mutants.mjs` and this log name them.
+- **Removal rule.** A test goes only when another dominates it. Its
+  assertions include the old one's, it kills every mutant the old one
+  kills, and the old one is not the only case of an exit path, a topology
+  class or a complexity boundary. Equal mutant signatures alone are not
+  enough; same-signature cases on different paths stay, parameterized
+  with `it.each` where that removes code.
+- **Removed or merged (4 cases):**
+  - torture "a failed run does not commit prev": `surface` "a failed run
+    commits nothing (F1)" runs the same program with the same assertions
+    and also checks `idle()`.
+  - torture "failed initial effect construction leaves no unreachable live
+    watcher": dominated by `semantics` "a failed first run leaves no live
+    watcher and no relation".
+  - torture "disposing a queued watcher makes its queued entry inert":
+    merged into `disposal-retention` "releases a watcher while it is queued
+    without delivering it again", which now also asserts that a later write
+    does not revive the watcher and that the source has no subscriber.
+  - `structure` "nested swaps … at width 4096": the kernel's constants
+    (SCAN 8, TAIL 2, KEEP 256, TRIM 512) put no boundary between 1024 and
+    8192, so the middle sample adds no class. 1024 and 8192 stay, as one
+    `it.each`.
+  - The layered 8×8 diamond moved from `contract` to `adversarial`; the
+    minimal diamond stays the contract case for P3.
+- **Result.** The suite went from 263 to 259 cases without changing the
+  set of killed mutants: 77/80 before and after, with the same three
+  truthful-state survivors. All 23 validation witnesses still kill their
+  designated mutants in development and production builds (Node 25.2.0).
+  Per-mutant failure counts drop only where a removed case failed:
+  `no-suffix-scan` 7→6, `no-defer` 7→6, `no-skip-marker` 11→10,
+  `no-skipped-accept` 5→4 (the width-4096 sample), `construction-commits`
+  5→4. `research/mutants.json` is regenerated against 259 tests.
+
+## Bench layers: one program, one definition (2026-12-07)
+
+**Question:** can the benchmark workloads be grouped by what each is
+evidence of, their duplicates removed and the harness made faster, without
+changing any measured program?
+
+- **Layers.** `bench/README.md` now names the layer of every suite: gate,
+  comparison, growth, mechanism, cost model, trade-off, application,
+  isolated probe, tools. Diagnostic programs that produce no evidence of
+  their own (`feedback`, `inlining`, `shape`, `sub-churn`, `history`,
+  `adapter-ab`) moved to `bench/tools/`. The README also states when a
+  workload may go: the same program with the same parameters (equal
+  verification traces, not only equal counters), timed in CI against the
+  same runtimes, not a same-runner reference, not a published series.
+- **Signatures.** Every scenario of every suite (262) was run once for its
+  verification trace on quant, Reflex and alien-signals and once for
+  Quant's structural counters. Equal counters were common and mostly not
+  duplicates: `settled-cause@N` and the `move-*` plateaus are equal across
+  sizes because that is their evidence, `chain-cutoff@4N` and
+  `diamonds@N` differ in causes per join, `track.swap-1` and
+  `track.link-shared-1` in subscriber position.
+- **Removed (2 mechanisms).**
+  - `push.effects-1000`: the same program as `scenarios`
+    `fan-out.effects-1000`, with the same trace on every runtime. The
+    surface A/B probe now times `fan-out.effects-1000` in its place.
+  - `pull.validate-wide-256`: the same program as `scaling`
+    `validate-wide@256` (same callback work and counters); its result also
+    added the run counter, which the trace already counts.
+- **Shared, not copied.** `track.link-fanout-256` and
+  `track.replace-all-256` take the `tradeoffs` builders (`link-fanout`,
+  `replace-all-k1` at 256); their traces are byte-identical. `range`,
+  `permutation` and `SMI` have one definition (`scaling.mjs`).
+- **Gap closed.** The `tradeoffs` suite (50 cells, the basis of
+  `research/TRADEOFFS.md`) was verified by no check; `check:bench` now
+  verifies it, and a gate test requires the preflight to cover every suite.
+- **Faster preflight.** Verification runs each runtime/scenario pair in its
+  own fresh process as before, but `--jobs` of them at a time (default:
+  available parallelism); it finishes before the first timed process, and
+  timing still runs one process at a time. `check:bench` on a 12-thread
+  laptop: 98 s before, 33 s after, now including `tradeoffs`.
+- **Result.** Of 786 verification traces, the 780 of kept ids are
+  byte-identical before and after on all three runtimes, and the
+  structural counters of all 260 kept ids are identical. The suites hold
+  262 → 260 workloads.
+
 ## W6: the construction boundary outside batching (2026-12-20)
 
 **Classification:** semantic contract decision, a breaking change for a major
