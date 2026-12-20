@@ -506,11 +506,185 @@ describe("W5 construction atomicity", () => {
   });
 });
 
+describe("W6 construction outside batching", () => {
+  // Without a batch, effect() attempts the first run before it returns, also
+  // during another delivery. It orders execution and creates no ownership.
+  const n = (x: object) => x as unknown as Node;
+
+  it.fails("a first run inside a delivery precedes the return of effect()", () => {
+    const log: string[] = [];
+    effect(() => {
+      log.push("outer");
+      effect(() => void log.push("child"));
+      log.push("outer end");
+    });
+    expect(log).toEqual(["outer", "child", "outer end"]);
+  });
+
+  it.fails("a nested first run that invalidates itself is delivered again after the active callback (W2)", () => {
+    const source = signal(0);
+    const log: string[] = [];
+    effect(() => {
+      log.push("outer");
+      effect(() => {
+        const v = read(source);
+        log.push(`child ${v}`);
+        if (v === 0) set(source, 1);
+        log.push(`child ${v} end`);
+      });
+      log.push("outer end");
+    });
+    expect(log).toEqual(["outer", "child 0", "child 0 end", "outer end", "child 1", "child 1 end"]);
+  });
+
+  it.fails("the rule holds in a cleanup and in a computed that a validation runs", () => {
+    const source = signal(0);
+    const log: string[] = [];
+    const c = computed(() => {
+      const v = read(source);
+      if (v === 1) {
+        effect(() => void log.push("from computed"));
+        log.push("computed end");
+      }
+      return v;
+    });
+    effect(() => {
+      log.push(`run ${compute(c)}`);
+      return () => {
+        effect(() => void log.push("from cleanup"));
+        log.push("cleanup end");
+      };
+    });
+    set(source, 1);
+    expect(log).toEqual(["run 0", "from computed", "computed end", "from cleanup", "cleanup end", "run 1"]);
+  });
+
+  it.fails("a child observes the state at its creation, then the creator's later write", () => {
+    const x = signal(0);
+    const seen: number[] = [];
+    effect(() => {
+      effect(() => void seen.push(read(x)));
+      set(x, 1);
+    });
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it("a batch defers the first run: the effect sees only the final write (W4)", () => {
+    const x = signal(0);
+    const seen: number[] = [];
+    batch(() => {
+      set(x, 1);
+      effect(() => void seen.push(read(x)));
+      set(x, 2);
+    });
+    expect(seen).toEqual([2]);
+  });
+
+  it("a batch inside a delivery defers the first run past the active callback (W4)", () => {
+    const log: string[] = [];
+    effect(() => {
+      log.push("outer");
+      batch(() => {
+        effect(() => void log.push("child"));
+        log.push("batch end");
+      });
+      log.push("outer end");
+    });
+    expect(log).toEqual(["outer", "batch end", "outer end", "child"]);
+  });
+
+  it.fails("a failed nested first run is rolled back before its error leaves effect() (W5)", () => {
+    const source = signal(0);
+    const log: string[] = [];
+    effect(() => {
+      try {
+        effect(() => {
+          log.push(`child ${read(source)}`);
+          // Establishes a redelivery, which the rollback cancels.
+          set(source, 1);
+          throw new Error("child");
+        });
+      } catch (error) {
+        log.push(`caught ${(error as Error).message}`);
+        expect(n(source).firstSub).toBe(null);
+      }
+      log.push("outer end");
+    });
+    set(source, 2);
+    expect(log).toEqual(["child 0", "caught child", "outer end"]);
+    expect(idle()).toBe(true);
+  });
+
+  it.fails("an uncaught nested failure interrupts an established creator, which stays retriable (F3)", () => {
+    const trigger = signal(0);
+    const log: string[] = [];
+    effect(() => {
+      const v = read(trigger);
+      log.push(`outer ${v}`);
+      effect(() => {
+        if (v === 1) throw new Error("child");
+      });
+      log.push(`outer ${v} end`);
+    });
+    expect(() => set(trigger, 1)).toThrow("child");
+    set(trigger, 2);
+    expect(log).toEqual(["outer 0", "outer 0 end", "outer 1", "outer 2", "outer 2 end"]);
+  });
+
+  it("a child whose first run returned is not owned by its creator", () => {
+    const source = signal(0);
+    const seen: number[] = [];
+    let child: Effect | undefined;
+    expect(() =>
+      watch(() => {
+        child = watch(() => void seen.push(read(source)));
+        throw new Error("creator");
+      }),
+    ).toThrow("creator");
+    set(source, 1);
+    expect(seen).toEqual([0, 1]);
+    dispose(child!);
+    set(source, 2);
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it.fails("a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)", () => {
+    for (const readFirst of [true, false]) {
+      const source = signal(0);
+      const log: string[] = [];
+      effect(() => {
+        if (readFirst) log.push(`before ${read(source)}`);
+        if (peek(source) === 0) effect(() => set(source, 1));
+        if (!readFirst) log.push(`after ${read(source)}`);
+      });
+      expect(log).toEqual(readFirst ? ["before 0", "before 1"] : ["after 1"]);
+      expect(idle()).toBe(true);
+    }
+  });
+});
+
 // C1 is a precondition: the development build diagnoses a demand that
 // reaches a node whose execution or validation is in progress, so that
 // node's committed value never stands in for it. The production build
 // compiles the diagnosis away and gives such a program no defined result.
 describe.runIf(dev)("C1 evaluation in progress (development build)", () => {
+  it.fails("a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)", () => {
+    for (const ancestor of [false, true]) {
+      const source = signal(0);
+      const h: { target?: Computed<number> } = {};
+      const inner = computed(() => {
+        const v = read(source);
+        if (v === 1) effect(() => void compute(h.target!));
+        return v;
+      });
+      const outer = computed(() => compute(inner) + 1);
+      h.target = ancestor ? outer : inner;
+      effect(() => void compute(outer));
+      expect(() => set(source, 1)).toThrow("Cycle detected");
+      expect(idle()).toBe(true);
+    }
+  });
+
   const nodes = (...xs: object[]) => xs as unknown as Node[];
 
   /** a = cyclic ? b + 1 : 0, b = poke + a + 1: a two-node cycle behind a gate. */
