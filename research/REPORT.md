@@ -221,6 +221,15 @@ siblings. F5 extends that same rule to the two remaining places where
 two errors meet, so W4 (batching defers execution only) and W5 (the error
 reaches the caller) name one well-defined error.
 
+W6 (construction outside batching, 2026-12-20,
+[LOG](LOG.md#w6-the-construction-boundary-outside-batching-2026-12-20)) has
+no Reflex source ID either. It is a contract decision, not a consequence of
+the other invariants: the previous W5 allowed an open drain to defer a first
+run, and no invariant or structural bound was violated by that. W6 removes
+one dependence on host phase, publication of a watcher before its first run
+was attempted; only an explicit `batch` still permits it. Its witnesses are
+in `test/contract/semantics.test.ts`.
+
 W3's self-disposal clause (2026-11-20, [LOG](LOG.md#q4-a-self-disposing-computed-commits-its-runs-value-2026-11-20))
 also has no Reflex source ID. The source row below says only "safe inside
 the node's own pass". An external audit (Q4) showed that this left one case
