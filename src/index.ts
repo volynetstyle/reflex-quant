@@ -98,7 +98,11 @@ export function computed<T>(
   return handle as unknown as Computed<T>;
 }
 
-/** Runs now (or when the enclosing batch or drain ends), then on every change it read. */
+/**
+ * Runs before it returns, also inside another effect's run (W6), then on
+ * every change it read. Only an open batch defers the first run: to the end
+ * of the batch, or of the drain the batch was opened in.
+ */
 export function effect(fn: () => void | (() => void)): Effect {
   return coreEffect(fn) as unknown as Effect;
 }

@@ -25,8 +25,14 @@ let calm = 0;
 // only this module writes them.
 /** Queued watchers. */
 export let size = 0;
-/** Open batches, plus one while a drain loop is open: work waits while > 0. */
+/**
+ * DRAIN while a drain is open, plus BATCH per open batch: work waits while
+ * > 0. `hold === DRAIN` is a drain with no batch in it, where a new
+ * watcher's first run need not wait (W6).
+ */
 export let hold = 0;
+const DRAIN = 1;
+const BATCH = 2;
 
 /** Queue a scheduled watcher once; the kernel calls this when it wakes one. */
 export function wake(w: Node): void {
@@ -128,22 +134,27 @@ export function flush(): void {
  * nothing costs one load), and calls this only when there is work.
  */
 export function drainNow(): void {
-  hold = 1;
+  hold = DRAIN;
   drain(false, undefined);
 }
 
 /**
- * A new scheduled watcher's first run. With no drain open, no batch and an
- * empty queue this is `wake(w); flush()` with the queue slot skipped: the
- * drain opens on `w` (so its run stays inside the drain loop, LOG 11), and a
- * fresh watcher has no sources to check and no cleanup, so `run` is `exec`.
+ * A new scheduled watcher's first run. A fresh watcher has no sources to
+ * check and no cleanup, so `run` is `exec`. It runs under an open drain, so
+ * a write it makes queues deliveries instead of nesting them (LOG 11):
+ * - inside a drain, at once, ahead of the queue (W6);
+ * - inside a batch, queued (W4), and the batch end or the drain runs it;
+ * - otherwise the drain opens on `w`: `wake(w); flush()` with the queue slot
+ *   skipped.
  */
 export function start(w: Node): void {
+  if (hold === DRAIN) return exec(w);
+
   if (hold !== 0 || size !== 0) {
     wake(w);
     return flush();
   }
-  hold = 1;
+  hold = DRAIN;
 
   try {
     exec(w);
@@ -154,7 +165,7 @@ export function start(w: Node): void {
 }
 
 /**
- * The drain loop, opened by the caller (`hold` is 1): FIFO, the first error
+ * The drain loop, opened by the caller (`hold` is DRAIN): FIFO, the first error
  * rethrown at the end. It closes the drain itself.
  *
  * A drain whose deliveries (which bound its watchers queued at once) fill
@@ -217,13 +228,13 @@ function shrink(taken: number): void {
  * drain runs it.
  */
 export function batch<T>(fn: () => T): T {
-  hold++;
+  hold += BATCH;
   let value: T;
 
   try {
     value = fn();
   } catch (error) {
-    if (--hold === 0) {
+    if ((hold -= BATCH) === 0) {
       try {
         flush();
       } catch {
@@ -232,7 +243,7 @@ export function batch<T>(fn: () => T): T {
     }
     throw error;
   }
-  if (--hold === 0) flush();
+  if ((hold -= BATCH) === 0) flush();
 
   return value;
 }

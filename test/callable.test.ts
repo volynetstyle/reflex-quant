@@ -143,7 +143,7 @@ describe("one graph with core", () => {
 });
 
 describe("construction through the main entry (W6)", () => {
-  it.fails("effect() returns after the first run, also inside another effect", () => {
+  it("effect() returns after the first run, also inside another effect", () => {
     const x = signal(0);
     const log: string[] = [];
     const outer = effect(() => {

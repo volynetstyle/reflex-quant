@@ -212,18 +212,13 @@ describe("effects", () => {
     expect(seen).toEqual([2, 11]);
   });
 
-  it("effects created inside a batch or another effect run after it", () => {
+  it("effects created inside a batch run after it", () => {
     const log: string[] = [];
     batch(() => {
       effect(() => void log.push("inner"));
       log.push("batch body");
     });
-    effect(() => {
-      log.push("outer");
-      effect(() => void log.push("child"));
-      log.push("outer end");
-    });
-    expect(log).toEqual(["batch body", "inner", "outer", "outer end", "child"]);
+    expect(log).toEqual(["batch body", "inner"]);
   });
 
   it("an effect failing after its first run keeps the obligation (R2)", () => {
@@ -527,7 +522,7 @@ describe("W6 construction outside batching", () => {
   // during another delivery. It orders execution and creates no ownership.
   const n = (x: object) => x as unknown as Node;
 
-  it.fails("a first run inside a delivery precedes the return of effect()", () => {
+  it("a first run inside a delivery precedes the return of effect()", () => {
     const log: string[] = [];
     effect(() => {
       log.push("outer");
@@ -537,7 +532,7 @@ describe("W6 construction outside batching", () => {
     expect(log).toEqual(["outer", "child", "outer end"]);
   });
 
-  it.fails("a nested first run that invalidates itself is delivered again after the active callback (W2)", () => {
+  it("a nested first run that invalidates itself is delivered again after the active callback (W2)", () => {
     const source = signal(0);
     const log: string[] = [];
     effect(() => {
@@ -553,7 +548,7 @@ describe("W6 construction outside batching", () => {
     expect(log).toEqual(["outer", "child 0", "child 0 end", "outer end", "child 1", "child 1 end"]);
   });
 
-  it.fails("the rule holds in a cleanup and in a computed that a validation runs", () => {
+  it("the rule holds in a cleanup and in a computed that a validation runs", () => {
     const source = signal(0);
     const log: string[] = [];
     const c = computed(() => {
@@ -575,7 +570,7 @@ describe("W6 construction outside batching", () => {
     expect(log).toEqual(["run 0", "from computed", "computed end", "from cleanup", "cleanup end", "run 1"]);
   });
 
-  it.fails("a child observes the state at its creation, then the creator's later write", () => {
+  it("a child observes the state at its creation, then the creator's later write", () => {
     const x = signal(0);
     const seen: number[] = [];
     effect(() => {
@@ -609,7 +604,7 @@ describe("W6 construction outside batching", () => {
     expect(log).toEqual(["outer", "batch end", "outer end", "child"]);
   });
 
-  it.fails("a failed nested first run is rolled back before its error leaves effect() (W5)", () => {
+  it("a failed nested first run is rolled back before its error leaves effect() (W5)", () => {
     const source = signal(0);
     const log: string[] = [];
     effect(() => {
@@ -631,7 +626,7 @@ describe("W6 construction outside batching", () => {
     expect(idle()).toBe(true);
   });
 
-  it.fails("an uncaught nested failure interrupts an established creator, which stays retriable (F3)", () => {
+  it("an uncaught nested failure interrupts an established creator, which stays retriable (F3)", () => {
     const trigger = signal(0);
     const log: string[] = [];
     effect(() => {
@@ -664,7 +659,7 @@ describe("W6 construction outside batching", () => {
     expect(seen).toEqual([0, 1]);
   });
 
-  it.fails("a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)", () => {
+  it("a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)", () => {
     for (const readFirst of [true, false]) {
       const source = signal(0);
       const log: string[] = [];
@@ -684,7 +679,7 @@ describe("W6 construction outside batching", () => {
 // node's committed value never stands in for it. The production build
 // compiles the diagnosis away and gives such a program no defined result.
 describe.runIf(dev)("C1 evaluation in progress (development build)", () => {
-  it.fails("a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)", () => {
+  it("a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)", () => {
     for (const ancestor of [false, true]) {
       const source = signal(0);
       const h: { target?: Computed<number> } = {};
