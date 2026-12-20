@@ -1,7 +1,7 @@
 // P5 witnesses shared by the semantic test (values, executions) and the
 // structural test (which repeat path each one reaches). Each program reads a
 // source, changes it once in the same execution, and reads it again.
-import { compute, computed, read, set, signal, type Computed, type Signal } from "../../src/core";
+import { compute, computed, read, set, signal, type Computed, type Signal } from "../../src/index";
 
 /** a, b, (a := 2), a: the second read of a is a repeat found by the prefix scan. */
 export function prefixRepeat(): Computed<number> {

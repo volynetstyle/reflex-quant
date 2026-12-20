@@ -599,8 +599,6 @@
       "torture-semantics.test.ts > layered diamond 8x8: each node executes once per write",
       "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
       "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
-      "callable.test.ts > a computed handle brings the computed up to date, as compute does",
-      "callable.test.ts > a handle's node is a core node, and core consumers track it",
       "semantics.test.ts > diamond: one execution per node, no glitch",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > the rule holds in a cleanup and in a computed that a validation runs",
@@ -1077,7 +1075,6 @@
     "mechanism": "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     "killed": true,
     "failed": [
-      "callable.test.ts > effect() returns after the first run, also inside another effect",
       "semantics.test.ts > effects created inside a batch run after it",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a first run deferred by a batch is established: its failure is F3",
@@ -1097,7 +1094,6 @@
     "mechanism": "a top-level construction run opens the drain it runs under (W2)",
     "killed": true,
     "failed": [
-      "callable.test.ts > effect() returns after the first run, also inside another effect",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
       "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)",
@@ -1111,7 +1107,6 @@
     "mechanism": "W6: a construction run inside an open drain happens before effect() returns",
     "killed": true,
     "failed": [
-      "callable.test.ts > effect() returns after the first run, also inside another effect",
       "semantics.test.ts > a first run inside a delivery precedes the return of effect()",
       "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
       "semantics.test.ts > the rule holds in a cleanup and in a computed that a validation runs",

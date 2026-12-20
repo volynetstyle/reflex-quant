@@ -17,7 +17,7 @@ const cache = path.join(root, ".cache/mutants");
 const K = "kernel.ts";
 const T = "kernel.ts";
 const H = "host.ts";
-const I = "core.ts";
+const I = "index.ts";
 const G = "graph.ts";
 
 // Causal certificate (Node.witness with witness.to === node): the edge whose mark alone made a node

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compute, computed, read, set, signal } from "../../src/core";
+import { compute, computed, read, set, signal } from "../../src/index";
 import { ContractSpecRuntime } from "../support/contract-spec";
 
 it.each([0, 1])(

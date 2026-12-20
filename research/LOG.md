@@ -3564,3 +3564,11 @@ rows excluded.
 - CI 50653719637 on b3c6f4a is green. The full ablation was not repeated for
   it: the anchors of all 82 mutants validate, and the four mutants of W2, W4
   and W6 are still killed by the contract tests.
+
+**Callable handles withdrawn from `main` (2026-12-20).** The merge released in
+1.5.0 also brought the callable main entry and `reflex-quant/core`, which were
+meant for 2.0. 1.5.1 removes both. `src/index.ts` is the entry of 1.4.0 again,
+apart from the comment on `effect()`; W6 and the research gates stay. Where
+this entry speaks of the callable entry, `core.ts` or a test through them, it
+describes `feat/callable-handles` and 1.5.0. No mutant was killed by a
+callable test alone, so the ablation still reads 79 of 82.

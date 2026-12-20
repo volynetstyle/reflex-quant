@@ -1,6 +1,6 @@
 {
   "name": "reflex-quant",
-  "version": "1.5.0",
+  "version": "1.4.0",
   "description": "A tiny, high-performance signals library for JavaScript and TypeScript with exact dynamic dependency tracking, glitch-free propagation, stack-safe graph traversal, and defined failure semantics.",
   "keywords": [
     "signals",
@@ -36,18 +36,6 @@
         "types": "./dist/index.d.cts",
         "development": "./dist/index.development.cjs",
         "default": "./dist/index.cjs"
-      }
-    },
-    "./core": {
-      "import": {
-        "types": "./dist/core.d.ts",
-        "development": "./dist/core.development.js",
-        "default": "./dist/core.js"
-      },
-      "require": {
-        "types": "./dist/core.d.cts",
-        "development": "./dist/core.development.cjs",
-        "default": "./dist/core.cjs"
       }
     },
     "./package.json": "./package.json"

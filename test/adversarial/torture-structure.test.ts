@@ -7,7 +7,7 @@ import {
   read,
   set,
   signal,
-} from "../../src/core";
+} from "../../src/index";
 import { idle, stats } from "../../src/kernel";
 import type { Node } from "../../src/graph";
 import { checkGraph, edgeCount, resetStats, slotOf } from "../support/graph";

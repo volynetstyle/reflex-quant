@@ -115,9 +115,7 @@ Do not move scheduling, ownership, or lifecycle policy into the kernel merely be
 
 ### 3. Surface API
 
-`src/core.ts` (`reflex-quant/core`) exposes the existing machine through handles and convenience operations. Its handles are the nodes themselves.
-
-`src/index.ts` (`reflex-quant`) wraps core's public API in callable handles (`src/handle.ts`): a function per signal or computed that reads its node. It uses no kernel or host module directly, and the release ships it as a separate file that imports core, so the two entries share one graph. Its memory and creation cost is the price of the call syntax, measured in `research/callable-handles` and documented in the README. It is not evidence for any kernel change.
+`src/index.ts` exposes the existing machine through handles and convenience operations.
 
 The surface must not invent new reactive semantics.
 

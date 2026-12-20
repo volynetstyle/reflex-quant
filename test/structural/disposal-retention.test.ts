@@ -12,7 +12,7 @@ import {
   signal,
   type Computed,
   type Effect,
-} from "../../src/core";
+} from "../../src/index";
 import type { Edge, Node } from "../../src/graph";
 import { idle } from "../../src/kernel";
 import { checkGraph, indexAfter, slotOf } from "../support/graph";

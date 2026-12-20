@@ -22,7 +22,7 @@ const out = path.join(root, ".cache/site-anatomy");
 mkdirSync(out, { recursive: true });
 const posix = (p) => p.split(path.sep).join("/");
 const entry = path.join(out, "entry.mjs");
-writeFileSync(entry, `export * from "${posix(path.join(root, "src/core.ts"))}";\nexport { stats } from "${posix(path.join(root, "src/instrumentation.ts"))}";\n`);
+writeFileSync(entry, `export * from "${posix(path.join(root, "src/index.ts"))}";\nexport { stats } from "${posix(path.join(root, "src/instrumentation.ts"))}";\n`);
 const esbuild = createRequire(path.join(root, "package.json"))("esbuild");
 await esbuild.build({
   entryPoints: [entry], bundle: true, format: "esm", platform: "neutral", target: "es2022",

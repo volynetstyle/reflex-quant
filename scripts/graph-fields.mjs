@@ -30,9 +30,9 @@ export function graphFields(root) {
     });
     if (!shapes[name].length) throw new Error(`property mangling: ${name} has no fields`);
   }
-  // The core handle types are brands over Node, even though their fields
+  // The public handle types are brands over Node, even though their fields
   // are deliberately hidden from the type checker.
-  const entry = program.getSourceFile(path.join(root, "src/core.ts"));
+  const entry = program.getSourceFile(path.join(root, "src/index.ts"));
   for (const statement of entry?.statements ?? []) {
     if (ts.isInterfaceDeclaration(statement) && ["Readable", "Signal", "Computed", "Effect"].includes(statement.name.text)) {
       types.add(checker.getSymbolAtLocation(statement.name));
