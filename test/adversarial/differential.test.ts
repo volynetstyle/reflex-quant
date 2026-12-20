@@ -10,10 +10,18 @@ import { enumerateBoundedPrograms } from "../../reference/reflex/test/differenti
 import { enumerateRecoveryPrograms } from "../../reference/reflex/test/differential/recovery-exhaustive";
 import { historicalFaults } from "../../reference/reflex/test/differential/catalog/historical";
 import { contractBoundaries } from "../../reference/reflex/test/differential/catalog/boundaries";
-import { brief, quantNodes, runThreeWay, type ThreeWay } from "../support/machines";
+import {
+  brief,
+  quantNodes,
+  runThreeWay,
+  type ThreeWay,
+} from "../support/machines";
 import { checkGraph } from "../support/graph";
 import { probes } from "../support/probes";
-import { programArbitrary, slotStackProgramArbitrary } from "../support/generator";
+import {
+  programArbitrary,
+  slotStackProgramArbitrary,
+} from "../support/generator";
 import { idle, stats } from "../../src/kernel";
 
 interface Tally {
@@ -31,9 +39,17 @@ const describeRun = (r: ThreeWay) =>
   `${r.program.id}\n  spec     ${brief(r.spec).join(" | ")}\n  contract ${brief(r.contract).join(" | ")}\n  reflex   ${brief(r.reflex).join(" | ")}\n  quant    ${brief(r.quant).join(" | ")}`;
 
 function tally(programs: readonly Program[]): Tally {
-  const t: Tally = { total: 0, quantBug: 0, d1d2: 0, reflexOwn: 0, witnesses: [] };
+  const t: Tally = {
+    total: 0,
+    quantBug: 0,
+    d1d2: 0,
+    reflexOwn: 0,
+    witnesses: [],
+  };
   for (const program of programs) {
-    const r = runThreeWay(program, (_op, index) => checkGraph(quantNodes, `${program.id}@${index}`));
+    const r = runThreeWay(program, (_op, index) =>
+      checkGraph(quantNodes, `${program.id}@${index}`),
+    );
     t.total++;
     if (r.quantVsContract >= 0) {
       t.quantBug++;
@@ -42,23 +58,39 @@ function tally(programs: readonly Program[]): Tally {
     if (r.contractVsSpec >= 0) t.d1d2++;
     if (r.reflexVsContract >= 0) t.reflexOwn++;
   }
-  console.log(`== ${t.total} programs: quant≠contract ${t.quantBug}, contract≠spec (D1/D2/D6) ${t.d1d2}, reflex≠contract ${t.reflexOwn}`);
+  console.log(
+    `== ${t.total} programs: quant≠contract ${t.quantBug}, contract≠spec (D1/D2/D6) ${t.d1d2}, reflex≠contract ${t.reflexOwn}`,
+  );
   t.witnesses.forEach((w) => console.log(w));
   return t;
 }
 
-const asPrograms = (list: readonly { name: string; program: readonly Op[] }[]): Program[] =>
-  list.map((p) => ({ id: p.name, operations: p.program }));
+const asPrograms = (
+  list: readonly { name: string; program: readonly Op[] }[],
+): Program[] => list.map((p) => ({ id: p.name, operations: p.program }));
 
 describe("four-way differential", () => {
   it("phase 0 probes pin their classification", () => {
     const verdicts = Object.fromEntries(
       probes.map((p) => {
-        const r = runThreeWay(p, (_op, i) => checkGraph(quantNodes, `${p.id}@${i}`));
-        return [p.id, { quantVsContract: r.quantVsContract < 0, contractIsSpec: r.contractVsSpec < 0, reflexIsContract: r.reflexVsContract < 0 }];
+        const r = runThreeWay(p, (_op, i) =>
+          checkGraph(quantNodes, `${p.id}@${i}`),
+        );
+        return [
+          p.id,
+          {
+            quantVsContract: r.quantVsContract < 0,
+            contractIsSpec: r.contractVsSpec < 0,
+            reflexIsContract: r.reflexVsContract < 0,
+          },
+        ];
       }),
     );
-    const ok = { quantVsContract: true, contractIsSpec: true, reflexIsContract: true };
+    const ok = {
+      quantVsContract: true,
+      contractIsSpec: true,
+      reflexIsContract: true,
+    };
     expect(verdicts).toEqual({
       "P1-validation-quantifier": { ...ok, contractIsSpec: false },
       "P2-failed-computed-old-frontier": { ...ok, contractIsSpec: false },
@@ -68,7 +100,10 @@ describe("four-way differential", () => {
       "P6-direct-aba": ok,
       "P7-cutoff": ok,
       "P10-watcher-barrier": ok,
-      "P9-obligation-survives-unchanged-wake": { ...ok, reflexIsContract: false },
+      "P9-obligation-survives-unchanged-wake": {
+        ...ok,
+        reflexIsContract: false,
+      },
       "P8-throwing-cleanup": ok,
     });
   });
@@ -92,21 +127,34 @@ describe("four-way differential", () => {
   });
 
   it("generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery", () => {
-    fc.assert(fc.property(slotStackProgramArbitrary, (operations) => {
-      const indexes = stats.indexes;
-      const r = runThreeWay({ id: "nested-slot-stack", operations }, (_op, i) => {
-        checkGraph(quantNodes, `nested-slot-stack@${i}`);
-        expect(idle()).toBe(true);
-      });
-      expect(r.quantVsContract, describeRun(r)).toBe(-1);
-      expect(stats.indexes).toBeGreaterThan(indexes);
-    }), { numRuns: Number(process.env.QUANT_SLOT_RUNS ?? 200), seed: Number(process.env.QUANT_SEED ?? 7) });
+    fc.assert(
+      fc.property(slotStackProgramArbitrary, (operations) => {
+        const indexes = stats.indexes;
+        const r = runThreeWay(
+          { id: "nested-slot-stack", operations },
+          (_op, i) => {
+            checkGraph(quantNodes, `nested-slot-stack@${i}`);
+            expect(idle()).toBe(true);
+          },
+        );
+        expect(r.quantVsContract, describeRun(r)).toBe(-1);
+        expect(stats.indexes).toBeGreaterThan(indexes);
+      }),
+      {
+        numRuns: Number(process.env.QUANT_SLOT_RUNS ?? 200),
+        seed: Number(process.env.QUANT_SEED ?? 7),
+      },
+    );
   });
 
   it("generated programs: dynamic branches, failures, cleanups, disposal", () => {
     const runs = Number(process.env.QUANT_RUNS ?? 4000);
     const seed = Number(process.env.QUANT_SEED ?? 7);
-    const t = tally(fc.sample(programArbitrary, { numRuns: runs, seed }).map((operations, i) => ({ id: `gen-${i}`, operations })));
+    const t = tally(
+      fc
+        .sample(programArbitrary, { numRuns: runs, seed })
+        .map((operations, i) => ({ id: `gen-${i}`, operations })),
+    );
     expect(t.quantBug).toBe(0);
   });
 });
