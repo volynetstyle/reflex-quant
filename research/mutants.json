@@ -1,5 +1,108 @@
 [
   {
+    "id": "retract-foreign-cause",
+    "mechanism": "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
+    "killed": true,
+    "failed": [
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)"
+    ]
+  },
+  {
+    "id": "retract-same-cause-moved",
+    "mechanism": "evidence lifetime: a retract needs an observation of the cause's current version, not only the cause's identity (P1)",
+    "killed": true,
+    "failed": [
+      "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)"
+    ]
+  },
+  {
+    "id": "confirm-as-dirty",
+    "mechanism": "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
+    "killed": true,
+    "failed": [
+      "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)"
+    ]
+  },
+  {
+    "id": "busy-write-keeps-cause",
+    "mechanism": "causal certificate: a direct write to a running computed is an obligation of its own (P5), so no certificate survives it",
+    "killed": true,
+    "failed": [
+      "evidence-lifetime.test.ts > an in-pass obligation survives a source that resolves unchanged (P5)",
+      "evidence-lifetime.test.ts > an in-pass obligation on a source read before the cause survives (P5)"
+    ]
+  },
+  {
+    "id": "second-cause-keeps-certificate",
+    "mechanism": "causal certificate: a mark through a second edge leaves no single cause",
+    "killed": true,
+    "failed": [
+      "evidence-lifetime.test.ts > a second cause leaves no single cause to validate from (D1)"
+    ]
+  },
+  {
+    "id": "exit-ignores-mark",
+    "mechanism": "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
+    "killed": true,
+    "failed": [
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, run path)",
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)"
+    ]
+  },
+  {
+    "id": "exit-keeps-old-cause",
+    "mechanism": "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
+    "killed": true,
+    "failed": [
+      "evidence-lifetime.test.ts > a cause left from an interrupted validation does not certify a later one (D8)"
+    ]
+  },
+  {
+    "id": "cause-displaces-slot",
+    "mechanism": "witness: a first mark leaves an indexing reader's slot in place (tracking needs it; the cause is an optimization)",
+    "killed": true,
+    "failed": [
+      "witness.test.ts > a first mark during an indexed run leaves the reader's slot in place",
+      "witness.test.ts > a second mark during an indexed run leaves the reader's slot in place",
+      "witness.test.ts > a source holding its reader's slot is validated from its first dependency"
+    ]
+  },
+  {
+    "id": "start-takes-slot",
+    "mechanism": "witness: only an inward edge certifies a validation start; a slot is another reader's",
+    "killed": true,
+    "failed": [
+      "witness.test.ts > a source holding its reader's slot is validated from its first dependency"
+    ]
+  },
+  {
+    "id": "settled-cause-unversioned",
+    "mechanism": "causal certificate: a settled cause ends a validation only at its observed version (P1)",
+    "killed": true,
+    "failed": [
+      "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind"
+    ]
+  },
+  {
+    "id": "interrupted-mark-keeps-cause",
+    "mechanism": "causal certificate: a mark of an interrupted node is not its only open question (D8)",
+    "killed": true,
+    "failed": [
+      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)"
+    ]
+  },
+  {
+    "id": "claim-keeps-cause",
+    "mechanism": "witness: a slot displaces a cause for good; giving it back would make it some source's slot",
+    "killed": true,
+    "failed": [
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
+      "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back"
+    ]
+  },
+  {
     "id": "direct-dirty-running",
     "mechanism": "a running direct subscriber is left to versions (no DIRTY)",
     "killed": true,
@@ -13,6 +116,7 @@
     "mechanism": "O2: direct subscribers marked DIRTY on write (optimization)",
     "killed": true,
     "failed": [
+      "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
       "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation",
       "semantics.test.ts > commits the same way when a callback the execution calls disposes it",
@@ -262,6 +366,8 @@
     "mechanism": "STALE cleared before the run, so pushes during it survive",
     "killed": true,
     "failed": [
+      "evidence-lifetime.test.ts > an in-pass obligation survives a source that resolves unchanged (P5)",
+      "evidence-lifetime.test.ts > an in-pass obligation on a source read before the cause survives (P5)",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "semantics.test.ts > an effect writing a source it read converges",
@@ -270,6 +376,8 @@
       "semantics.test.ts > read, changing write, reread: the next demand executes again (3, 4, 4)",
       "semantics.test.ts > A→B→A after the first observation is a change (P1): the next demand executes again",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)",
       "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
       "semantics.test.ts > a write during validation is a new change: the demand in progress answers as of its start (P3, D6)",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
@@ -288,7 +396,11 @@
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
       "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff false)",
       "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff true)",
-      "watcher-validation.test.ts > retains an established obligation through a validation barrier and unchanged recovery (F4)"
+      "watcher-validation.test.ts > retains an established obligation through a validation barrier and unchanged recovery (F4)",
+      "witness.test.ts > a first mark during an indexed run leaves the reader's slot in place",
+      "witness.test.ts > a second mark during an indexed run leaves the reader's slot in place",
+      "witness.test.ts > a direct write to a running source keeps its reader's slot (P5)",
+      "witness.test.ts > a source holding its reader's slot is validated from its first dependency"
     ]
   },
   {
@@ -308,6 +420,7 @@
     "mechanism": "D8: fabricating DIRTY after interruption loses cutoff",
     "killed": true,
     "failed": [
+      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
       "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
       "interrupted-validation.test.ts > validates a 100,000-deep warm chain after a failed leaf body (D8, S7)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
@@ -321,6 +434,7 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
       "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
@@ -459,6 +573,8 @@
     "mechanism": "T3: nested execution restores the enclosing pass's cursor on success and failure",
     "killed": true,
     "failed": [
+      "callable.test.ts > a computed handle brings the computed up to date, as compute does",
+      "callable.test.ts > a handle's node is a core node, and core consumers track it",
       "differential.test.ts > phase 0 probes pin their classification",
       "differential.test.ts > historical faults and contract boundaries",
       "differential.test.ts > bounded exhaustive language",
@@ -470,6 +586,14 @@
       "disposal-retention.test.ts > releases dependencies during indirect validation (later throw: false)",
       "disposal-retention.test.ts > releases dependencies during indirect validation (later throw: true)",
       "disposal-retention.test.ts > preserves frozen values and downstream subscriptions",
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)",
+      "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)",
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, run path)",
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)",
+      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
+      "evidence-lifetime.test.ts > a cause left from an interrupted validation does not certify a later one (D8)",
+      "evidence-lifetime.test.ts > a second cause leaves no single cause to validate from (D1)",
       "failure-boundary.test.ts > resumes tracking in the enclosing callback after a caught failure (T3)",
       "generations.test.ts > a watcher whose generation wrapped still validates its committed computed (no failure)",
       "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
@@ -481,6 +605,10 @@
       "semantics.test.ts > diamond: one execution per node, no glitch",
       "semantics.test.ts > layered diamond 8x8: each node executes once per write",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
+      "semantics.test.ts > the rule holds in a cleanup and in a computed that a validation runs",
+      "semantics.test.ts > an uncaught nested failure interrupts an established creator, which stays retriable (F3)",
+      "semantics.test.ts > a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)",
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
@@ -539,6 +667,11 @@
       "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff true)",
       "watcher-validation.test.ts > retains an established obligation through a validation barrier and unchanged recovery (F4)",
       "watcher-validation.test.ts > executes a failed computed on explicit demand after a sibling write coalesces (F1, D7)",
+      "witness.test.ts > a first mark during an indexed run leaves the reader's slot in place",
+      "witness.test.ts > a second mark during an indexed run leaves the reader's slot in place",
+      "witness.test.ts > a direct write to a running source keeps its reader's slot (P5)",
+      "witness.test.ts > a source holding its reader's slot is validated from its first dependency",
+      "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back",
       "work-stack.test.ts > uses one stack slot per displaced edge at three increasing widths",
       "work-stack.test.ts > restores the enclosing cells on success",
       "work-stack.test.ts > restores the enclosing cells on throw",
@@ -577,14 +710,15 @@
   },
   {
     "id": "no-cycle-check",
-    "mechanism": "BUSY checked on read (cycle detection)",
+    "mechanism": "C1 (development diagnostic): reject a read of a BUSY node",
     "killed": true,
     "failed": [
-      "semantics.test.ts > cycles throw instead of overflowing",
+      "semantics.test.ts > development diagnoses a computed demanding itself while running",
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
       "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
-      "surface.test.ts > peeking a computed inside its own run is a cycle, as for get"
+      "surface.test.ts > development diagnoses peeking a computed inside its own run"
     ]
   },
   {
@@ -592,6 +726,7 @@
     "mechanism": "C1 (development diagnostic): CHECKING on read, so a node under validation is a cycle, not its previous value",
     "killed": true,
     "failed": [
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
@@ -613,6 +748,8 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
@@ -627,6 +764,8 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "interrupted-validation.test.ts > validates a 100,000-deep warm chain after a failed leaf body (D8, S7)",
       "semantics.test.ts > diamond: one execution per node, no glitch",
@@ -650,6 +789,7 @@
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
       "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff false)",
+      "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back",
       "work-stack.test.ts > restores the enclosing cells on caught above suspended validation frames",
       "work-stack.test.ts > keeps pending mark siblings below a nested indexed run"
     ]
@@ -660,6 +800,9 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)",
+      "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
+      "evidence-lifetime.test.ts > a cause left from an interrupted validation does not certify a later one (D8)",
       "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "interrupted-validation.test.ts > validates a 100,000-deep warm chain after a failed leaf body (D8, S7)",
@@ -835,6 +978,7 @@
     "failed": [
       "semantics.test.ts > a failed first run leaves no live watcher and no relation",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
       "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
       "torture-semantics.test.ts > failed initial effect construction leaves no unreachable live watcher"
@@ -900,12 +1044,17 @@
   },
   {
     "id": "run-direct",
-    "mechanism": "effects run inside the host's drain loop",
+    "mechanism": "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     "killed": true,
     "failed": [
-      "semantics.test.ts > effects created inside a batch or another effect run after it",
+      "callable.test.ts > effect() returns after the first run, also inside another effect",
+      "semantics.test.ts > effects created inside a batch run after it",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a first run deferred by a batch is established: its failure is F3",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > a batch defers the first run: the effect sees only the final write (W4)",
+      "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
       "validation-delivery.test.ts > preserves cutoff when a newly linked pending source validates unchanged (RQ1b, P2)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
@@ -915,13 +1064,43 @@
   },
   {
     "id": "start-outside-drain",
-    "mechanism": "an effect's unqueued first run opens the drain",
+    "mechanism": "a top-level construction run opens the drain it runs under (W2)",
     "killed": true,
     "failed": [
-      "semantics.test.ts > effects created inside a batch or another effect run after it",
+      "callable.test.ts > effect() returns after the first run, also inside another effect",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
       "version-rollover.test.ts > retains an in-pass obligation across a signal version wrap (RQ5, P5)"
+    ]
+  },
+  {
+    "id": "construction-queued",
+    "mechanism": "W6: a construction run inside an open drain happens before effect() returns",
+    "killed": true,
+    "failed": [
+      "callable.test.ts > effect() returns after the first run, also inside another effect",
+      "semantics.test.ts > a first run inside a delivery precedes the return of effect()",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > the rule holds in a cleanup and in a computed that a validation runs",
+      "semantics.test.ts > a child observes the state at its creation, then the creator's later write",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
+      "semantics.test.ts > an uncaught nested failure interrupts an established creator, which stays retriable (F3)",
+      "semantics.test.ts > a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)",
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)"
+    ]
+  },
+  {
+    "id": "construction-ignores-batch",
+    "mechanism": "W4: an open batch defers a construction run, also inside a delivery",
+    "killed": true,
+    "failed": [
+      "semantics.test.ts > effects created inside a batch run after it",
+      "semantics.test.ts > a first run deferred by a batch is established: its failure is F3",
+      "semantics.test.ts > a batch defers the first run: the effect sees only the final write (W4)",
+      "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)"
     ]
   },
   {

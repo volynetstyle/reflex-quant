@@ -3098,14 +3098,22 @@ which is based on a later `main`.
 - There: CI run 50643845727 (Ubuntu and Windows, Node 22 and 24, both modes)
   and run 50642493586 (validation witnesses, audit corpus, full ablation:
   79 of 82 mutants killed, none lost). `src/host.ts` is identical here.
-- Here, locally on Node 25: the semantic and witness tests in both modes, the
-  release build and its check, and one case through the callable entry. The
-  W6 cases were red before the runtime change.
-- Here, against `semantics` and `callable` only: `run-direct`,
-  `start-outside-drain`, `construction-queued`, `construction-ignores-batch`
-  and `construction-commits` are killed. `run-direct` and
-  `start-outside-drain` fail "a nested first run that invalidates itself is
-  delivered again after the active callback (W2)", the form entry 11's
-  counterexample takes when the run is nested.
-- Not done here: the full suite, and a full ablation, so `mutants.json` does
-  not list the two new mutants yet. Timing was not measured on either branch.
+- Here, callable handles and W6 together: CI run 50645606456 on f838681
+  (Ubuntu and Windows, Node 22 and 24: both test modes, release check, bench
+  verification, site check). The W6 cases were red before the runtime change,
+  and one case goes through the callable entry.
+- Run 50645219696 on fdcec2f, with the same `src`, `test` and mutants: the
+  validation witnesses in both modes, the audit corpus and the full ablation.
+  78 of 81 mutants are killed, with the same three truthful-state survivors.
+  No mutant killed in the previous `mutants.json` of this branch (67) or on
+  the W6 branch survives. `unlink-keeps-cause` is absent: it belongs to T1,
+  which this branch does not have. The run is marked failed because its last
+  gate also rejects a changed number of mutants.
+- `run-direct` and `start-outside-drain` fail "a nested first run that
+  invalidates itself is delivered again after the active callback (W2)", the
+  form entry 11's counterexample takes when the run is nested.
+- The first CI run of this branch (50645210600) failed in `check:bench`, for
+  a reason older than W6: the cost variants still edited `index.ts`. The site
+  validators read node fields off callable handles. Both now use `core.ts`.
+- Not measured: timing. It waits for the merge with `main`, so that the
+  comparison does not mix in harness changes.
