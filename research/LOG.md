@@ -3512,3 +3512,21 @@ which is based on a later `main`.
   validators read node fields off callable handles. Both now use `core.ts`.
 - Not measured: timing. It waits for the merge with `main`, so that the
   comparison does not mix in harness changes.
+
+**Merge with `main`.** Callable handles and W6 were merged with `main`
+dbe8ef5 in 084792a. Both runs are on that tree:
+
+- CI 50647990066: Ubuntu and Windows, Node 22 and 24, both test modes,
+  release check, bench verification and site check.
+- Research gates 50647998120: validation witnesses in both modes, audit
+  corpus, full ablation.
+- The mutant set is the union of both parents: 80 from `main` and 81 from
+  80d1ef7 give 82, with `unlink-keeps-cause` (T1) beside the two W6 mutants.
+  79 are killed, with the same three survivors. None killed on either parent
+  survives.
+- Killing tests, per mutant. Against `main` + W6 none is lost. Against `main`
+  two are, both the retired order test for nested effects (`run-direct`,
+  `start-outside-drain`). Against 80d1ef7 twelve are: eleven name cases that
+  `main` had removed, renamed or moved ("Test layers", "Certificate
+  soundness"), and `retract-same-cause-moved` is no longer killed by the
+  generated programs, as in `main`'s own ablation; its witness still kills it.
