@@ -3481,3 +3481,25 @@ a first run outside a drain loses the redelivery its own write establishes.
 What it requires is an open drain around the run, not a pass through the
 queue. Its sentence "Effects created inside a batch or another effect run
 after it" now holds for a batch only.
+
+**Implementation.** `hold` is 1 for an open drain plus 2 per open batch, so
+`hold === 1` says "a drain is open and no batch is" without a second
+register. `start` runs the watcher directly in that state. No field, flag or
+kernel change.
+
+**Evidence.**
+
+- The W6 witnesses in `test/contract/semantics.test.ts` were committed before
+  the runtime, marked `it.fails` where it did not satisfy them yet.
+- CI run 50642484767: development and production suites on Ubuntu and
+  Windows, Node 22 and 24. Run 50642493586: the validation witnesses in both
+  modes, the audit corpus and the full ablation.
+- Ablation: 79 of 82 mutants killed (77 of 80 before), none lost, with the
+  same three truthful-state survivors. `construction-queued` restores the
+  deferral inside a drain and fails 8 tests; `construction-ignores-batch`
+  drops the batch exception and fails 4.
+- `run-direct` and `start-outside-drain` no longer fail an order test for
+  nested effects. Both now fail "a nested first run that invalidates itself
+  is delivered again after the active callback (W2)", the form entry 11's
+  counterexample takes when the run is nested.
+- Not measured: timing. `start` gains one comparison on the top-level path.
