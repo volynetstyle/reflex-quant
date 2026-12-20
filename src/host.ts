@@ -26,13 +26,16 @@ let calm = 0;
 /** Queued watchers. */
 export let size = 0;
 /**
- * DRAIN while a drain is open, plus BATCH per open batch: work waits while
- * > 0. `hold === DRAIN` is a drain with no batch in it, where a new
- * watcher's first run need not wait (W6).
+ * Hold.Drain while a drain is open, plus Hold.Batch per open batch: work
+ * waits while > 0. `hold === Hold.Drain` is a drain with no batch in it,
+ * where a new watcher's first run need not wait (W6).
  */
 export let hold = 0;
-const DRAIN = 1;
-const BATCH = 2;
+/** An enum, so the bundle holds literals: a `const` was a load per use. */
+const enum Hold {
+  Drain = 1,
+  Batch = 2,
+}
 
 /** Queue a scheduled watcher once; the kernel calls this when it wakes one. */
 export function wake(w: Node): void {
@@ -134,7 +137,7 @@ export function flush(): void {
  * nothing costs one load), and calls this only when there is work.
  */
 export function drainNow(): void {
-  hold = DRAIN;
+  hold = Hold.Drain;
   drain(false, undefined);
 }
 
@@ -148,13 +151,13 @@ export function drainNow(): void {
  *   skipped.
  */
 export function start(w: Node): void {
-  if (hold === DRAIN) return exec(w);
+  if (hold === Hold.Drain) return exec(w);
 
   if (hold !== 0 || size !== 0) {
     wake(w);
     return flush();
   }
-  hold = DRAIN;
+  hold = Hold.Drain;
 
   try {
     exec(w);
@@ -165,7 +168,7 @@ export function start(w: Node): void {
 }
 
 /**
- * The drain loop, opened by the caller (`hold` is DRAIN): FIFO, the first error
+ * The drain loop, opened by the caller (`hold` is Hold.Drain): FIFO, the first error
  * rethrown at the end. It closes the drain itself.
  *
  * A drain whose deliveries (which bound its watchers queued at once) fill
@@ -228,13 +231,13 @@ function shrink(taken: number): void {
  * drain runs it.
  */
 export function batch<T>(fn: () => T): T {
-  hold += BATCH;
+  hold += Hold.Batch;
   let value: T;
 
   try {
     value = fn();
   } catch (error) {
-    if ((hold -= BATCH) === 0) {
+    if ((hold -= Hold.Batch) === 0) {
       try {
         flush();
       } catch {
@@ -243,7 +246,7 @@ export function batch<T>(fn: () => T): T {
     }
     throw error;
   }
-  if ((hold -= BATCH) === 0) flush();
+  if ((hold -= Hold.Batch) === 0) flush();
 
   return value;
 }
