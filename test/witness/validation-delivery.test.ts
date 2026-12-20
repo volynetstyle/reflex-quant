@@ -10,8 +10,8 @@ import {
   read,
   set,
   signal,
-} from "../../src/index";
-import type { Effect } from "../../src/index";
+} from "../../src/core";
+import type { Effect } from "../../src/core";
 
 it.each(["changed", "unchanged", "owed", "cleanup throws", "pull throws"])(
   "ends a disposed watcher's validation after the current pull (Q1, %s)",

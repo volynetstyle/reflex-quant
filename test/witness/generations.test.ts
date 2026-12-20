@@ -5,7 +5,7 @@
 // runs had passed; the wrap itself happens in a real run. Without SETTLE, an
 // edge from the first run reads as tentative once the counter wraps.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, dispose, effect, read, set, signal } from "../../src/index";
+import { compute, batch, computed, dispose, effect, read, set, signal } from "../../src/core";
 import { CounterLimit, SETTLE } from "../../src/graph";
 import type { Node } from "../../src/graph";
 import { checkGraph, deps } from "../support/graph";

@@ -4,7 +4,7 @@ A map, so a new study starts where the last one stopped. Each row names
 where its evidence lives. Research branches are not merged, so their
 reports, raw rounds and builds stay on the branch at the named commit. All
 timings are paired medians against Quant on the same runner, with A/A
-reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-04.
+reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-08.
 
 ## Read path
 
@@ -57,7 +57,8 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-04.
 
 | Hypothesis | Status | Evidence | Open |
 | --- | --- | --- | --- |
-| Callable handles (`a()` reads, `set(a, v)` writes) | **Closed, negative for 2.0 on current V8.** A direct callable reads at plain cost: Function-as-Node at 1.00–1.12, a self-property handle at 1.05–1.22. `bind` costs about 2× on reads. No variant meets reads ≤1.10, memory ≤1.25–1.30 and creation ≤1.5 together: fnnode memory 1.53 and creation 1.9; selfprop memory 1.99; split state memory 1.23–1.76. This covers only the explored ordinary V8 representations, not callable APIs in general | `research/callable-handles`, CALLABLE.md; CI 46274696101, 46276880133 | Only with a new representation mechanism |
+| Callable handles (`a()` reads, `set(a, v)` writes) | **Closed, negative for 2.0 on current V8.** A direct callable reads at plain cost: Function-as-Node at 1.00–1.12, a self-property handle at 1.05–1.22. `bind` costs about 2× on reads. No variant meets reads ≤1.10, memory ≤1.25–1.30 and creation ≤1.5 together: fnnode memory 1.53 and creation 1.9; selfprop memory 1.99; split state memory 1.23–1.76. This covers only the explored ordinary V8 representations, not callable APIs in general | `research/callable-handles`, CALLABLE.md; CI 46274696101, 46276880133 | Only with a new representation mechanism. **Decision (2026-12-05):** the main entry adopts selfprop anyway (a function per handle, node under a symbol), with its cost documented in the README. `reflex-quant/core` keeps node handles. The bench measures core. The 2.0 targets above stay unmet for the main entry; this is a product choice, not a closed research question |
+| Compile-time lowering of callable handles (a build transform picks the core representation for a binding whose every use is representation-oblivious: `x()`, or argument 0 of `read`/`set`/`update`/`peek` resolved by import binding) | **Deferred by evidence (2026-12-08).** In the only Quant corpus (site/src/scripts, graph demos), every mass-created instance lives in an array (`Array.from`/`.map`: life 5376, fireflies 600 + 600, constraints 3 × 640, clock-worker 4096 + 4096). Only O(1) scalars per demo are bindings, so under 1% of instances are eligible. End to end on headless life/fireflies, main entry against core: life ≈ 1.03 (rounds 0.95–1.10, inside noise), fireflies ≈ 1.06; heap +104 B per handle as predicted (life +555 KiB, fireflies +137 KiB). Binding-level lowering ("lowered": scalars on core, arrays callable) recovers ≈ 2 KiB and shows no throughput improvement over main. Its fireflies rounds ran slower than main in the long runs but not in a control round; with no A/A this is not read as an effect | `research/callable-lowering-ab.mjs` + `callable-lowering-models.tpl.mjs` against a build of this branch (dd97e27); local, Node 25.2 (Windows), 12–15 rotated rounds per model, no A/A | Reaching the mass needs container provenance (arrays, `for…of`, `forEach` parameters, alias and mutation tracking): a flow-sensitive analysis, not a 40-line pass. Reopen only on one of: a UI corpus where most dynamic instances have locally provable provenance; a measured end-to-end main-vs-core regression in an application; a real user case where handle memory is the limit |
 | H6: heap-layout sensitivity of `verify` | Open. **Primary prerequisite for V4/V5.** `verify` varies 0.30–1.27× across equivalent graphs, and inserting unrelated objects (plain-pad) reproduces 0.30–1.20. The direction is unstable: no speedup from padding is established. V1's bimodal rounds (2.7 vs 5.6 ns/edge in the same cell) show it again. Question: with fixed semantics and validation order, how much of `verify` is the dependent representation and how much is placement from heap history? | CALLABLE.md (46276880133) | A dedicated probe from plain with controlled placement and many independent processes. Until then, do not use `verify` timings for representation decisions |
 
 ## Callback count against runtime cost
@@ -97,5 +98,9 @@ Subject: alien-signals `next` (branch `cursor/near-optimal-signal-redesign-6a0e`
 - Research knobs as `const X: number = 0`. esbuild keeps them, the dead
   branches stay in `verify`, and V8 stops inlining it; every causal
   variant before 2026-12-04 measured that (LOG "Causal certificate").
+- Compiling `x()` into `read(x)` / picking core per binding at build time
+  (Surface, "Compile-time lowering"). The eligible bindings are the O(1)
+  scalars, and the mass lives in arrays. Reopen only on the conditions in
+  that row.
 - Value history (A→B→A) as an execution cutoff. Out of contract under
   P1/P5; only a separate pure/memo semantics could use it.

@@ -3417,3 +3417,150 @@ changing any measured program?
   byte-identical before and after on all three runtimes, and the
   structural counters of all 260 kept ids are identical. The suites hold
   262 → 260 workloads.
+
+## W6: the construction boundary outside batching (2026-12-20)
+
+**Classification:** semantic contract decision, a breaking change for a major
+version. It is not derived: no invariant and no bound fails without it.
+
+**Question:** may `effect()` return a handle before the watcher's first run
+was attempted, only because another watcher is being delivered?
+
+- **Before.** Two unrelated facts deferred a first run: an explicit `batch`,
+  and a drain that happened to be open. At top level `effect()` returned a
+  watcher that had run. The same call inside a delivery returned one that had
+  not, and its failure was F3 instead of an error of the call.
+- **Decision (W6).** With no batch open, `effect()` attempts the first run
+  before it returns. `batch` stays the only exception, because the program
+  opened it (W4).
+- **Claim, and its limit.** Internal drain state no longer permits
+  publication before the first run was attempted. It still determines whether
+  the obligations that run creates are discharged before `effect()` returns:
+  a call that opens the drain waits for them, a call inside an open drain does
+  not. Construction is not phase-independent. A first run that writes its own
+  source and throws runs `[0, 1]` before the rollback at top level and `[0]`
+  when nested.
+- **Why not "first runs are always synchronous".** Under
+  `batch(() => { set(x, 1); effect(() => log(read(x))); set(x, 2); })` the
+  effect sees `2`. Ignoring the batch would give `1, 2`, a different meaning
+  of batching.
+- **Why not a rule for nested effects.** An effect can be created from a
+  watcher's body, from its cleanup, or from a computed that a validation runs.
+  Naming one of them "nested" would need a host phase no other rule needs.
+  "No batch is open" is stated by a public operation.
+- **Ownership stays outside.** W6 orders execution. A child outlives a
+  creator that fails or is disposed, as before. Lifetime layers were already
+  expressible without W6, by forcing the first run through a computed and
+  `peek`; W6 spares them that node outside a batch. A layer that needs the
+  first run inside a batch too still has to force it.
+
+**Consequences, accepted with the decision:**
+
+- *Execution history, not only order.*
+  `effect(() => { effect(() => log(read(x))); set(x, 1); })` logged `1` and
+  now logs `0, 1`.
+- *Error path.* A nested first run that throws leaves through `effect()` into
+  its creator, which can catch it; the unpublished watcher is rolled back.
+  Uncaught, it interrupts the creator. Before, the creator had returned and
+  the child was an established watcher that failed cold (F3).
+- *C1 is not widened, but more programs reach it.* A watcher created while a
+  computed is evaluated may demand that computed, or an ancestor still being
+  validated. The deferred first run used to come after the evaluation. C1
+  already excluded a demand on an evaluation in progress, and the same
+  program already broke it outside a drain. Development builds throw; a
+  production build may give the child the old committed value and leave it
+  there until the next change.
+- *Stack.* A chain of effects that create effects was iterative and is now
+  native recursion. The contract already ends where nested user callbacks
+  exhaust the native stack; S7 named only callbacks that demand computations
+  and now says the same thing. No depth is stated: it depends on the engine
+  and the frames.
+
+**Supersedes** part of entries 11 and 24. Entry 11's counterexample stands:
+a first run outside a drain loses the redelivery its own write establishes.
+What it requires is an open drain around the run, not a pass through the
+queue. Its sentence "Effects created inside a batch or another effect run
+after it" now holds for a batch only.
+
+**Implementation.** `hold` is 1 for an open drain plus 2 per open batch, so
+`hold === 1` says "a drain is open and no batch is" without a second
+register. `start` runs the watcher directly in that state. No field, flag or
+kernel change. The callable entry wraps core's `effect()` and needs no code.
+
+**Evidence.** This entry was ported from `feat/w6-construction-boundary`,
+which is based on a later `main`.
+
+- There: CI run 50643845727 (Ubuntu and Windows, Node 22 and 24, both modes)
+  and run 50642493586 (validation witnesses, audit corpus, full ablation:
+  79 of 82 mutants killed, none lost). `src/host.ts` is identical here.
+- Here, callable handles and W6 together: CI run 50645606456 on f838681
+  (Ubuntu and Windows, Node 22 and 24: both test modes, release check, bench
+  verification, site check). The W6 cases were red before the runtime change,
+  and one case goes through the callable entry.
+- Run 50645219696 on fdcec2f, with the same `src`, `test` and mutants: the
+  validation witnesses in both modes, the audit corpus and the full ablation.
+  78 of 81 mutants are killed, with the same three truthful-state survivors.
+  No mutant killed in the previous `mutants.json` of this branch (67) or on
+  the W6 branch survives. `unlink-keeps-cause` is absent: it belongs to T1,
+  which this branch does not have. The run is marked failed because its last
+  gate also rejects a changed number of mutants.
+- `run-direct` and `start-outside-drain` fail "a nested first run that
+  invalidates itself is delivered again after the active callback (W2)", the
+  form entry 11's counterexample takes when the run is nested.
+- The first CI run of this branch (50645210600) failed in `check:bench`, for
+  a reason older than W6: the cost variants still edited `index.ts`. The site
+  validators read node fields off callable handles. Both now use `core.ts`.
+- Timing was not measured here. It waited for the merge with `main`, so that
+  the comparison does not mix in harness changes; see "Benchmark" below.
+
+**Merge with `main`.** Callable handles and W6 were merged with `main`
+dbe8ef5 in 084792a. Both runs are on that tree:
+
+- CI 50647990066: Ubuntu and Windows, Node 22 and 24, both test modes,
+  release check, bench verification and site check.
+- Research gates 50647998120: validation witnesses in both modes, audit
+  corpus, full ablation.
+- The mutant set is the union of both parents: 80 from `main` and 81 from
+  80d1ef7 give 82, with `unlink-keeps-cause` (T1) beside the two W6 mutants.
+  79 are killed, with the same three survivors. None killed on either parent
+  survives.
+- Killing tests, per mutant. Against `main` + W6 none is lost. Against `main`
+  two are, both the retired order test for nested effects (`run-direct`,
+  `start-outside-drain`). Against 80d1ef7 twelve are: eleven name cases that
+  `main` had removed, renamed or moved ("Test layers", "Certificate
+  soundness"), and `retract-same-cause-moved` is no longer killed by the
+  generated programs, as in `main`'s own ablation; its witness still kills it.
+
+**Benchmark.** `benchmark.yml` against `main` dbe8ef5, built on the same
+runner, twice per tree, 51 of 51 jobs in each run. It measures `core`; the
+callable layer is not in it. Ratios are quant / main over 171 paired rows, A/A
+rows excluded.
+
+| tree | run | geomean | `batch.empty` | CPU of that row |
+| --- | --- | --- | --- | --- |
+| de38b51 | 50650328997 | 1.004 | 1.177 [1.175, 1.178] | EPYC 7763 |
+| de38b51 | 50650332000 | 1.002 | 1.177 [1.174, 1.179] | EPYC 7763 |
+| b3c6f4a | 50653722296 | 1.001 | 1.000 [0.999, 1.001] | EPYC 9V74 |
+| b3c6f4a | 50653724783 | 1.004 | 1.000 [0.999, 1.001] | Xeon 6975P-C |
+
+- *The regression.* On de38b51 `batch.empty` was the only row whose interval
+  excluded 1 on the same side in both runs: 2.93 to 3.45 us per 1000 batches.
+  The two parts of `hold` were module constants, and the minified bundle kept
+  them as variables, so every use was a load.
+- *The fix.* b3c6f4a names them in a `const enum`, which leaves literals. The
+  bytecode of `batch` goes from 101 to 90 bytes (`main`: 87). No row repeats
+  on b3c6f4a.
+- *Limit.* Neither run of b3c6f4a put `batch.empty` on an EPYC 7763, the only
+  CPU the regression was seen on, and de38b51 was not measured on the other
+  two. That the enum closed the gap rests on the bytecode and on parity on two
+  other CPUs, not on a comparison on one CPU.
+- *Construction.* No repeated difference in the rows W6 touches.
+  `mount-dispose` at five sizes is 0.974 to 1.013 on b3c6f4a (0.991 to 1.009
+  on de38b51), `effect-mount-dispose` 0.974 and 0.989, `mount-100` 0.994 and
+  0.996. This is no evidence of a gain.
+- *Noise.* A/A rows span 0.943 to 1.084 in the first pair and 0.850 to 1.078
+  in the second. `topo.form-autofill` is 1.052 and 1.099 on b3c6f4a, with 1
+  inside both intervals.
+- CI 50653719637 on b3c6f4a is green. The full ablation was not repeated for
+  it: the anchors of all 82 mutants validate, and the four mutants of W2, W4
+  and W6 are still killed by the contract tests.

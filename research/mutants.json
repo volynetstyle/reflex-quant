@@ -327,14 +327,14 @@
     "mechanism": "UNREAD marking of the suffix while indexing",
     "killed": true,
     "failed": [
-      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
       "structure.test.ts > LOG 29: over shared sources, the first reader marks its pass and deeper readers index",
       "structure.test.ts > P5 witnesses reach the prefix-scan, subscriber and slot repeat paths",
       "structure.test.ts > random reorder of wide sources: one linear index walk per pass, no allocation",
       "tracking.test.ts > random permutations of 64 shared sources: exact, no allocation, linear work",
       "tracking.test.ts > nested passes that index the same sources do not corrupt the outer index",
-      "tracking.test.ts > a nested indexed pass restores the outer pass's cells (re-read after nesting)"
+      "tracking.test.ts > a nested indexed pass restores the outer pass's cells (re-read after nesting)",
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery"
     ]
   },
   {
@@ -385,6 +385,8 @@
       "semantics.test.ts > read, changing write, reread: the next demand executes again (3, 4, 4)",
       "semantics.test.ts > A→B→A after the first observation is a change (P1): the next demand executes again",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)",
       "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
       "semantics.test.ts > a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)",
       "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
@@ -542,13 +544,13 @@
       "differential.test.ts > phase 0 probes pin their classification",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
       "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
-      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
       "generations.test.ts > an owed watcher validates every committed source before its cleanup (P4)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, changed)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, owed)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
-      "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})"
+      "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
+      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)"
     ]
   },
   {
@@ -597,8 +599,14 @@
       "torture-semantics.test.ts > layered diamond 8x8: each node executes once per write",
       "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
       "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
+      "callable.test.ts > a computed handle brings the computed up to date, as compute does",
+      "callable.test.ts > a handle's node is a core node, and core consumers track it",
       "semantics.test.ts > diamond: one execution per node, no glitch",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
+      "semantics.test.ts > the rule holds in a cleanup and in a computed that a validation runs",
+      "semantics.test.ts > an uncaught nested failure interrupts an established creator, which stays retriable (F3)",
+      "semantics.test.ts > a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)",
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
@@ -728,6 +736,7 @@
     "killed": true,
     "failed": [
       "semantics.test.ts > development diagnoses a computed demanding itself while running",
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
       "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
@@ -740,6 +749,7 @@
     "killed": true,
     "failed": [
       "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
@@ -998,6 +1008,7 @@
     "failed": [
       "semantics.test.ts > a failed first run leaves no live watcher and no relation",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
       "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's"
     ]
@@ -1063,12 +1074,17 @@
   },
   {
     "id": "run-direct",
-    "mechanism": "effects run inside the host's drain loop",
+    "mechanism": "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     "killed": true,
     "failed": [
-      "semantics.test.ts > effects created inside a batch or another effect run after it",
+      "callable.test.ts > effect() returns after the first run, also inside another effect",
+      "semantics.test.ts > effects created inside a batch run after it",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a first run deferred by a batch is established: its failure is F3",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > a batch defers the first run: the effect sees only the final write (W4)",
+      "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
       "validation-delivery.test.ts > preserves cutoff when a newly linked pending source validates unchanged (RQ1b, P2)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
@@ -1078,13 +1094,43 @@
   },
   {
     "id": "start-outside-drain",
-    "mechanism": "an effect's unqueued first run opens the drain",
+    "mechanism": "a top-level construction run opens the drain it runs under (W2)",
     "killed": true,
     "failed": [
-      "semantics.test.ts > effects created inside a batch or another effect run after it",
+      "callable.test.ts > effect() returns after the first run, also inside another effect",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
       "version-rollover.test.ts > retains an in-pass obligation across a signal version wrap (RQ5, P5)"
+    ]
+  },
+  {
+    "id": "construction-queued",
+    "mechanism": "W6: a construction run inside an open drain happens before effect() returns",
+    "killed": true,
+    "failed": [
+      "callable.test.ts > effect() returns after the first run, also inside another effect",
+      "semantics.test.ts > a first run inside a delivery precedes the return of effect()",
+      "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
+      "semantics.test.ts > the rule holds in a cleanup and in a computed that a validation runs",
+      "semantics.test.ts > a child observes the state at its creation, then the creator's later write",
+      "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
+      "semantics.test.ts > an uncaught nested failure interrupts an established creator, which stays retriable (F3)",
+      "semantics.test.ts > a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)",
+      "semantics.test.ts > a watcher created during an evaluation must not demand it, or an ancestor under validation (W6)"
+    ]
+  },
+  {
+    "id": "construction-ignores-batch",
+    "mechanism": "W4: an open batch defers a construction run, also inside a delivery",
+    "killed": true,
+    "failed": [
+      "semantics.test.ts > effects created inside a batch run after it",
+      "semantics.test.ts > a first run deferred by a batch is established: its failure is F3",
+      "semantics.test.ts > a batch defers the first run: the effect sees only the final write (W4)",
+      "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)"
     ]
   },
   {
@@ -1096,11 +1142,11 @@
       "torture-structure.test.ts > random reorder + failure reuses every existing relation",
       "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
-      "semantics.test.ts > failing effect does not stop the others; the error reaches the writer",
-      "semantics.test.ts > disposing a sibling sharing the sources during a run leaves the others intact",
       "structure.test.ts > P5 witnesses reach the prefix-scan, subscriber and slot repeat paths",
       "structure.test.ts > random reorder of wide sources: one linear index walk per pass, no allocation",
       "tracking.test.ts > a source's first subscriber points back at its last one through every link and unlink",
+      "semantics.test.ts > failing effect does not stop the others; the error reaches the writer",
+      "semantics.test.ts > disposing a sibling sharing the sources during a run leaves the others intact",
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)"
     ]
   }

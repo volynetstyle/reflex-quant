@@ -7,7 +7,7 @@ import { compute,
   read,
   set,
   signal,
-} from "../../src/index";
+} from "../../src/core";
 import { idle } from "../../src/kernel";
 import { dev } from "../support/mode";
 

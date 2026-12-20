@@ -221,6 +221,15 @@ siblings. F5 extends that same rule to the two remaining places where
 two errors meet, so W4 (batching defers execution only) and W5 (the error
 reaches the caller) name one well-defined error.
 
+W6 (construction outside batching, 2026-12-20,
+[LOG](LOG.md#w6-the-construction-boundary-outside-batching-2026-12-20)) has
+no Reflex source ID either. It is a contract decision, not a consequence of
+the other invariants: the previous W5 allowed an open drain to defer a first
+run, and no invariant or structural bound was violated by that. W6 removes
+one dependence on host phase, publication of a watcher before its first run
+was attempted; only an explicit `batch` still permits it. Its witnesses are
+in `test/contract/semantics.test.ts`.
+
 W3's self-disposal clause (2026-11-20, [LOG](LOG.md#q4-a-self-disposing-computed-commits-its-runs-value-2026-11-20))
 also has no Reflex source ID. The source row below says only "safe inside
 the node's own pass". An external audit (Q4) showed that this left one case
@@ -312,7 +321,7 @@ The development build adds CHECKING (a computed's validation on the stack),
 on WOKEN's bit: no node is both a watcher and a computed.
 **Host bits:** AUTO, QUEUED. **Mutable globals:** kernel `active`,
 `wake`, one work stack with `top`; host ring `queue` with `head`, `mask`,
-`size`, and `hold` (open batches plus an open drain, LOG 48). **API:** `signal`, `computed`, `effect`, `get`, `peek`, `set`,
+`size`, and `hold` (1 for an open drain plus 2 per open batch, LOG 48, W6). **API:** `signal`, `computed`, `effect`, `get`, `peek`, `set`,
 `update`, `dispose`, `batch`, `untracked`; a handle is the node itself, so a
 signal costs one allocation.
 
@@ -357,9 +366,10 @@ feedback, grow-store and benchmark-sink deopts, none repeating.
   restamps every relation twice per 2^30 runs (SETTLE), so a wrapped
   generation never makes an old relation look tentative (LOG 36).
 - **Host:** a watcher runs as validate all committed sources → if owed,
-  consume and run the cleanup untracked → execute. Effects run only inside
-  a FIFO drain loop; batch defers the drain. An `effect()` call that throws
-  stops its watcher before rethrowing (W5). Every drain, batch end and
+  consume and run the cleanup untracked → execute. Deliveries run from a
+  FIFO drain loop. A new effect's first run happens under an open drain but
+  ahead of its queue, before `effect()` returns (W6); batch defers both. An
+  `effect()` call that throws stops its watcher before rethrowing (W5). Every drain, batch end and
   rollback rethrows the first error and discards later ones (F5). The drain
   moves its live tail to the front once spent slots dominate, so the queue
   holds O(queued watchers), not O(deliveries) (S8, LOG 45).
@@ -439,7 +449,8 @@ recorded the work they save, not because they save none (LOG 30).
 | universal watcher validation | P10 (`existential-watcher`) |
 | STALE, not WOKEN, for a running watcher | "a write to a not-yet-read source during the run adds no rerun" (`woken-when-running`) |
 | repeat check before the scans | bounded language (`no-repeat-check`: a duplicate relation) |
-| drain-loop-only effects | "effects created inside a batch or another effect run after it" (`run-direct`, `start-outside-drain`) |
+| construction under an open drain (LOG 11, W6) | "a nested first run that invalidates itself is delivered again after the active callback" (`run-direct`, `start-outside-drain`) |
+| construction before `effect()` returns, outside a batch (W6) | "a first run inside a delivery precedes the return of effect()" (`construction-queued`); "a batch inside a delivery defers the first run past the active callback" (`construction-ignores-batch`) |
 | iterative push and pull | "push and pull are not bounded by the call stack" (the recursive v2 kernel overflows) |
 | first error kept at a batch end and in a rollback (F5) | "a batch body's error survives a deferred watcher's error", "an inner batch's error passes through the outer batch end unchanged" (`batch-error-replaces`); "a failed effect() call reports its run's error, not its rollback's" (`rollback-error-replaces`) |
 | ring queue, shrunk at rest when four times too large (S8, LOG 48) | "a long drain holds O(queued watchers) slots, not O(deliveries)", "many watchers invalidating themselves stay within max(KEEP, 2W)" (the ring itself: a taken slot is free again); "a steady wave keeps its ring; a burst is given back by the next small drain" (`no-queue-shrink`) |

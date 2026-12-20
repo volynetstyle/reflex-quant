@@ -41,6 +41,20 @@ and fails one test. The table below predates both and is not renumbered.
 cycles only in development. The historical `no-cycle-check` row below is a
 development diagnostic witness, not evidence for a production mechanism.
 
+**Construction update (W6, 2026-12-20).** `run-direct` and
+`start-outside-drain` used to share the witness "effects created inside a
+batch or another run execute after it". W6 makes a nested first run precede
+the return of `effect()`, so that order no longer separates them from the
+runtime. What they still prove is narrower: a construction run happens under
+an open drain. Without one, a run that writes its own source nests a drain
+that delivers the running watcher, the failure of LOG 11. Cluster J reads
+accordingly: *delivery* enters through one non-reentrant drain, and
+construction runs under it without passing through the queue. Two ablations
+cover the new boundary: `construction-queued` restores the old deferral (W6),
+`construction-ignores-batch` drops the batch exception (W4). Both are
+**semantic**, against a contract decision rather than a derived necessity.
+The rows below predate this and are not renumbered.
+
 ## Per-ablation classification
 
 | Ablation | Class | What the failing test proves | Obligation (cluster) |

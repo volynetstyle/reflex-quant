@@ -7,7 +7,7 @@ import { idle, createNode, read, stackHighWater, stackLength, stats, write } fro
 import type { Node } from "../../src/graph";
 import { check, checkGraph, edgeCount, resetStats } from "../support/graph";
 import { queueLength, run } from "../../src/host";
-import { batch as publicBatch, dispose as publicDispose, effect as publicEffect, compute as publicCompute, read as publicRead, set as publicSet, signal as publicSignal } from "../../src/index";
+import { batch as publicBatch, dispose as publicDispose, effect as publicEffect, compute as publicCompute, read as publicRead, set as publicSet, signal as publicSignal } from "../../src/core";
 import { foundRepeat, prefixRepeat } from "../support/p5";
 
 const signal = (v: unknown) => createNode(null, v, 0);

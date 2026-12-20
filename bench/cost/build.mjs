@@ -25,7 +25,7 @@ const F = "graph.ts";
 const T = "kernel.ts";
 const K = "kernel.ts";
 const H = "host.ts";
-const I = "index.ts";
+const I = "core.ts";
 
 const prefixScan =
   "  let p = last !== null ? last.prevDep : null;\n  let budget = SCAN;\n  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;\n  }\n";

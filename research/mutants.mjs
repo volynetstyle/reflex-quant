@@ -17,7 +17,7 @@ const cache = path.join(root, ".cache/mutants");
 const K = "kernel.ts";
 const T = "kernel.ts";
 const H = "host.ts";
-const I = "index.ts";
+const I = "core.ts";
 const G = "graph.ts";
 
 // Causal certificate (Node.witness with witness.to === node): the edge whose mark alone made a node
@@ -238,11 +238,15 @@ export const mutants = [
     [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"]],
   ["no-repeat-check", "immediate repeat recognised before the scans",
     [T, "    if (last.from === n) {\n      if (__STATS__) stats.repeats++;\n      return n.value;\n    }\n", "", 2]],
-  ["run-direct", "effects run inside the host's drain loop",
+  ["run-direct", "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     [I, "  start(effectNode);", "  run(effectNode);"],
     [I, "import { drainNow, hold, size, start, stop, watcher } from \"./host\";", "import { drainNow, hold, size, run, stop, watcher } from \"./host\";"]],
-  ["start-outside-drain", "an effect's unqueued first run opens the drain",
-    [H, "  hold = 1;\n  try {\n    exec(w);", "  try {\n    exec(w);"]],
+  ["start-outside-drain", "a top-level construction run opens the drain it runs under (W2)",
+    [H, "  hold = Hold.Drain;\n  try {\n    exec(w);", "  try {\n    exec(w);"]],
+  ["construction-queued", "W6: a construction run inside an open drain happens before effect() returns",
+    [H, "  if (hold === Hold.Drain) return exec(w);\n", ""]],
+  ["construction-ignores-batch", "W4: an open batch defers a construction run, also inside a delivery",
+    [H, "  if (hold === Hold.Drain) return exec(w);", "  if (hold !== 0) return exec(w);"]],
   ["prepend-subs", "subscribers kept in birth order (append after the head's prevSub, the last subscriber)",
     [K, "  if (first !== null) {\n    tail!.nextSub = e;\n    first.prevSub = e;\n  } else {",
       "  if (first !== null) {\n    e.nextSub = first;\n    first.prevSub = e;\n    s.firstSub = e;\n  } else {"]],
