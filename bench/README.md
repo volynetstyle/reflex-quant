@@ -152,3 +152,5 @@ methodology; they do not measure the current release or this new protocol.
 the chosen baseline's workload and worker as well as its adapters; it cannot
 attribute the whole difference to adapter calls alone. The standalone fireflies
 lab also has its own pinned versions and method, documented in its README.
+So does `failure-matrix/`, which times nothing: it records what four libraries
+do after a callback throws and when dependencies are only reordered.
