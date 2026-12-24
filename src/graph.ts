@@ -62,7 +62,7 @@ export interface Edge {
   ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
   /**
    * to.gen + 1 at birth: tentative while it still equals to.gen + 1.
-   * Negative: a place in read order (CHART), which only a committed edge has.
+   * Negative: a place in read order (CHART), true while `to` is CHARTED.
    */
   gen: Generation;
   /** Neighbours in the consumer's dependency list. */
@@ -120,6 +120,15 @@ export const enum Flag {
    * `join` in the kernel). QUEUED's bit, which is a watcher's.
    */
   Frontier = 1 << 7,
+  /**
+   * A computed's dependencies have places in read order (`chart` in the
+   * kernel). A run can change the order, and the store that opens it drops
+   * this bit and WALKED with the pending ones, so neither tracking nor a
+   * move knows about places. No mask of a read or a walk holds the two.
+   */
+  Charted = 1 << 8,
+  /** Since its last run a computed was walked far without a certificate. */
+  Walked = 1 << 9,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
@@ -129,6 +138,8 @@ export const enum Flag {
   Doubt = Pending | Uncertified | Frontier,
   // Checking and Woken share a bit on computed nodes and watchers, respectively.
   PendingMarked = Pending | Checking,
+  /** What a run consumes as it starts. */
+  Spent = PendingMarked | Charted | Walked,
   Wake = Stale | Woken,
   AutoQueued = Auto | Queued,
 }
@@ -159,12 +170,13 @@ export const SETTLE = 0x1fffffff;
 /**
  * The place of a charted edge is gen + CHART, and gen is negative. Places
  * ascend in read order. A chart is drawn over a committed list, so its edges
- * need no generation: a negative gen never reads as tentative.
+ * need no generation: a negative gen never reads as tentative, also once the
+ * chart is gone.
  */
 export const CHART = 0x40000000;
 /**
- * Settled sources an uncertified walk has to cross in one go before it pays
- * for a chart: below that the walk itself is the cheaper proof.
+ * Settled sources an uncertified walk has to cross in one go to count as
+ * long: below that the walk itself is the cheaper proof.
  */
 export const WIDE = 32;
 /** Scan budget of every bounded search: a constant keeps a run linear. */
@@ -215,8 +227,6 @@ export function moveDep(c: Node, e: Edge, last: Edge | null, next: Edge): void {
   if (last !== null) last.nextDep = e;
   else c.firstDep = e;
   next.prevDep = e;
-  // Only the moved edge loses its place: the others keep their order.
-  if (e.gen < 0) e.gen = c.gen;
 }
 
 /**
@@ -236,7 +246,6 @@ export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   next.nextDep = null;
   tail.nextDep = next;
   c.lastDep = next;
-  if (next.gen < 0) next.gen = c.gen;
   // A failed marked pass can leave a marked suffix behind: stay inside it.
   if (tail.ver === UNREAD) next.ver = UNREAD;
 
@@ -249,7 +258,8 @@ export function cutDeps(c: Node, last: Edge | null): void {
 
   if (e === null) return;
 
-  // A frontier may name a cut edge. A single cause leaves with its edge.
+  // Cells an earlier validation left would keep a cut edge's source alive. A
+  // single cause leaves with its edge.
   if ((c.flags & (Flag.Watch | Flag.Frontier)) === Flag.Frontier) {
     const w = c.witness;
 

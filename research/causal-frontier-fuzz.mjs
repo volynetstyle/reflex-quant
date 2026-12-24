@@ -1,5 +1,6 @@
 // Differential fuzz of the causal frontier against another kernel: the order
-// of runs, values and errors must agree. Ablations must diverge.
+// of runs, values and errors must agree. Ablations must diverge, except the
+// last one, whose line keeps no answer right and only frees memory.
 //
 // A program that demands a node while it runs is outside the contract (C1),
 // and the other kernel itself answers it one way with one cause and another
@@ -15,20 +16,23 @@ const arg = (name, value) => {
   const at = process.argv.indexOf(`--${name}`);
   return at < 0 ? value : process.argv[at + 1];
 };
-// Fuzz graphs are small, so chart early and let a frontier reach d / 2.
+// Fuzz graphs are small, so call short walks long and let a frontier reach
+// d / 2. `eager` also charts at the first long walk, not at the second.
 const small = [
   ["export const WIDE = 32;", "export const WIDE = 2;"],
-  ["((last + CHART) >> 4) + 2", "((last + CHART) >> 1) + 2"],
+  ["+ CHART) >> 4) + 2", "+ CHART) >> 1) + 2"],
 ];
+const eager = [...small, ["if ((f & Flag.Walked) === 0) n.flags = f | Flag.Walked;\n    else chart(n, f);", "chart(n, f);"]];
 const variants = [
+  { name: "frontier, eager", edits: eager, diverges: false },
   { name: "frontier, small thresholds", edits: small, diverges: false },
   { name: "frontier as built", edits: [], diverges: false },
   { name: "ablation: causes in arrival order (D1)", diverges: true,
-    edits: [...small, ["head.ver >= 0 ? order(head) : head", "head"]] },
-  { name: "ablation: a moved edge keeps its place", diverges: true,
-    edits: [...small, ["  if (e.gen < 0) e.gen = c.gen;\n", ""], ["  if (next.gen < 0) next.gen = c.gen;\n", ""]] },
-  { name: "ablation: a cut keeps the frontier", diverges: true,
-    edits: [...small, ["    if (w !== null && w.to === c) c.witness = null;\n", ""]] },
+    edits: [...eager, ["head.ver >= 0 ? order(head) : head", "head"]] },
+  { name: "ablation: a run keeps the chart", diverges: true,
+    edits: [...eager, ["n.flags & ~Flag.Spent", "n.flags & ~Flag.PendingMarked"]] },
+  { name: "without the frontier's line in cutDeps", diverges: false,
+    edits: [...eager, ["    if (w !== null && w.to === c) c.witness = null;\n", ""]] },
 ];
 
 function random(seed) {

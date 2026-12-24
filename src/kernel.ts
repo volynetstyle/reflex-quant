@@ -235,9 +235,9 @@ function mark(first: Edge): void {
           continue;
         }
       } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
-        // A further cause. With a place it joins the frontier; without one
-        // the first no longer certifies (see `advance`).
-        if (e.gen >= 0) n.flags = f | Flag.Uncertified;
+        // A further cause. On a charted node it joins the frontier; without
+        // places the first no longer certifies (see `advance`).
+        if ((f & Flag.Charted) === 0) n.flags = f | Flag.Uncertified;
         else join(n, e, f);
       }
       e = e.nextSub;
@@ -583,7 +583,8 @@ export function exec(n: Node): void {
   // Also consume a watcher's pre-run WOKEN in production. A cleanup write
   // preceded this attempt; retaining its wake would hot-retry a failed body.
   // Writes during the body set a fresh wake and still survive (W2/F4).
-  n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;
+  // Places go with the order this run may change (CHARTED).
+  n.flags = (n.flags & ~Flag.Spent) | Flag.Busy;
   active = n;
   cursor = null;
   let value: unknown;
@@ -647,18 +648,19 @@ function advance(n: Node, e: Edge): Edge | null {
 }
 
 /**
- * `advance` across a settled run that starts at `e`, without a single cause.
- * A frontier says of several edges, in read order, what a cause says of one.
- * Otherwise the run is walked. A long one means the asymptotics have
- * collapsed here: only then is the node charted, once, so that its next
- * causes can form a frontier.
+ * `advance` across settled sources that start at `e`, without a single
+ * cause. A frontier says of several edges, in read order, what a cause says
+ * of one. Otherwise they are walked. A long walk means the asymptotics have
+ * collapsed here, and the second one since the last run draws a chart, so
+ * that the next causes can form a frontier. The first does not: a node that
+ * runs again before the next such wave would have paid for nothing.
  */
 function survey(n: Node, e: Edge): Edge | null {
   const w = n.witness;
+  const f = n.flags;
   const own = w !== null && w.to === n;
-  const doubt = n.flags & Flag.Doubt;
 
-  if (own && doubt === Flag.Frontier) return frontier(n, w);
+  if (own && (f & Flag.Doubt) === Flag.Frontier) return frontier(n, w);
   if (__STATS__) stats.checks++;
   let next = e.nextDep;
   let crossed = 1;
@@ -670,20 +672,27 @@ function survey(n: Node, e: Edge): Edge | null {
     crossed++;
   }
 
-  // The witness has no authority left, so dropping it records that this
-  // walk has charted the node.
-  if (crossed >= WIDE && own && (doubt & Flag.Uncertified) !== 0) {
-    chart(n);
+  if (
+    crossed >= WIDE &&
+    own &&
+    (f & (Flag.Uncertified | Flag.Charted)) === Flag.Uncertified
+  ) {
+    if ((f & Flag.Walked) === 0) n.flags = f | Flag.Walked;
+    else chart(n, f);
+    // It has no authority left in this wave. Without it the rest of this
+    // walk does not count as another one.
     n.witness = null;
   }
   return next;
 }
 
 /** Give the dependencies of `n`, all of them committed, their places. */
-function chart(n: Node): void {
+function chart(n: Node, f: Flags): void {
   let place = -CHART;
 
   if (__STATS__) stats.charts++;
+
+  n.flags = f | Flag.Charted;
 
   for (let e = n.firstDep; e !== null; e = e.nextDep) {
     if (__STATS__) stats.charted++;
@@ -713,22 +722,17 @@ function cell(n: Node, e: Edge, next: Edge | null, size: number): Edge {
 }
 
 /**
- * A further cause `e`, which has a place, reached the STALE node `n`. The
- * first causes of a wave are a spanning forest of the marked cone, held
- * inline; cells hold the edges outside it. Causes are kept as they arrive
- * and ordered when a validation asks. Past a sixteenth of the dependencies
- * the ordered walk is no dearer, and the cells go.
- *
- * A run in progress can still move an edge named here. It moves an edge as it
- * reads it, so the cell's stale place belongs to a settled source, and a later
- * mark through that edge finds no place. If the run cuts an edge, the cells
- * go too (`cutDeps`).
+ * A further cause `e` reached the STALE and charted node `n`. The first
+ * causes of a wave are a spanning forest of the marked cone, held inline;
+ * cells hold the edges outside it. Causes are kept as they arrive and ordered
+ * when a validation asks. Past a sixteenth of the dependencies the ordered
+ * walk is no dearer, and the cells go.
  */
 function join(n: Node, e: Edge, f: Flags): void {
   let w = n.witness;
 
-  // No cause, or a slot, or a cause without a place.
-  if (w === null || w.to !== n || w.gen >= 0) {
+  // No cause, or a slot.
+  if (w === null || w.to !== n) {
     n.flags = f | Flag.Uncertified;
 
     return;
@@ -739,8 +743,8 @@ function join(n: Node, e: Edge, f: Flags): void {
     w = cell(n, w, null, 1);
   } else if (w.nextDep === e) return;
 
-  const last = n.lastDep!.gen;
-  const limit = last < 0 ? ((last + CHART) >> 4) + 2 : 2;
+  // The last place is the number of dependencies.
+  const limit = ((n.lastDep!.gen + CHART) >> 4) + 2;
 
   if (w.ver >= limit) {
     // A source settled by another demand and marked again repeats its edge.
@@ -748,9 +752,7 @@ function join(n: Node, e: Edge, f: Flags): void {
 
     if (w.ver + w.ver > limit) {
       n.flags = f | Flag.Uncertified;
-      // A cause left here lets the walk chart the node. That helps only if
-      // the last edge has lost its place, and the limit with it.
-      n.witness = last < 0 ? null : w.nextDep;
+      n.witness = null;
 
       return;
     }

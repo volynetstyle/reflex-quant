@@ -1,7 +1,8 @@
 name: Causal frontier
-# research/CAUSAL-FRONTIER.md: tests, differential fuzz with ablations, the
-# ladder, and timing against main with an A/A copy in the same rounds. Few long
-# jobs: a freed runner goes to the back of the account's queue.
+# research/CAUSAL-FRONTIER.md: tests, differential fuzz with ablations and the
+# ladder. Timing runs on another machine and takes six runners only for a
+# commit whose message says [timing]. Few long jobs: a freed runner goes to the
+# back of the account's queue.
 on:
   push:
     branches: ["research/causal-frontier*"]
@@ -46,15 +47,16 @@ jobs:
         run: |
           { echo "| variant | programs | diverged | outside C1 | checks, main → here | cells | charts | compares |"; echo "| --- | --- | --- | --- | --- | --- | --- | --- |"; } >> "$GITHUB_STEP_SUMMARY"
           status=0
-          # variant, first seed
-          for job in "0 1" "0 500000001" "1 1" "2 1" "3 1" "4 1"; do
-            read -r variant from <<< "$job"
-            node research/causal-frontier-fuzz.mjs --main .cache/quant-main/src --variant "$variant" --from "$from" --seconds 60 --workers 4 | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          # variant, first seed, seconds
+          for job in "0 1 60" "0 500000001 60" "1 1 60" "2 1 40" "3 1 15" "4 1 15" "5 1 60"; do
+            read -r variant from seconds <<< "$job"
+            node research/causal-frontier-fuzz.mjs --main .cache/quant-main/src --variant "$variant" --from "$from" --seconds "$seconds" --workers 4 | tee -a "$GITHUB_STEP_SUMMARY" || status=1
           done
           exit $status
 
   timing:
     name: timing ${{ matrix.part.name }}, seed ${{ matrix.seed }}
+    if: ${{ contains(github.event.head_commit.message, '[timing]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:

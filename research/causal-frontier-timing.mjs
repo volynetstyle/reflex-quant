@@ -19,7 +19,7 @@ import { assertEquivalent, integer, median, option, pairedRatio, randomOf, round
 const root = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 
-// Preregistered in CAUSAL-FRONTIER.md, section 7.
+// Preregistered in CAUSAL-FRONTIER.md, section 8.
 const TARGETS = ["topo.kd.cutoff-k2", "topo.kd.cutoff-k16"];
 const CONTROLS = ["topo.diamonds-256", "topo.viewport-resize", "topo.clock-frame", "topo.store-selectors", "topo.kd.cutoff-k1", "topo.kd.cutoff-k4096"];
 
