@@ -55,6 +55,33 @@ describe("structural bounds", () => {
     expect([stats.links, stats.lookups, stats.indexed, stats.unlinks]).toEqual([0, 0, 0, 0]);
   });
 
+  it("two causes: validation does not grow with the width once two long walks have paid for places", () => {
+    const cost = (width: number, runs: boolean) => {
+      const ps = range(width).map(signal);
+      const gates = ps.map((p) => computed(() => (read(p) as number) >= 0));
+      const turn = signal(0);
+      const c = computed(() => gates.reduce((s, g) => s + Number(read(g)), read(turn) as number));
+      read(c);
+      const waves = range(6).map((i) => {
+        resetStats();
+        if (runs) {
+          write(turn, i + 1);
+          read(c);
+        }
+        for (const at of [width - 2, 1]) write(ps[at]!, width + i);
+        read(c);
+        return [stats.checks, stats.charts];
+      });
+      return waves;
+    };
+    // Two walks over every source, the second one with a chart. Then `turn`
+    // and the two causes, whatever the width.
+    for (const width of [64, 1024])
+      expect(cost(width, false)).toEqual([[width + 1, 0], [width + 1, 1], ...range(4).map(() => [6, 0])]);
+    // A node that runs between the waves is walked, and never charted.
+    expect(cost(64, true).map(([, charts]) => charts)).toEqual(range(6).map(() => 0));
+  });
+
   it("O2: a direct write executes the computed without a validation walk", () => {
     const ps = range(256).map(signal);
     const c = computed(() => ps.reduce((s, p) => s + (read(p) as number), 0));

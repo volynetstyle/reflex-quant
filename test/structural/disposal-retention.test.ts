@@ -48,6 +48,45 @@ function released(handle: object): void {
   expect(slotOf(c) === null).toBe(true);
 }
 
+describe("frontier retention", () => {
+  // A wave with several causes leaves them on the node (`join`). Three waves:
+  // the first two give the node places.
+  function marked() {
+    const sources = Array.from({ length: 128 }, () => signal(0));
+    const gates = sources.map((s) =>
+      computed(() => (read(s) < 10 ? 0 : read(s))),
+    );
+    const c = computed(() => gates.findIndex((g) => compute(g) !== 0));
+    compute(c);
+    for (const wave of [
+      [0, 127],
+      [0, 127],
+      [3, 50, 100],
+    ])
+      batch(() => {
+        compute(c);
+        for (const i of wave)
+          set(sources[i]!, i === 3 ? 10 : read(sources[i]!) + 1);
+      });
+    expect(n(c).witness!.nextSub !== null).toBe(true);
+    return c;
+  }
+
+  it("a run releases the causes it no longer reads", () => {
+    const c = marked();
+    expect(compute(c)).toBe(3);
+    // c, and for each of 0..3 an edge, the computed, its edge and its signal.
+    expect(graphReachable(n(c))).toBe(1 + 4 * 4);
+  });
+
+  it("disposal releases causes nobody validated", () => {
+    const c = marked();
+    dispose(c);
+    released(c);
+    expect(graphReachable(n(c))).toBe(1);
+  });
+});
+
 describe("disposed dependency retention", () => {
   it.each([0, 1, 8, 64, 512])(
     "a retained handle releases a %i-source dependency graph",
