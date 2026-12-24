@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 export const root = path.resolve(import.meta.dirname, "..");
 const esbuild = createRequire(path.join(root, "package.json"))("esbuild");
 
-export async function build(name, src, edits = []) {
+export async function build(name, src, edits = [], development = false) {
   const out = path.join(root, ".cache/causal-frontier");
   mkdirSync(out, { recursive: true });
   const at = (file) => JSON.stringify(path.join(src, file).replaceAll("\\", "/"));
@@ -19,7 +19,7 @@ export async function build(name, src, edits = []) {
   await esbuild.build({
     entryPoints: [entry], bundle: true, format: "esm", platform: "neutral", target: "es2022",
     minifySyntax: true, logLevel: "warning", outfile,
-    define: { __STATS__: "true", __DEV__: "false" },
+    define: { __STATS__: "true", __DEV__: String(development) },
     plugins: [{
       name: "edits",
       setup(b) {

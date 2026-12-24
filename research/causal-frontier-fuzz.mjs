@@ -1,6 +1,11 @@
 // Differential fuzz of the causal frontier against another kernel: the order
 // of runs, values and errors must agree. Ablations must diverge.
 //
+// A program that demands a node while it runs is outside the contract (C1),
+// and the other kernel itself answers it one way with one cause and another
+// way with two. Its development build is the referee: a difference counts
+// only if no such demand came before it.
+//
 //   node research/causal-frontier-fuzz.mjs --main <src> --variant <n> [--seconds 60] [--from 1] [--workers 1]
 import { execFile } from "node:child_process";
 import path from "node:path";
@@ -42,9 +47,8 @@ const FUEL = 1500;
 // Signals -> cut-off computeds (some throw, some write) -> wide computeds
 // (static, rotated or strided reads; some catch, some write) -> a join ->
 // watchers.
-function program(q, seed) {
+function program(q, seed, log = []) {
   const r = random(seed);
-  const log = [];
   const size = 6 + r(30);
   const s = Array.from({ length: size }, (_, i) => q.signal(i));
   const flip = q.signal(0);
@@ -123,9 +127,9 @@ const budget = +arg("seconds", 60) * 1000;
 const from = +arg("from", 1);
 const workers = +arg("workers", 1);
 
-function report({ programs, diverged, first, before, checks, cells, charts, compares }) {
+function report({ programs, diverged, first, excused, before, checks, cells, charts, compares }) {
   const seed = diverged > 0 ? ` (first seed ${first})` : "";
-  console.log(`| ${name} | ${programs} | ${diverged}${seed} | ${before} → ${checks} | ${cells} | ${charts} | ${compares} |`);
+  console.log(`| ${name} | ${programs} | ${diverged}${seed} | ${excused} | ${before} → ${checks} | ${cells} | ${charts} | ${compares} |`);
   if (diverged > 0 !== diverges) {
     console.error(diverges ? "the ablation survived" : "diverged");
     process.exitCode = 1;
@@ -145,17 +149,43 @@ if (workers > 1) {
 const id = `${arg("variant", 0)}-${from}`;
 const main = await build(`fuzz-main-${id}`, path.resolve(arg("main")));
 const next = await build(`fuzz-${id}`, path.join(root, "src"), edits);
-const run = (q, seed) => {
-  try { return program(q, seed); } catch (error) { return "escaped " + error.message; }
+const run = (q, seed, log) => {
+  try { return program(q, seed, log); } catch (error) { return "escaped " + error.message; }
 };
+
+/** Whether the program demands a running node (C1) before its runs differ. */
+function outside(referee, seed) {
+  const log = [];
+  let at = Infinity;
+  const guard = (fn) => (...args) => {
+    try { return fn(...args); } catch (error) {
+      if (error.message === "Cycle detected") at = Math.min(at, log.length);
+      throw error;
+    }
+  };
+  const logs = [[], []];
+
+  run({ ...referee, read: guard(referee.read), peek: guard(referee.peek), set: guard(referee.set), batch: guard(referee.batch) }, seed, log);
+  run(main, seed, logs[0]);
+  run(next, seed, logs[1]);
+  const differ = logs[0].findIndex((entry, i) => entry !== logs[1][i]);
+
+  return at <= (differ < 0 ? logs[0].length : differ);
+}
+let referee = null;
 let programs = 0;
 let diverged = 0;
 let first = 0;
+let excused = 0;
 for (const start = performance.now(); performance.now() - start < budget; programs++) {
-  if (run(main, from + programs) === run(next, from + programs)) continue;
-  if (diverged++ === 0) first = from + programs;
+  const seed = from + programs;
+
+  if (run(main, seed) === run(next, seed)) continue;
+  referee ??= await build(`fuzz-referee-${id}`, path.resolve(arg("main")), [], true);
+  if (outside(referee, seed)) excused++;
+  else if (diverged++ === 0) first = seed;
 }
 const { cells, charts, compares, checks } = next.stats;
-const total = { programs, diverged, first, before: main.stats.checks, checks, cells, charts, compares };
+const total = { programs, diverged, first, excused, before: main.stats.checks, checks, cells, charts, compares };
 if (process.argv.includes("--json")) console.log(JSON.stringify(total));
 else report(total);

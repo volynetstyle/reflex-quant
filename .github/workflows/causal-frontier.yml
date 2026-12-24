@@ -1,29 +1,70 @@
 name: Causal frontier
-# research/CAUSAL-FRONTIER.md: differential fuzz with ablations, and the ladder.
-# Few jobs, four processes in each: runners queue longer than a shard runs.
+# research/CAUSAL-FRONTIER.md: tests, differential fuzz with ablations, the
+# ladder, and timing against main with an A/A copy in the same rounds. Few long
+# jobs: a freed runner goes to the back of the account's queue.
 on:
   push:
     branches: ["research/causal-frontier*"]
+    paths-ignore: ["research/*.md"]
 permissions:
   contents: read
 concurrency:
   group: causal-frontier-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
 jobs:
-  fuzz:
-    name: fuzz ${{ matrix.name }}
+  checks:
+    name: tests, ladder, fuzz
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .cache/quant-main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm run lint && npm run format:check
+      - run: npm run build && npm run check && npm run test:bench
+      - run: npm test
+      - run: npm run test:production
+      - name: Ladder
+        if: ${{ !cancelled() }}
+        run: |
+          for d in 1024 16384 100000; do node research/causal-frontier.mjs --main .cache/quant-main/src --d "$d" | tee -a "$GITHUB_STEP_SUMMARY"; done
+      - name: Fuzz against main
+        if: ${{ !cancelled() }}
+        run: |
+          { echo "| variant | programs | diverged | outside C1 | checks, main → here | cells | charts | compares |"; echo "| --- | --- | --- | --- | --- | --- | --- | --- |"; } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          # variant, first seed
+          for job in "0 1" "0 500000001" "1 1" "2 1" "3 1" "4 1"; do
+            read -r variant from <<< "$job"
+            node research/causal-frontier-fuzz.mjs --main .cache/quant-main/src --variant "$variant" --from "$from" --seconds 60 --workers 4 | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          exit $status
+
+  timing:
+    name: timing ${{ matrix.part.name }}, seed ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: "small thresholds, 1", variant: 0, from: 1 }
-          - { name: "small thresholds, 2", variant: 0, from: 500000001 }
-          - { name: "as built", variant: 1, from: 1 }
-          - { name: "ablation, arrival order", variant: 2, from: 1 }
-          - { name: "ablation, moved edge", variant: 3, from: 1 }
-          - { name: "ablation, frontier in a run", variant: 4, from: 1 }
+        seed: [625341585, 271828183]
+        part:
+          - { name: topologies, suites: "topologies", only: "." }
+          - { name: basics, suites: "mechanisms,scenarios", only: "." }
+          - { name: growth, suites: "scaling,tradeoffs", only: "@(16|256|4096)$" }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,31 +79,19 @@ jobs:
           node-version: "22.23.4"
           cache: npm
       - run: npm ci
-      - name: Fuzz against main
+      - name: Timing
         env:
-          VARIANT: ${{ matrix.variant }}
-          FROM: ${{ matrix.from }}
+          PART: ${{ matrix.part.name }}
+          SUITES: ${{ matrix.part.suites }}
+          ONLY: ${{ matrix.part.only }}
+          SEED: ${{ matrix.seed }}
         run: |
-          set -o pipefail
-          node research/causal-frontier-fuzz.mjs --main .cache/quant-main/src --variant "$VARIANT" --from "$FROM" --seconds 60 --workers 4 | tee row.md
-          { echo "| variant | programs | diverged | checks, main → here | cells | charts | compares |"; echo "| --- | --- | --- | --- | --- | --- | --- |"; cat row.md; } >> "$GITHUB_STEP_SUMMARY"
-  ladder:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
+          mkdir -p artifacts
+          node research/causal-frontier-timing.mjs --main .cache/quant-main --suites "$SUITES" --only "$ONLY" --seed "$SEED" --out "artifacts/$PART-$SEED.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$PART" == topologies ]]; then node research/causal-frontier-tail.mjs | tee "artifacts/tail-$SEED.md" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          path: .cache/quant-main
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22.23.4"
-          cache: npm
-      - run: npm ci
-      - run: |
-          set -o pipefail
-          for d in 1024 16384 100000; do node research/causal-frontier.mjs --main .cache/quant-main/src --d "$d" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          name: timing-${{ matrix.part.name }}-${{ matrix.seed }}
+          path: artifacts/
+          retention-days: 30
