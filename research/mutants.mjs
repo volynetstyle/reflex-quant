@@ -87,7 +87,7 @@ export const mutants = [
   ["cause-displaces-slot", "witness: a first mark leaves an indexing reader's slot in place (tracking needs it; the cause is an optimization)",
     [K, "            (f & Flag.Unverified) === 0 &&\n            (w === null || w.to === n)\n", "            (f & Flag.Unverified) === 0\n"]],
   ["start-takes-slot", "witness: only an inward edge certifies a validation start; a slot is another reader's",
-    [K, "    w !== null &&\n    w.to === n &&\n", "    w !== null &&\n"]],
+    [K, "  if (\n    w !== null &&\n    w.to === n &&\n", "  if (\n    w !== null &&\n"]],
   ["settled-cause-unversioned", "causal certificate: a settled cause ends a validation only at its observed version (P1)",
     [K, "    if (!settled(w)) return w;", "    if ((w.from.flags & Flag.Pending) !== 0) return w;"]],
   ["interrupted-mark-keeps-cause", "causal certificate: a mark of an interrupted node is not its only open question (D8)",

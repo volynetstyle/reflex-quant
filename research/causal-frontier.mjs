@@ -3,6 +3,7 @@
 //
 //   node research/causal-frontier.mjs --main <src> [--d 1024]
 import path from "node:path";
+import v8 from "node:v8";
 import { build, root } from "./causal-frontier-build.mjs";
 
 const arg = (name, value) => {
@@ -73,8 +74,13 @@ for (const [name, setup] of Object.entries(ladder)) {
   const held = () => { let n = 0; if (x.w.witness?.prevSub === null) for (let c = x.w.witness; c !== null; c = c.nextSub) n++; return n; };
   for (let i = 0; i < WARM; i++) { x.write([1, D - 1]); q.peek(x.w); }
   x.write([0, ...spread(D, k)]);
+  v8.setFlagsFromString("--allow-natives-syntax");
+  const sameMap = new Function("a", "b", "return %HaveSameMap(a, b)");
+  v8.setFlagsFromString("--no-allow-natives-syntax");
+  if (x.w.witness.prevSub !== null) throw new Error("no frontier to compare");
+  if (!sameMap(x.w.witness, x.w.firstDep)) throw new Error("a cell and a live edge have different maps");
   q.peek(x.w);
   const rest = held();
   x.write([1]);
-  console.log(`\ncells at rest after a run, ${k + 1} causes: ${rest}; after the next mark: ${held()}`);
+  console.log(`\ncells at rest after a run, ${k + 1} causes: ${rest}; after the next mark: ${held()}. A cell shares a live edge's map.`);
 }

@@ -214,10 +214,12 @@ if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new
 }
 
 // No identity function (a type assertion leaked into runtime as a call), and
-// one allocation site per shape, so V8 sees one Node map and one Edge map.
+// one map per shape for V8: a single Node literal, and two Edge literals, a
+// live edge and a frontier cell (research/CAUSAL-FRONTIER.md), that list the
+// same fields in the same order. research/causal-frontier.mjs asks V8 itself.
 function checkShape(file, names = {}) {
   const tree = ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  const sites = { node: 0, edge: 0 };
+  const sites = { node: 0, edge: [] };
   const returned = (body) => {
     if (ts.isIdentifier(body)) return body.text;
     if (ts.isParenthesizedExpression(body)) return returned(body.expression);
@@ -230,18 +232,20 @@ function checkShape(file, names = {}) {
       fail(`${file} carries an identity function: ${node.getText(tree).slice(0, 60)}`);
     }
     if (ts.isObjectLiteralExpression(node)) {
-      const keys = new Set(node.properties.map((p) => p.name?.getText(tree)));
+      const order = node.properties.map((p) => p.name?.getText(tree));
+      const keys = new Set(order);
       if (shapes.Node.every((key) => keys.has(names[key] ?? key))) sites.node++;
-      if (shapes.Edge.every((key) => keys.has(names[key] ?? key))) sites.edge++;
+      if (shapes.Edge.every((key) => keys.has(names[key] ?? key))) sites.edge.push(order.join());
     }
     ts.forEachChild(node, visit);
   }
   visit(tree);
-  if (sites.node !== 1 || sites.edge !== 1) fail(`${file}: ${sites.node} Node and ${sites.edge} Edge allocation sites, expected one each`);
+  if (sites.node !== 1 || sites.edge.length !== 2) fail(`${file}: ${sites.node} Node and ${sites.edge.length} Edge allocation sites, expected one and two`);
+  if (sites.edge[0] !== sites.edge[1]) fail(`${file}: Edge literals differ in field order: ${sites.edge.join(" / ")}`);
 }
 for (const file of ["dist/index.js", "dist/index.cjs"]) checkShape(file, fieldManifest.mangled);
 for (const file of ["dist/index.development.js", "dist/index.development.cjs", ".cache/release/inspect.js"]) checkShape(file);
-console.log(`release shape: ${fields.length} single-character graph fields, one Node and one Edge allocation site`);
+console.log(`release shape: ${fields.length} single-character graph fields, one Node allocation site, two Edge sites of one shape`);
 for (const file of ["index.d.ts", "index.d.cts"]) {
   const tree = ts.createSourceFile(file, readFileSync(path.join(root, "dist", file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   if (tree.statements.some((node) => ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier))) fail(`${file} references another module`);

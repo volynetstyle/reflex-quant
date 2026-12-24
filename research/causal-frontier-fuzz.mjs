@@ -1,7 +1,8 @@
 // Differential fuzz of the causal frontier against another kernel: the order
 // of runs, values and errors must agree. Ablations must diverge.
 //
-//   node research/causal-frontier-fuzz.mjs --main <src> --variant <n> [--seconds 60] [--from 1]
+//   node research/causal-frontier-fuzz.mjs --main <src> --variant <n> [--seconds 60] [--from 1] [--workers 1]
+import { execFile } from "node:child_process";
 import path from "node:path";
 import { build, root } from "./causal-frontier-build.mjs";
 
@@ -120,6 +121,27 @@ function program(q, seed) {
 const { name, edits, diverges } = variants[+arg("variant", 0)];
 const budget = +arg("seconds", 60) * 1000;
 const from = +arg("from", 1);
+const workers = +arg("workers", 1);
+
+function report({ programs, diverged, first, before, checks, cells, charts, compares }) {
+  const seed = diverged > 0 ? ` (first seed ${first})` : "";
+  console.log(`| ${name} | ${programs} | ${diverged}${seed} | ${before} → ${checks} | ${cells} | ${charts} | ${compares} |`);
+  if (diverged > 0 !== diverges) {
+    console.error(diverges ? "the ablation survived" : "diverged");
+    process.exitCode = 1;
+  }
+}
+
+if (workers > 1) {
+  // Disjoint seed ranges in parallel; the verdict is on their sum.
+  const one = (i) => new Promise((resolve, reject) => {
+    const args = ["--main", arg("main"), "--variant", arg("variant", "0"), "--seconds", arg("seconds", "60"), "--from", String(from + i * 50_000_000), "--json"];
+    execFile(process.execPath, [import.meta.filename, ...args], (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(JSON.parse(stdout))));
+  });
+  const parts = await Promise.all(Array.from({ length: workers }, (_, i) => one(i)));
+  report(parts.reduce((a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, k === "first" ? a.first || b.first : a[k] + b[k]]))));
+  process.exit();
+}
 const id = `${arg("variant", 0)}-${from}`;
 const main = await build(`fuzz-main-${id}`, path.resolve(arg("main")));
 const next = await build(`fuzz-${id}`, path.join(root, "src"), edits);
@@ -134,8 +156,6 @@ for (const start = performance.now(); performance.now() - start < budget; progra
   if (diverged++ === 0) first = from + programs;
 }
 const { cells, charts, compares, checks } = next.stats;
-console.log(`| ${name} | ${programs} | ${diverged}${diverged ? ` (first seed ${first})` : ""} | ${main.stats.checks} → ${checks} | ${cells} | ${charts} | ${compares} |`);
-if (diverged > 0 !== diverges) {
-  console.error(diverges ? "the ablation survived" : "diverged");
-  process.exitCode = 1;
-}
+const total = { programs, diverged, first, before: main.stats.checks, checks, cells, charts, compares };
+if (process.argv.includes("--json")) console.log(JSON.stringify(total));
+else report(total);
