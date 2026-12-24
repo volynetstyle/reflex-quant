@@ -6,10 +6,8 @@ import {
   Flag,
   KEEP,
   CounterLimit,
+  CHART,
   EXPIRED,
-  GEN,
-  PLACE,
-  PLACES,
   SCAN,
   SETTLE,
   SKIPPED,
@@ -206,7 +204,7 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
+        n.flags = (f & ~(Flag.Uncertified | Flag.Frontier)) | Flag.Stale;
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
         // indexing reader's edge) keeps its place. A node with one dependency
@@ -239,7 +237,7 @@ function mark(first: Edge): void {
       } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
         // A further cause. With a place it joins the frontier; without one
         // the first no longer certifies (see `advance`).
-        if (e.gen < PLACE) n.flags = f | Flag.Uncertified;
+        if (e.gen >= 0) n.flags = f | Flag.Uncertified;
         else join(n, e, f);
       }
       e = e.nextSub;
@@ -487,7 +485,7 @@ function reopen(n: Node): void {
  * the watcher was disposed. Tentative edges from failed runs only wake.
  */
 export function check(w: Node, flags: Flags): Flags {
-  const tentative = (w.gen + 1) & GEN;
+  const tentative = (w.gen + 1) & CounterLimit.Mask;
 
   for (;;) {
     let e = w.firstDep;
@@ -526,7 +524,7 @@ export function check(w: Node, flags: Flags): Flags {
 
       if (
         (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||
-        (e.gen & GEN) === tentative
+        e.gen === tentative
       ) {
         e = e.nextDep;
         continue;
@@ -632,28 +630,38 @@ export function exec(n: Node): void {
  * source: at its cause, or nowhere once that is settled and unchanged too,
  * because the certificate covers every other source. Certificate: one edge
  * made `n` STALE, and nothing marked `n` since this walk took it up (P5).
- * A frontier says the same of several edges, in read order. Without either,
- * at the next source that is pending or changed. This loop runs no user code.
- * A long settled run means the asymptotics have collapsed here: only then is
- * the node charted, once, so that its next causes can form a frontier.
+ * Without one, at the next source that is pending or changed. No user code
+ * runs here.
  */
 function advance(n: Node, e: Edge): Edge | null {
   const w = n.witness;
 
-  if (
-    w !== null &&
-    w.to === n &&
-    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
-  ) {
-    if (w.prevSub === null) return frontier(n, w);
-
+  if (w !== null && w.to === n && (n.flags & Flag.Doubt) === 0) {
     if (!settled(w)) return w;
     if (__STATS__) stats.checks++;
 
     return null;
   }
-  let next: Edge | null = e;
-  let crossed = 0;
+  // In a dense wave the next source is usually the next cause.
+  return settled(e) ? survey(n, e) : e;
+}
+
+/**
+ * `advance` across a settled run that starts at `e`, without a single cause.
+ * A frontier says of several edges, in read order, what a cause says of one.
+ * Otherwise the run is walked. A long one means the asymptotics have
+ * collapsed here: only then is the node charted, once, so that its next
+ * causes can form a frontier.
+ */
+function survey(n: Node, e: Edge): Edge | null {
+  const w = n.witness;
+  const own = w !== null && w.to === n;
+  const doubt = n.flags & Flag.Doubt;
+
+  if (own && doubt === Flag.Frontier) return frontier(n, w);
+  if (__STATS__) stats.checks++;
+  let next = e.nextDep;
+  let crossed = 1;
 
   while (next !== null && settled(next)) {
     if (__STATS__) stats.checks++;
@@ -664,30 +672,23 @@ function advance(n: Node, e: Edge): Edge | null {
 
   // The witness has no authority left, so dropping it records that this
   // walk has charted the node.
-  if (
-    crossed >= WIDE &&
-    w !== null &&
-    w.to === n &&
-    (n.flags & Flag.Uncertified) !== 0
-  ) {
+  if (crossed >= WIDE && own && (doubt & Flag.Uncertified) !== 0) {
     chart(n);
     n.witness = null;
   }
   return next;
 }
 
-/** Give the dependencies of `n` their places in read order. */
+/** Give the dependencies of `n`, all of them committed, their places. */
 function chart(n: Node): void {
-  let place = 0;
+  let place = -CHART;
 
   if (__STATS__) stats.charts++;
 
   for (let e = n.firstDep; e !== null; e = e.nextDep) {
     if (__STATS__) stats.charted++;
 
-    // Past the last place an edge has none, and none after it.
-    place = place < PLACES ? place + 1 : PLACES + 1;
-    e.gen = (place <= PLACES ? place * PLACE : 0) | (e.gen & GEN);
+    e.gen = ++place;
   }
 }
 
@@ -717,33 +718,44 @@ function cell(n: Node, e: Edge, next: Edge | null, size: number): Edge {
  * inline; cells hold the edges outside it. Causes are kept as they arrive
  * and ordered when a validation asks. Past a sixteenth of the dependencies
  * the ordered walk is no dearer, and the cells go.
+ *
+ * A run in progress can still move an edge named here. It moves an edge as it
+ * reads it, so the cell's stale place belongs to a settled source, and a later
+ * mark through that edge finds no place. If the run cuts an edge, the cells
+ * go too (`cutDeps`).
  */
 function join(n: Node, e: Edge, f: Flags): void {
   let w = n.witness;
 
-  uncertain: {
-    // A run in progress can still move or cut its edges.
-    if (w === null || w.to !== n || (f & Flag.Busy) !== 0) break uncertain;
+  // No cause, or a slot, or a cause without a place.
+  if (w === null || w.to !== n || w.gen >= 0) {
+    n.flags = f | Flag.Uncertified;
 
-    if (w.prevSub !== null) {
-      if (w.gen < PLACE) break uncertain;
-      w = cell(n, w, null, 1);
-    } else if (w.nextDep === e) return;
-
-    const limit = ((n.lastDep!.gen / PLACE) >> 4) + 2;
-
-    if (w.ver >= limit) {
-      // A source settled by another demand and marked again repeats its edge.
-      w = reverse(order(w));
-
-      if (w.ver + w.ver > limit) break uncertain;
-    }
-    n.witness = cell(n, e, w, w.ver + 1);
     return;
   }
-  n.flags = f | Flag.Uncertified;
 
-  if (w !== null && w.to === n && w.prevSub === null) n.witness = null;
+  if ((f & Flag.Frontier) === 0) {
+    n.flags = f | Flag.Frontier;
+    w = cell(n, w, null, 1);
+  } else if (w.nextDep === e) return;
+
+  const last = n.lastDep!.gen;
+  const limit = last < 0 ? ((last + CHART) >> 4) + 2 : 2;
+
+  if (w.ver >= limit) {
+    // A source settled by another demand and marked again repeats its edge.
+    w = reverse(order(w));
+
+    if (w.ver + w.ver > limit) {
+      n.flags = f | Flag.Uncertified;
+      // A cause left here lets the walk chart the node. That helps only if
+      // the last edge has lost its place, and the limit with it.
+      n.witness = last < 0 ? null : w.nextDep;
+
+      return;
+    }
+  }
+  n.witness = cell(n, e, w, w.ver + 1);
 }
 
 /**
@@ -759,9 +771,11 @@ function frontier(n: Node, head: Edge): Edge | null {
     c = c.nextSub;
   }
 
-  if (c === null) return (n.witness = null);
+  if (c === null || c.nextSub === null) {
+    n.flags &= ~Flag.Frontier;
 
-  if (c.nextSub === null) return (n.witness = c.nextDep);
+    return (n.witness = c === null ? null : c.nextDep);
+  }
   // In read order from here on.
   c.ver = -1;
   n.witness = c;
@@ -881,11 +895,11 @@ function fail(n: Node, base: number, last: Edge | null): void {
 
   if (n.fn === null) return detach(n);
 
-  const tentative = (n.gen + 1) & GEN;
+  const tentative = (n.gen + 1) & CounterLimit.Mask;
   for (let e = last === null ? n.firstDep : last.nextDep; e !== null;) {
     const after: Edge | null = e.nextDep;
 
-    if ((e.gen & GEN) === tentative) {
+    if (e.gen === tentative) {
       const before = e.prevDep;
 
       if (before !== null) before.nextDep = after;
@@ -992,7 +1006,7 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     nextDep: next,
     to: c,
     nextSub: null,
-    gen: (c.gen + 1) & GEN,
+    gen: (c.gen + 1) & CounterLimit.Mask,
     prevDep: last,
     prevSub: tail,
   };

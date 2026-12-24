@@ -42,9 +42,9 @@ export interface Node {
    *   validation may start at this edge and end once it resolves unchanged.
    *   It is kept across waves, so a later wave through the same edge stores
    *   nothing.
-   * - a cell (`witness.to === this`, prevSub null, which no live edge has):
-   *   the head of a frontier, the several edges that marked this node (see
-   *   `join`). It certifies as a cause does.
+   * - a cell (`witness.to === this`, with FRONTIER): the head of a frontier,
+   *   the several edges that marked this node (see `join`). It certifies as a
+   *   cause does.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
    * cause is always one of this node's dependencies. `advance` relies on
@@ -61,9 +61,8 @@ export interface Edge {
   /** Observed version, EXPIRED after wrap, or an unread tracking marker. */
   ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
   /**
-   * Low bits (GEN): to.gen + 1 at birth, tentative while it still equals
-   * to.gen + 1. High bits: the edge's place in read order, 0 for none. The
-   * placed edges of a node are ordered by place (`chart`).
+   * to.gen + 1 at birth: tentative while it still equals to.gen + 1.
+   * Negative: a place in read order (CHART), which only a committed edge has.
    */
   gen: Generation;
   /** Neighbours in the consumer's dependency list. */
@@ -116,11 +115,18 @@ export const enum Flag {
   Uncertified = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
+  /**
+   * A computed's `witness` is a frontier, the cells of several causes (see
+   * `join` in the kernel). QUEUED's bit, which is a watcher's.
+   */
+  Frontier = 1 << 7,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
   Active = Busy | Checking,
   Pull = Pending | Active,
+  /** Clear while a single cause certifies its computed (`advance`). */
+  Doubt = Pending | Uncertified | Frontier,
   // Checking and Woken share a bit on computed nodes and watchers, respectively.
   PendingMarked = Pending | Checking,
   Wake = Stale | Woken,
@@ -143,20 +149,19 @@ export const UNREAD = -1;
 export const SKIPPED = -2;
 /** An observation from before the producer's current version cycle. */
 export const EXPIRED = -3;
-/** The birth generation in edge.gen; the place is above it. */
-export const GEN = 0x1fff;
-/** One place in edge.gen. A placed edge has gen >= PLACE. */
-export const PLACE = 0x2000;
-/** The last place that keeps edge.gen inside the SMI range. */
-export const PLACES = 0x1ffff;
 /**
- * A committed edge keeps its birth generation, and edge generations wrap at
- * GEN: an edge GEN commits old would read as born in the next run
- * (tentative). So a node restamps its edges with its own generation whenever
- * a commit makes `gen & SETTLE` zero, twice a cycle, and no edge falls that
- * far behind.
+ * A committed edge keeps its birth generation, and generations wrap: an edge
+ * 2^30 - 1 commits old would read as born in the next run (tentative). So a
+ * node restamps its edges with its own generation whenever a commit makes
+ * `gen & SETTLE` zero, twice a cycle, and no edge falls that far behind.
  */
-export const SETTLE = 0xfff;
+export const SETTLE = 0x1fffffff;
+/**
+ * The place of a charted edge is gen + CHART, and gen is negative. Places
+ * ascend in read order. A chart is drawn over a committed list, so its edges
+ * need no generation: a negative gen never reads as tentative.
+ */
+export const CHART = 0x40000000;
 /**
  * Settled sources an uncertified walk has to cross in one go before it pays
  * for a chart: below that the walk itself is the cheaper proof.
@@ -211,7 +216,7 @@ export function moveDep(c: Node, e: Edge, last: Edge | null, next: Edge): void {
   else c.firstDep = e;
   next.prevDep = e;
   // Only the moved edge loses its place: the others keep their order.
-  e.gen &= GEN;
+  if (e.gen < 0) e.gen = c.gen;
 }
 
 /**
@@ -231,7 +236,7 @@ export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   next.nextDep = null;
   tail.nextDep = next;
   c.lastDep = next;
-  next.gen &= GEN;
+  if (next.gen < 0) next.gen = c.gen;
   // A failed marked pass can leave a marked suffix behind: stay inside it.
   if (tail.ver === UNREAD) next.ver = UNREAD;
 
@@ -245,9 +250,11 @@ export function cutDeps(c: Node, last: Edge | null): void {
   if (e === null) return;
 
   // A frontier may name a cut edge. A single cause leaves with its edge.
-  const w = c.witness;
+  if ((c.flags & (Flag.Watch | Flag.Frontier)) === Flag.Frontier) {
+    const w = c.witness;
 
-  if (w !== null && w.to === c && w.prevSub === null) c.witness = null;
+    if (w !== null && w.to === c) c.witness = null;
+  }
 
   if (last === null) c.firstDep = null;
   else last.nextDep = null;
@@ -261,10 +268,9 @@ export function cutDeps(c: Node, last: Edge | null): void {
 
 /** Restamp every edge of `c`, all of them committed, with its generation (SETTLE). */
 export function settleDeps(c: Node): void {
-  const gen = c.gen & GEN;
+  const gen = c.gen;
 
-  for (let e = c.firstDep; e !== null; e = e.nextDep)
-    e.gen = (e.gen & ~GEN) | gen;
+  for (let e = c.firstDep; e !== null; e = e.nextDep) e.gen = gen;
 }
 
 /** Take an edge out of its source's subscriber list. */

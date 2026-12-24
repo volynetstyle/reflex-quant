@@ -18,7 +18,7 @@ const arg = (name, value) => {
 // Fuzz graphs are small, so chart early and let a frontier reach d / 2.
 const small = [
   ["export const WIDE = 32;", "export const WIDE = 2;"],
-  ["n.lastDep!.gen / PLACE) >> 4) + 2", "n.lastDep!.gen / PLACE) >> 1) + 2"],
+  ["((last + CHART) >> 4) + 2", "((last + CHART) >> 1) + 2"],
 ];
 const variants = [
   { name: "frontier, small thresholds", edits: small, diverges: false },
@@ -26,9 +26,9 @@ const variants = [
   { name: "ablation: causes in arrival order (D1)", diverges: true,
     edits: [...small, ["head.ver >= 0 ? order(head) : head", "head"]] },
   { name: "ablation: a moved edge keeps its place", diverges: true,
-    edits: [...small, ["  e.gen &= GEN;\n", ""], ["  next.gen &= GEN;\n", ""]] },
-  { name: "ablation: a frontier during a run", diverges: true,
-    edits: [...small, [" || (f & Flag.Busy) !== 0", ""]] },
+    edits: [...small, ["  if (e.gen < 0) e.gen = c.gen;\n", ""], ["  if (next.gen < 0) next.gen = c.gen;\n", ""]] },
+  { name: "ablation: a cut keeps the frontier", diverges: true,
+    edits: [...small, ["    if (w !== null && w.to === c) c.witness = null;\n", ""]] },
 ];
 
 function random(seed) {
