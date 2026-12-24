@@ -21,8 +21,14 @@ missing for an exact F at every node is the coforest, and nothing else:
 
     Σ (k − 1) over V  =  |E| − |V|
 
-Chains, trees and every node with one cause have an empty coforest. The
-extra evidence of a wave is measured by its joins, not by its size.
+The forest is directed: one tree per written source, one entering edge per
+node. With the R written sources counted as vertices too, the excess is
+m − n + R, not the cyclomatic number m − n + c over components: two signals
+that meet at one node close no undirected cycle, and the node still has two
+causes (row Y). The two agree once the batch itself is a vertex with an edge
+to every source it writes. Chains, out-trees and every node with one cause
+have an empty coforest. The extra evidence of a wave is measured by its
+joins, not by its size.
 
 **Chart.** A chart of n is a partial map ρ from D(n) to integers, strictly
 increasing in read order on its domain. An edge without a value has no
@@ -113,11 +119,16 @@ sum is Σ d over the joins, which no function of |E| bounds: two causes and
 any d.
 
 **P4. Charts are paid by runs.** Only a run of n takes places away, and a run
-that commits d edges has read them. The next uncertified walk charts the
-node in one pass over d edges, and then every edge has a place.
+that commits d edges has read them. The next uncertified walk that
+crosses 32 settled sources in one go charts the node in one pass over d
+edges, and then every edge has a place (for d < 2^17). A walk that never crosses 32
+has d ≤ 32(k + 1), so it is already O(k).
 
-**P5. Space.** At most 2(|E| − |V|) cells per wave, and never more than
-d/16 + 2 per node, however often an edge repeats. No cell is reachable except
+**P5. Space.** A wave without repeated edges makes at most 2(|E| − |V|)
+cells: a join of k causes makes k. An edge repeats when another demand
+settles its source and a later write marks it again; repeats are dropped in
+the sort, so a node never holds more than d/16 + 3 cells, however long the
+wave. No cell is reachable except
 from its node, so an abandoned graph takes its frontier with it.
 
 ## 6. Not covered
@@ -132,6 +143,15 @@ correct today and cost Θ(d).
   is left of it is exact; every retry walks d edges.
 - **Watchers** (W). `check` walks every committed source and has no
   certificate at all, also with one cause.
+
+Damage to a chart is local; its repair is not. A moved edge gets a place
+again only from a full pass. The pass is paid by the run that moved the edge,
+but when that edge is a cause in every wave, each wave walks d edges and
+charts d more (row Q2: 1025 checks in 1.4, 1025 and 1025 charted here). Four
+waves per run already repay it (Q3). A node wider than 2^17 is charted again
+on every uncertified walk whose cause lies past the last place; it must
+refuse the chart instead. SETTLE is a full pass as well, once per 4096
+commits instead of once per 2^29.
 
 A frontier left over by a validation that ended in a run stays on the node
 until its next mark, or until a run cuts an edge: at most d/16 + 2 cells, no
