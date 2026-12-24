@@ -121,7 +121,9 @@ any d.
 **P4. Charts are paid by runs.** Only a run of n takes places away, and a run
 that commits d edges has read them. The next uncertified walk that
 crosses 32 settled sources in one go charts the node in one pass over d
-edges, and then every edge has a place (for d < 2^17). A walk that never crosses 32
+edges, and then every edge has a place (for d < 2^17). A failed run also
+moves edges, but it leaves the node DIRTY, so a successful run comes before
+any validation. Charts are therefore at most one per successful run. A walk that never crosses 32
 has d ≤ 32(k + 1), so it is already O(k).
 
 **P5. Space.** A wave without repeated edges makes at most 2(|E| − |V|)
@@ -144,18 +146,39 @@ correct today and cost Θ(d).
 - **Watchers** (W). `check` walks every committed source and has no
   certificate at all, also with one cause.
 
-Damage to a chart is local; its repair is not. A moved edge gets a place
-again only from a full pass. The pass is paid by the run that moved the edge,
-but when that edge is a cause in every wave, each wave walks d edges and
-charts d more (row Q2: 1025 checks in 1.4, 1025 and 1025 charted here). Four
-waves per run already repay it (Q3). A node wider than 2^17 is charted again
-on every uncertified walk whose cause lies past the last place; it must
-refuse the chart instead. SETTLE is a full pass as well, once per 4096
-commits instead of once per 2^29.
+Locality is three requirements, and the candidate meets one.
 
-A frontier left over by a validation that ended in a run stays on the node
-until its next mark, or until a run cuts an edge: at most d/16 + 2 cells, no
-growth between waves, but not zero at rest.
+| requirement | order (chart) | causes (frontier) |
+| --- | --- | --- |
+| local invalidation | yes: B3 | yes: a cause leaves alone |
+| local reconstruction | **no**: a full pass | yes: a mark adds one cell |
+| local retirement | nothing to retire | **no**: cells outlive a run |
+
+- **Reconstruction.** A moved edge gets a place again only from a pass over d
+  edges. When that edge is a cause in every wave, each wave walks d edges and
+  charts d more (row Q2: 1025 checks in 1.4, 1025 and 1025 charted here).
+  Four waves per run already repay it (Q3).
+  - The class does not depend on it (P4): a node with d < 2^17 is charted at
+    most once per successful run, and that run read the same d edges. Local
+    reconstruction decides a constant, about 3d against 2d edge visits per
+    step of Q2 today, and about d with it.
+  - A node wider than 2^17 is charted again on every uncertified walk whose
+    cause lies past the last place. It must refuse the chart instead.
+- **Retirement.** A validation that ends in a run leaves its frontier on the
+  node until the next mark, or until a run cuts an edge: at most d/16 + 3
+  cells, no growth between waves, not zero at rest.
+- **Dense waves on a charted node.** The ordered walk is the same, but the
+  node first makes d/16 + 2 cells and orders them once: 66 cells and 65 to
+  719 comparisons at d = 1024, on every such wave (rows T2, T3). A node that
+  was never charted pays nothing (T).
+
+**The price of the bits.** SETTLE is a full pass, once per 4096 commits
+instead of once per 2^29. The list after a commit is what the run has just
+read, so a pass never exceeds one more visit to d edges that are hot, 1 per
+4096 reads on average. The peak is one commit in 4096, the 99.976th
+percentile: a p99 does not show it. The split trades one limit for the
+other: with g generation bits the interval is 2^(g − 1) commits and the
+widest chart 2^(30 − g) edges, a product of 2^29.
 
 ## 7. Evidence
 

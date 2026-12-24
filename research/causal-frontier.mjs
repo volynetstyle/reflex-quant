@@ -42,6 +42,8 @@ const ladder = {
   "Q3 the same, 4 waves per change of order": (q) => { let k = 0; const turn = q.signal(0); const x = wide(q, { order: (i) => { if (i === 0) k = q.read(turn); return (i + k) % D; } }); return (i) => { q.set(turn, i % D); q.peek(x.w); for (let j = 0; j < 4; j++) { x.write([(i - 1 + D) % D, (i + (D >> 1)) % D]); q.peek(x.w); } }; },
   "Y two signals meet at one node (no undirected cycle)": (q) => { const a = q.signal(0), b = q.signal(0); const l = q.computed(() => q.read(a) >= 0), r = q.computed(() => q.read(b) >= 0); const x = wide(q); const w = q.computed(() => { q.read(l); let n = 0; for (const g of x.g) if (q.read(g)) n++; return q.read(r) ? n : 0; }); q.peek(w); let v = 0; return () => { q.batch(() => { q.set(a, ++v); q.set(b, v); }); q.peek(w); }; },
   "T dense, k = d": (q) => { const x = wide(q); const all = spread(D, D); return () => { x.write(all); q.peek(x.w); }; },
+  "T2 dense on a charted node": (q) => { const x = wide(q); const all = spread(D, D); return (i) => { x.write(i < WARM ? [1, D - 1] : all); q.peek(x.w); }; },
+  "T3 the same, causes in shuffled order": (q) => { const x = wide(q); const all = spread(D, D).map((v, i) => [Math.imul(i + 1, 2654435761) >>> 0, v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]); return (i) => { x.write(i < WARM ? [1, D - 1] : all); q.peek(x.w); }; },
   "V diamonds ×256 (d = 2)": (q) => { const a = q.signal(0); let n = q.computed(() => q.read(a) >= 0); for (let i = 0; i < 256; i++) { const p = n; const l = q.computed(() => q.read(p)); const r = q.computed(() => q.read(p)); n = q.computed(() => q.read(l) && q.read(r)); } q.peek(n); let t = 0; return () => { q.set(a, ++t); q.peek(n); }; },
   "W watcher, one cause": (q) => { const x = wide(q, { watcher: true }); return () => x.write([D >> 1]); },
 };
@@ -60,4 +62,19 @@ for (const [name, setup] of Object.entries(ladder)) {
   if (a.runs !== b.runs || a.marks !== b.marks) throw new Error(`${name}: runs or marks differ`);
   const n = (x) => (Number.isInteger(x) ? x : x.toFixed(1));
   console.log(`| ${name} | ${n(b.runs)} | ${n(b.marks)} | ${n(a.checks)} | ${n(b.checks)} | ${n(b.cells)} | ${n(b.compares)} | ${n(b.charted)} |`);
+}
+
+// Retirement: cells a clean node still holds after a validation that ended in
+// a run, before and after its next mark.
+{
+  const [, q] = kernels;
+  const k = D >> 5;
+  const x = wide(q, { gate: (v, i) => (i === 0 ? v : v >= 0) });
+  const held = () => { let n = 0; if (x.w.witness?.prevSub === null) for (let c = x.w.witness; c !== null; c = c.nextSub) n++; return n; };
+  for (let i = 0; i < WARM; i++) { x.write([1, D - 1]); q.peek(x.w); }
+  x.write([0, ...spread(D, k)]);
+  q.peek(x.w);
+  const rest = held();
+  x.write([1]);
+  console.log(`\ncells at rest after a run, ${k + 1} causes: ${rest}; after the next mark: ${held()}`);
 }
