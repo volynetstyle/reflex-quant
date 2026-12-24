@@ -19,4 +19,10 @@ export const stats = {
   runs: 0,
   marks: 0,
   checks: 0,
+  /** Nodes given places in read order, and the edges walked for it. */
+  charts: 0,
+  charted: 0,
+  /** Frontier cells made, and places compared to order them. */
+  cells: 0,
+  compares: 0,
 };

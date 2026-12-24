@@ -42,6 +42,9 @@ export interface Node {
    *   validation may start at this edge and end once it resolves unchanged.
    *   It is kept across waves, so a later wave through the same edge stores
    *   nothing.
+   * - a cell (`witness.to === this`, prevSub null, which no live edge has):
+   *   the head of a frontier, the several edges that marked this node (see
+   *   `join`). It certifies as a cause does.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
    * cause is always one of this node's dependencies. `advance` relies on
@@ -57,7 +60,11 @@ export interface Edge {
   readonly to: Node;
   /** Observed version, EXPIRED after wrap, or an unread tracking marker. */
   ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
-  /** to.gen + 1 at birth: tentative while it still equals to.gen + 1. */
+  /**
+   * Low bits (GEN): to.gen + 1 at birth, tentative while it still equals
+   * to.gen + 1. High bits: the edge's place in read order, 0 for none. The
+   * placed edges of a node are ordered by place (`chart`).
+   */
   gen: Generation;
   /** Neighbours in the consumer's dependency list. */
   prevDep: Edge | null;
@@ -136,13 +143,25 @@ export const UNREAD = -1;
 export const SKIPPED = -2;
 /** An observation from before the producer's current version cycle. */
 export const EXPIRED = -3;
+/** The birth generation in edge.gen; the place is above it. */
+export const GEN = 0x1fff;
+/** One place in edge.gen. A placed edge has gen >= PLACE. */
+export const PLACE = 0x2000;
+/** The last place that keeps edge.gen inside the SMI range. */
+export const PLACES = 0x1ffff;
 /**
- * A committed edge keeps its birth generation, and generations wrap: an edge
- * 2^30 - 1 commits old would read as born in the next run (tentative). So a
- * node restamps its edges with its own generation whenever a commit makes
- * `gen & SETTLE` zero, twice a cycle, and no edge falls that far behind.
+ * A committed edge keeps its birth generation, and edge generations wrap at
+ * GEN: an edge GEN commits old would read as born in the next run
+ * (tentative). So a node restamps its edges with its own generation whenever
+ * a commit makes `gen & SETTLE` zero, twice a cycle, and no edge falls that
+ * far behind.
  */
-export const SETTLE = 0x1fffffff;
+export const SETTLE = 0xfff;
+/**
+ * Settled sources an uncertified walk has to cross in one go before it pays
+ * for a chart: below that the walk itself is the cheaper proof.
+ */
+export const WIDE = 32;
 /** Scan budget of every bounded search: a constant keeps a run linear. */
 export const SCAN = 8;
 /**
@@ -191,6 +210,8 @@ export function moveDep(c: Node, e: Edge, last: Edge | null, next: Edge): void {
   if (last !== null) last.nextDep = e;
   else c.firstDep = e;
   next.prevDep = e;
+  // Only the moved edge loses its place: the others keep their order.
+  e.gen &= GEN;
 }
 
 /**
@@ -210,6 +231,7 @@ export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   next.nextDep = null;
   tail.nextDep = next;
   c.lastDep = next;
+  next.gen &= GEN;
   // A failed marked pass can leave a marked suffix behind: stay inside it.
   if (tail.ver === UNREAD) next.ver = UNREAD;
 
@@ -221,6 +243,11 @@ export function cutDeps(c: Node, last: Edge | null): void {
   let e = last === null ? c.firstDep : last.nextDep;
 
   if (e === null) return;
+
+  // A frontier may name a cut edge. A single cause leaves with its edge.
+  const w = c.witness;
+
+  if (w !== null && w.to === c && w.prevSub === null) c.witness = null;
 
   if (last === null) c.firstDep = null;
   else last.nextDep = null;
@@ -234,9 +261,10 @@ export function cutDeps(c: Node, last: Edge | null): void {
 
 /** Restamp every edge of `c`, all of them committed, with its generation (SETTLE). */
 export function settleDeps(c: Node): void {
-  const gen = c.gen;
+  const gen = c.gen & GEN;
 
-  for (let e = c.firstDep; e !== null; e = e.nextDep) e.gen = gen;
+  for (let e = c.firstDep; e !== null; e = e.nextDep)
+    e.gen = (e.gen & ~GEN) | gen;
 }
 
 /** Take an edge out of its source's subscriber list. */

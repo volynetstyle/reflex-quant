@@ -1,0 +1,66 @@
+name: Causal frontier
+# research/CAUSAL-FRONTIER.md: differential fuzz with ablations, and the ladder.
+on:
+  push:
+    branches: ["research/causal-frontier*"]
+permissions:
+  contents: read
+concurrency:
+  group: causal-frontier-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fuzz:
+    name: fuzz ${{ matrix.variant }} from ${{ matrix.from }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [0, 1]
+        from: [1, 100000001, 200000001]
+        include:
+          - { variant: 2, from: 1 }
+          - { variant: 3, from: 1 }
+          - { variant: 4, from: 1 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .cache/quant-main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: Fuzz against main
+        env:
+          VARIANT: ${{ matrix.variant }}
+          FROM: ${{ matrix.from }}
+        run: |
+          set -o pipefail
+          node research/causal-frontier-fuzz.mjs --main .cache/quant-main/src --variant "$VARIANT" --from "$FROM" --seconds 240 | tee row.md
+          { echo "| variant | programs | diverged | checks, main → here | cells | charts | compares |"; echo "| --- | --- | --- | --- | --- | --- | --- |"; cat row.md; } >> "$GITHUB_STEP_SUMMARY"
+  ladder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .cache/quant-main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: |
+          set -o pipefail
+          for d in 1024 16384 100000; do node research/causal-frontier.mjs --main .cache/quant-main/src --d "$d" | tee -a "$GITHUB_STEP_SUMMARY"; done

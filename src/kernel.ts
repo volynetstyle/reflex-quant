@@ -7,12 +7,16 @@ import {
   KEEP,
   CounterLimit,
   EXPIRED,
+  GEN,
+  PLACE,
+  PLACES,
   SCAN,
   SETTLE,
   SKIPPED,
   TAIL,
   TRIM,
   UNREAD,
+  WIDE,
   cutDeps,
   moveDep,
   settleDeps,
@@ -233,8 +237,10 @@ function mark(first: Edge): void {
           continue;
         }
       } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
-        // A second cause: the first no longer certifies (see `advance`).
-        n.flags = f | Flag.Uncertified;
+        // A further cause. With a place it joins the frontier; without one
+        // the first no longer certifies (see `advance`).
+        if (e.gen < PLACE) n.flags = f | Flag.Uncertified;
+        else join(n, e, f);
       }
       e = e.nextSub;
     }
@@ -481,7 +487,7 @@ function reopen(n: Node): void {
  * the watcher was disposed. Tentative edges from failed runs only wake.
  */
 export function check(w: Node, flags: Flags): Flags {
-  const tentative = (w.gen + 1) & CounterLimit.Mask;
+  const tentative = (w.gen + 1) & GEN;
 
   for (;;) {
     let e = w.firstDep;
@@ -520,7 +526,7 @@ export function check(w: Node, flags: Flags): Flags {
 
       if (
         (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||
-        e.gen === tentative
+        (e.gen & GEN) === tentative
       ) {
         e = e.nextDep;
         continue;
@@ -626,8 +632,10 @@ export function exec(n: Node): void {
  * source: at its cause, or nowhere once that is settled and unchanged too,
  * because the certificate covers every other source. Certificate: one edge
  * made `n` STALE, and nothing marked `n` since this walk took it up (P5).
- * Without one, at the next source that is pending or changed. This loop runs
- * no user code.
+ * A frontier says the same of several edges, in read order. Without either,
+ * at the next source that is pending or changed. This loop runs no user code.
+ * A long settled run means the asymptotics have collapsed here: only then is
+ * the node charted, once, so that its next causes can form a frontier.
  */
 function advance(n: Node, e: Edge): Edge | null {
   const w = n.witness;
@@ -637,18 +645,203 @@ function advance(n: Node, e: Edge): Edge | null {
     w.to === n &&
     (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
   ) {
+    if (w.prevSub === null) return frontier(n, w);
+
     if (!settled(w)) return w;
     if (__STATS__) stats.checks++;
 
     return null;
   }
   let next: Edge | null = e;
+  let crossed = 0;
 
   while (next !== null && settled(next)) {
     if (__STATS__) stats.checks++;
 
     next = next.nextDep;
+    crossed++;
   }
+
+  // The witness has no authority left, so dropping it records that this
+  // walk has charted the node.
+  if (
+    crossed >= WIDE &&
+    w !== null &&
+    w.to === n &&
+    (n.flags & Flag.Uncertified) !== 0
+  ) {
+    chart(n);
+    n.witness = null;
+  }
+  return next;
+}
+
+/** Give the dependencies of `n` their places in read order. */
+function chart(n: Node): void {
+  let place = 0;
+
+  if (__STATS__) stats.charts++;
+
+  for (let e = n.firstDep; e !== null; e = e.nextDep) {
+    if (__STATS__) stats.charted++;
+
+    // Past the last place an edge has none, and none after it.
+    place = place < PLACES ? place + 1 : PLACES + 1;
+    e.gen = (place <= PLACES ? place * PLACE : 0) | (e.gen & GEN);
+  }
+}
+
+/**
+ * A frontier cell for the cause `e` of `n`. It has the shape of an Edge, so
+ * `witness` stays monomorphic: nextDep is the cause, nextSub the next cell,
+ * gen the cause's place, ver the number of cells from here on.
+ */
+function cell(n: Node, e: Edge, next: Edge | null, size: number): Edge {
+  if (__STATS__) stats.cells++;
+
+  return {
+    from: e.from,
+    ver: size,
+    nextDep: e,
+    to: n,
+    nextSub: next,
+    gen: e.gen,
+    prevDep: null,
+    prevSub: null,
+  };
+}
+
+/**
+ * A further cause `e`, which has a place, reached the STALE node `n`. The
+ * first causes of a wave are a spanning forest of the marked cone, held
+ * inline; cells hold the edges outside it. Causes are kept as they arrive
+ * and ordered when a validation asks. Past a sixteenth of the dependencies
+ * the ordered walk is no dearer, and the cells go.
+ */
+function join(n: Node, e: Edge, f: Flags): void {
+  let w = n.witness;
+
+  uncertain: {
+    // A run in progress can still move or cut its edges.
+    if (w === null || w.to !== n || (f & Flag.Busy) !== 0) break uncertain;
+
+    if (w.prevSub !== null) {
+      if (w.gen < PLACE) break uncertain;
+      w = cell(n, w, null, 1);
+    } else if (w.nextDep === e) return;
+
+    const limit = ((n.lastDep!.gen / PLACE) >> 4) + 2;
+
+    if (w.ver >= limit) {
+      // A source settled by another demand and marked again repeats its edge.
+      w = reverse(order(w));
+
+      if (w.ver + w.ver > limit) break uncertain;
+    }
+    n.witness = cell(n, e, w, w.ver + 1);
+    return;
+  }
+  n.flags = f | Flag.Uncertified;
+
+  if (w !== null && w.to === n && w.prevSub === null) n.witness = null;
+}
+
+/**
+ * The frontier's first cause in read order that is not settled. Settled ones
+ * leave, and the last one left is a single cause again.
+ */
+function frontier(n: Node, head: Edge): Edge | null {
+  let c: Edge | null = head.ver >= 0 ? order(head) : head;
+
+  while (c !== null && settled(c.nextDep!)) {
+    if (__STATS__) stats.checks++;
+
+    c = c.nextSub;
+  }
+
+  if (c === null) return (n.witness = null);
+
+  if (c.nextSub === null) return (n.witness = c.nextDep);
+  // In read order from here on.
+  c.ver = -1;
+  n.witness = c;
+
+  return c.nextDep;
+}
+
+/** Reverse a list of cells, counting them again. */
+function reverse(list: Edge): Edge {
+  let head: Edge | null = null;
+  let size = 0;
+
+  for (let c: Edge | null = list; c !== null;) {
+    const after: Edge | null = c.nextSub;
+
+    c.nextSub = head;
+    c.ver = ++size;
+    head = c;
+    c = after;
+  }
+  return head!;
+}
+
+/**
+ * Cells in read order, repeats dropped: a natural merge sort in place, so
+ * causes that arrived in r ascending runs take O(k log r) comparisons.
+ */
+function order(list: Edge): Edge {
+  let head = reverse(list);
+
+  for (;;) {
+    let rest: Edge | null = head;
+    let tail: Edge | null = null;
+    let merges = 0;
+
+    while (rest !== null) {
+      let a: Edge | null = rest;
+      let b = cut(a);
+
+      rest = b === null ? null : cut(b);
+      merges++;
+
+      while (a !== null || b !== null) {
+        let c: Edge;
+
+        if (__STATS__ && a !== null && b !== null) stats.compares++;
+
+        if (b === null || (a !== null && a.gen <= b.gen)) {
+          c = a!;
+          a = c.nextSub;
+        } else {
+          c = b;
+          b = c.nextSub;
+        }
+
+        if (tail === null) head = c;
+        else if (tail.nextDep === c.nextDep) continue;
+        else tail.nextSub = c;
+        tail = c;
+      }
+    }
+    tail!.nextSub = null;
+
+    if (merges === 1) return head;
+  }
+}
+
+/** End the ascending run that starts at `c`; what follows it. */
+function cut(c: Edge): Edge | null {
+  let next = c.nextSub;
+
+  if (__STATS__ && next !== null) stats.compares++;
+
+  while (next !== null && next.gen >= c.gen) {
+    if (__STATS__ && next.nextSub !== null) stats.compares++;
+    c = next;
+    next = c.nextSub;
+  }
+  c.nextSub = null;
+
   return next;
 }
 
@@ -688,11 +881,11 @@ function fail(n: Node, base: number, last: Edge | null): void {
 
   if (n.fn === null) return detach(n);
 
-  const tentative = (n.gen + 1) & CounterLimit.Mask;
+  const tentative = (n.gen + 1) & GEN;
   for (let e = last === null ? n.firstDep : last.nextDep; e !== null;) {
     const after: Edge | null = e.nextDep;
 
-    if (e.gen === tentative) {
+    if ((e.gen & GEN) === tentative) {
       const before = e.prevDep;
 
       if (before !== null) before.nextDep = after;
@@ -799,7 +992,7 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     nextDep: next,
     to: c,
     nextSub: null,
-    gen: (c.gen + 1) & CounterLimit.Mask,
+    gen: (c.gen + 1) & GEN,
     prevDep: last,
     prevSub: tail,
   };
