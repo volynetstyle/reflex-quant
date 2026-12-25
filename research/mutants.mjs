@@ -79,7 +79,7 @@ export const mutants = [
   ["busy-write-keeps-cause", "causal certificate: a direct write to a running computed is an obligation of its own (P5), so no certificate survives it",
     [K, "        n.flags = f | Flag.Stale | Flag.Uncertified;", "        n.flags = f | Flag.Stale;"]],
   ["second-cause-keeps-certificate", "causal certificate: a mark through a second edge leaves no single cause",
-    [K, "        n.flags = f | Flag.Uncertified;\n      }\n      e = e.nextSub;", "      }\n      e = e.nextSub;"]],
+    [K, "          if (n.witness !== e) n.flags = f | Flag.Uncertified;\n", ""]],
   ["exit-ignores-mark", "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
     [K, "    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0\n  ) {", "    (n.flags & Flag.Uncertified) === 0\n  ) {"]],
   ["exit-keeps-old-cause", "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
@@ -99,8 +99,18 @@ export const mutants = [
   ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
     [K, "          n.flags = f | Flag.Stale;\n          wake(n);", "          n.flags = f | Flag.Stale | Flag.Dirty;\n          wake(n);"],
     [K, "        n.flags = f | Flag.Stale | Flag.Uncertified;", "        n.flags = f | Flag.Stale | Flag.Dirty;"]],
-  ["no-direct-dirty", "O2: direct subscribers marked DIRTY on write (optimization)",
-    [K, "      n.flags = f | Flag.Dirty;\n    } else {\n      n.flags = f | Flag.Dirty | Flag.Stale;", "      n.flags = f;\n    } else {\n      n.flags = f | Flag.Stale;"]],
+  ["no-direct-dirty", "O2: a write that is the only cause marks the computed DIRTY, and the walk is skipped (optimization)",
+    [K, "          ? f | Flag.Written\n", "          ? f | Flag.Unproved\n"]],
+  ["write-beside-mark", "D1: beside a marked source a write does not decide; the read order does",
+    [K, "        (f & Flag.Pending) === 0\n          ? f | Flag.Written", "        (f & Flag.Pending & ~Flag.Stale) === 0\n          ? f | Flag.Written"]],
+  ["mark-beside-write", "D1: a marked source takes back the DIRTY of a write that came first",
+    [K, "          n.flags = f & ~Flag.Dirty;\n", ""]],
+  ["write-after-interrupt", "D1, D8: behind an interrupted validation a write does not decide",
+    [K, "        (f & Flag.Pending) === 0\n          ? f | Flag.Written", "        (f & Flag.Pending & ~Flag.Unverified) === 0\n          ? f | Flag.Written"]],
+  ["write-in-interrupt", "D1, D8: a write during a validation that is then interrupted owes no run",
+    [K, "    (flags & Flag.ByWrite) === Flag.Dirty\n", "    (flags & Flag.Dirty) !== 0\n"]],
+  ["failure-as-write", "F1, D2: a run a failure owes is not taken back by a later mark, as a write's DIRTY is",
+    [K, "  if ((n.flags & Flag.Watch) === 0) n.flags &= ~Flag.Uncertified;\n", ""]],
   ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
     [K, "      n.flags = f | Flag.Dirty | Flag.Woken;\n      wake(n);", "      n.flags = f | Flag.Dirty | Flag.Stale;\n      wake(n);"]],
   ["woken-when-running", "a running watcher gets STALE (versions decide), not WOKEN|DIRTY",
@@ -141,11 +151,11 @@ export const mutants = [
     [K, "n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;", "n.flags = (n.flags & ~(Flag.PendingMarked & ~Flag.Stale)) | Flag.Busy;"],
     [K, "  n.flags = f & ~Flag.Busy;", "  n.flags = f & ~(Flag.Busy | Flag.Stale);"]],
   ["validation-stale", "D8: retaining STALE after interruption blocks the next causal push",
-    [K, "flags | Flag.Unverified : flags;", "flags | Flag.Stale : flags;"]],
+    [K, "      : (flags & ~Flag.Dirty) | Flag.Unverified;", "      : (flags & ~Flag.Dirty) | Flag.Stale;"]],
   ["validation-dirty", "D8: fabricating DIRTY after interruption loses cutoff",
-    [K, "flags | Flag.Unverified : flags;", "flags | Flag.Dirty : flags;"]],
+    [K, "      : (flags & ~Flag.Dirty) | Flag.Unverified;", "      : (flags & ~Flag.Uncertified) | Flag.Dirty;"]],
   ["validation-clean", "D8: clearing interrupted validation skips the next demand",
-    [K, "(flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;", "flags;"]],
+    [K, "      : (flags & ~Flag.Dirty) | Flag.Unverified;", "      : flags & ~Flag.Dirty;"]],
   ["no-check-restart", "P4: a fresh STALE mark requires validation before lifecycle",
     [K, "    if ((flags & Flag.Stale) === 0) return flags;\n    w.flags = flags & ~Flag.Stale;", "    return flags;"]],
   ["no-attachment-handoff", "P5: a new observer receives the invalidation that preceded its edge",
@@ -329,6 +339,7 @@ if (process.argv.includes("--validation")) {
   const rollover = "test/witness/version-rollover.test.ts";
   const evidence = "test/witness/evidence-lifetime.test.ts";
   const witness = "test/witness/witness.test.ts";
+  const semantics = "test/contract/semantics.test.ts";
   const retry = "retries an interrupted validation on demand and preserves cutoff (D8)";
   const witnesses = [
     ["watcher-detach-keeps-chain", delivery, "ends a disposed watcher's validation after the current pull (Q1, changed)"],
@@ -343,8 +354,7 @@ if (process.argv.includes("--validation")) {
     ["retract-same-cause-moved", evidence, "a cause proved unchanged since its last change does not clear an observation from before that change (P1)"],
     ["confirm-as-dirty", evidence, "an earlier source that now throws interrupts validation after a later one changed (D1)"],
     ["busy-write-keeps-cause", evidence, "an in-pass obligation on a source read before the cause survives (P5)"],
-    ["exit-ignores-mark", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, run path)"],
-    ["exit-ignores-mark", evidence, "a write during the resolution of a cause outlives the cause's proof (P5, climb path)"],
+    ["exit-ignores-mark", evidence, "a source marked while the cause resolves does not become the walk's next cause (D6)"],
     ["second-cause-keeps-certificate", evidence, "a second cause leaves no single cause to validate from (D1)"],
     ["interrupted-mark-keeps-cause", evidence, "a mark after an interrupted validation does not cover what that one still owes (D8)"],
     ["exit-keeps-old-cause", evidence, "a cause left from an interrupted validation does not certify a later one (D8)"],
@@ -354,8 +364,13 @@ if (process.argv.includes("--validation")) {
     ["cause-displaces-slot", witness, "a first mark during an indexed run leaves the reader's slot in place"],
     ["start-takes-slot", witness, "a source holding its reader's slot is validated from its first dependency"],
     ["claim-keeps-cause", witness, "an indexed run drops a cause it displaces instead of giving it back"],
+    ["write-beside-mark", semantics, "an earlier source that throws is the answer: x is a signal written after n's run"],
+    ["mark-beside-write", semantics, "an earlier source that throws is the answer: x is a signal written after n's run"],
+    ["write-after-interrupt", semantics, "a write after an interrupted validation does not decide either (D8)"],
+    ["write-in-interrupt", semantics, "a write during an interrupted validation does not owe a run (D8)"],
+    ["failure-as-write", semantics, "a run a failure owes needs no validation, whatever was written since (F1, D2)"],
   ];
-  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover, evidence, witness] });
+  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover, evidence, witness, semantics] });
   if (baseline.status !== 0 || baseline.total === 0 || baseline.failed.length || baseline.error) {
     throw new Error(`validation baseline failed in ${mode}: ${JSON.stringify(baseline)}`);
   }

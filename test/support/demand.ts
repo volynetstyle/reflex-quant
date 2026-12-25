@@ -110,7 +110,7 @@ export class DemandModel {
   }
 
   private owing(): Watcher[] {
-    return this.watchers.filter((w) => w.state === "valid" && (this.nextOf(w).length !== 0 || changed(w.deps)));
+    return this.watchers.filter((w) => w.state === "valid" && (this.nextFor(w) !== null || changed(w.deps)));
   }
 
   private reader(kind: ReaderModel["kind"], name: string): ReaderModel {
@@ -138,20 +138,20 @@ export class DemandModel {
 
   private demand(source: Source, action: () => number): number {
     const value = this.under({ kind: "read", source }, action);
-    const [next] = nextRuns(source);
-    if (next !== undefined) this.errors.push(`a demand was answered while ${next.name} still had to run`);
+    const next = nextOf(source);
+    if (next !== null) this.errors.push(`a demand was answered while ${next.name} still had to run`);
     if (this.running !== null && !this.running.attempt.has(source)) this.running.attempt.set(source, source.version);
     return value;
   }
 
-  /** The computeds this watcher's validation may run next; none when it is done. */
-  private nextOf(w: Watcher): ReaderModel[] {
+  /** The computed this watcher's validation runs next; null when it is done. */
+  private nextFor(w: Watcher): ReaderModel | null {
     for (const deps of w.state === "failed" ? [w.deps, w.attempt] : [w.deps])
       for (const source of deps.keys()) {
-        const next = nextRuns(source);
-        if (next.length !== 0) return next;
+        const next = nextOf(source);
+        if (next !== null) return next;
       }
-    return [];
+    return null;
   }
 
   private admit(n: ReaderModel): void {
@@ -160,13 +160,13 @@ export class DemandModel {
     if (n.state === "disposed") wrong("after its disposal");
     else if (demand === undefined || demand.kind === "none") wrong(`under ${demand?.why ?? "no operation"}, which demands nothing`);
     else if (demand.kind === "read") {
-      const next = nextRuns(demand.source);
-      if (!next.includes(n)) wrong(`where the demand needed ${next[0]?.name ?? "nothing"}`);
+      const next = nextOf(demand.source);
+      if (next !== n) wrong(`where the demand needed ${next?.name ?? "nothing"}`);
     } else if (n.kind === "computed") {
-      if (!this.watchers.some((w) => w.state !== "disposed" && this.nextOf(w).includes(n))) wrong("where no live watcher needed it next");
+      if (!this.watchers.some((w) => w.state !== "disposed" && this.nextFor(w) === n)) wrong("where no live watcher needed it next");
     } else {
       if (n.state === "valid" && !changed(n.deps)) wrong("though nothing it read had changed");
-      if (n.state === "valid" && this.nextOf(n as Watcher).length !== 0) wrong("before its sources were validated");
+      if (n.state === "valid" && this.nextFor(n as Watcher) !== null) wrong("before its sources were validated");
     }
   }
 
@@ -202,18 +202,13 @@ const changed = (deps: Map<Source, number>): boolean => {
  * The run a demand on `n` needs next, or null when its committed result
  * stands. A computed that never ran or failed runs itself (F1). Otherwise the
  * first source in read order that does not resolve unchanged decides (D1).
- *
- * `written` is the one choice the contract leaves open (research/REPORT.md,
- * "Demand"): whether a written signal makes its reader owe the run at once,
- * so that the sources read before it are not validated first.
  */
-function nextRun(n: ReaderModel, written: boolean, settled = new Set<ReaderModel>()): ReaderModel | null {
+function nextRun(n: ReaderModel, settled = new Set<ReaderModel>()): ReaderModel | null {
   if (settled.has(n) || n.state === "disposed") return null;
   if (n.state !== "valid") return n;
-  if (written) for (const [source, seen] of n.deps) if (source.kind === "signal" && source.version !== seen) return n;
   for (const [source, seen] of n.deps) {
     if (source.kind !== "signal") {
-      const next = nextRun(source, written, settled);
+      const next = nextRun(source, settled);
       if (next !== null) return next;
     }
     if (source.version !== seen) return n;
@@ -222,8 +217,5 @@ function nextRun(n: ReaderModel, written: boolean, settled = new Set<ReaderModel
   return null;
 }
 
-/** The runs a demand on `source` may start with: one, unless `written` matters. */
-function nextRuns(source: Source): ReaderModel[] {
-  if (source.kind === "signal") return [];
-  return [nextRun(source, false), nextRun(source, true)].filter((n) => n !== null);
-}
+/** The run a demand on `source` starts with, if it needs one. */
+const nextOf = (source: Source): ReaderModel | null => (source.kind === "signal" ? null : nextRun(source));
