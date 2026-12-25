@@ -240,21 +240,23 @@ order, keeps the values and the cutoff without validation, without read
 order in the walk and without a causal certificate. No runtime change
 follows: the kernel already kept L1–L3.
 
-Demand: one choice is left open on purpose. Let `n` read a computed `bad`
-and catch its error, then read `x`; `bad` now throws and `x` has changed.
+D1 names no exception for a source the runtime happens to know has changed.
+Let `n` read a computed `bad` and catch its error, then read `x`; `bad` now
+throws and `x` has changed. Whether `x` is a signal or a computed, written
+before, during or after `n`'s last run, resolved by somebody else or by
+nobody, `bad` is resolved first, and its error is the answer. The executable
+spec always did this. The kernel did not until 2026-12-25: a write marks the
+direct readers of a signal DIRTY (O2, LOG 13), and they ran without
+validation, so `n` ran and caught the error. O2 was recorded as an
+optimization, but the difference can be observed when a body catches an
+error, or when a source writes or disposes. The corpora could not show it,
+because their language has none of these. The contract was kept and the kernel
+corrected ([LOG](LOG.md#d1-a-write-waits-its-turn-2026-12-25)).
 
-| `x` is | kernel | contract spec |
-| --- | --- | --- |
-| a computed, resolved by another reader | validation fails with `bad`'s error | the same |
-| a signal | `n` runs and catches the error | validation fails with `bad`'s error |
-
-A write marks the direct readers of a signal DIRTY (O2, LOG 13), so they run
-without validation. That was recorded as an optimization, but it can be
-observed: D1 names no difference between the two sources, and the kernel
-makes one. The differential programs cannot show it, because their language
-has no `catch`. Either D1 gains the clause that a written signal decides at
-once, or the kernel has to validate `bad` first. Until that is decided, the
-demand model accepts both orders.
+The rule that a later change makes a run necessary is false as it stands. A
+source read earlier can still throw, and then the demand ends without a run.
+The later change makes the run necessary only on the condition that
+everything before it resolves unchanged, and this condition is D1's order.
 
 W3's self-disposal clause (2026-11-20, [LOG](LOG.md#q4-a-self-disposing-computed-commits-its-runs-value-2026-11-20))
 also has no Reflex source ID. The source row below says only "safe inside
