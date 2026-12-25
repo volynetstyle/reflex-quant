@@ -3678,8 +3678,9 @@ resolved first?
 - **Open.** The branch of `mark` for a node already STALE tests one more mask.
   two-causes at 1024 and 4096 and join-w2 had medians 2 to 40 % above main in
   all three runs, but were slower in only 5 to 7 rounds of 9, over rounds that
-  spread by half. Pinned on a laptop they are 1 to 2 % above main, with main
-  against itself at 0.97 to 1.00. No difference at N = 16 to 256.
+  spread by half. Pinned on a laptop these and join-w64 are 1 to 3 % above
+  main, with main against itself at 0.97 to 1.03. two-causes shows no
+  difference at N = 16 to 256.
 - **Evidence.** `test/adversarial/read-order.test.ts` compares answers and the
   order of runs with a runtime made of the contract alone, on programs whose
   bodies catch, throw, write and dispose: 12,000 programs a run, 30,000 more
