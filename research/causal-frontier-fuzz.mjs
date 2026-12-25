@@ -19,20 +19,22 @@ const arg = (name, value) => {
 // Fuzz graphs are small, so call short walks long and let a frontier reach
 // d / 2. `eager` also charts at the first long walk, not at the second.
 const small = [
-  ["export const WIDE = 32;", "export const WIDE = 2;"],
-  ["+ CHART) >> 4) + 2", "+ CHART) >> 1) + 2"],
+  ["  Wide = 32,", "  Wide = 2,"],
+  ["+ Causal.Chart) >> 4) + 2", "+ Causal.Chart) >> 1) + 2"],
 ];
-const eager = [...small, ["if ((f & Flag.Walked) === 0) n.flags = f | Flag.Walked;\n    else chart(n, f);", "chart(n, f);"]];
+const eager = [...small, ["if (first.gen !== ~n.gen) first.gen = ~n.gen;\n  else chart(n);", "chart(n);"]];
 const variants = [
   { name: "frontier, eager", edits: eager, diverges: false },
   { name: "frontier, small thresholds", edits: small, diverges: false },
   { name: "frontier as built", edits: [], diverges: false },
   { name: "ablation: causes in arrival order (D1)", diverges: true,
-    edits: [...eager, ["head.ver >= 0 ? order(head) : head", "head"]] },
+    edits: [...eager, ["head.ver < Causal.Cell ? order(head) : head", "head"]] },
   { name: "ablation: a run keeps the chart", diverges: true,
-    edits: [...eager, ["n.flags & ~Flag.Spent", "n.flags & ~Flag.PendingMarked"]] },
+    edits: [...eager, ["  if (n.gen >= 0) {\n", "  if (n.firstDep === null) {\n"]] },
+  { name: "ablation: a node joins causes while it runs", diverges: true,
+    edits: [...eager, ["  if ((n.flags & (Flag.Busy | Flag.Dirty)) !== 0) return;\n", ""]] },
   { name: "without the frontier's line in cutDeps", diverges: false,
-    edits: [...eager, ["    if (w !== null && w.to === c) c.witness = null;\n", ""]] },
+    edits: [...eager, ["    if (w !== null && w.ver <= Causal.Cell) c.witness = null;\n", ""]] },
 ];
 
 function random(seed) {

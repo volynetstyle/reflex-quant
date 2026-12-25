@@ -2,7 +2,8 @@
 // edges that marked a node in one wave, ordered by their places. The second
 // long walk since the last run gives a node its places, so every fixture is
 // wide and `chart` makes two waves of two causes first. Mutants:
-// research/mutants.mjs (frontier-arrival-order, run-keeps-chart).
+// research/mutants.mjs (frontier-arrival-order, run-keeps-chart,
+// running-node-joins).
 import { expect, it } from "vitest";
 import {
   batch,
@@ -92,4 +93,32 @@ it("places do not outlive a run, which can change the order (D1)", () => {
     });
     expect(compute(c)).toBe(-1);
   }
+});
+
+it("a node that runs joins no causes: its places are the last run's (D1)", () => {
+  const { sources, gates } = pool();
+  const start = signal(0);
+  let writes = false;
+  const c = computed(() => {
+    const first = read(start);
+    let found = -1;
+    for (let i = 0; i < WIDTH && found < 0; i++) {
+      const at = (first + i) % WIDTH;
+      if (compute(gates[at]!) !== 0) found = at;
+    }
+    if (writes) {
+      // 100 was read before 3 in this run, and after it in the charted one.
+      writes = false;
+      set(sources[3]!, -1);
+      set(sources[100]!, 10);
+    }
+    return found;
+  });
+  expect(compute(c)).toBe(-1);
+  chart(c, sources);
+  writes = true;
+  set(start, 64);
+  expect(compute(c)).toBe(-1);
+  // Still owed: the marks came while c ran.
+  expect(compute(c)).toBe(100);
 });

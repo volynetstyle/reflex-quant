@@ -72,9 +72,9 @@ comparisons, and nobody reads that order before a validation. The set can
 stay unordered until then.
 
 **B3. A chart per run is within a constant.** Only a run of n changes the
-order of D(n), and a run that commits d edges has read them. So a chart that
-dies with every run and is drawn at most once after it costs less than the
-runs do. Keeping more of it alive can win a constant factor and no more
+order of D(n), and a run that commits d edges has read them. So drawing a new
+chart at most once per run multiplies the cost of the runs by a constant at
+most. Keeping more of the old one alive can win a constant factor and no more
 (section 7 has the price of trying).
 
 ## 4. The representation
@@ -85,26 +85,30 @@ runs do. Keeping more of it alive can win a constant factor and no more
   negative `gen` is a place, `gen + 2^30`. A generation is never negative, so
   every other reader of `gen` is unchanged, also when the chart is gone and
   the places are still there.
-- **Lifetime.** CHARTED on the node says that the places hold. `exec` opens a
-  run with a store that clears the pending bits, and the same mask clears
-  CHARTED. So a run drops the chart for free, and tracking, moves, `attach`,
-  `check` and `fail` are main's code.
+- **Lifetime.** The places hold while `node.gen` is negative. Every reader of
+  a generation takes `gen + 1` modulo 2^30, which the sign does not change, so
+  a chart leaves tracking alone, and the commit of the next run stores a
+  non-negative `gen` with the instruction it always had. A run drops the chart
+  for free, and tracking, moves, `attach`, `check`, `exec` and `fail` are
+  main's code. The flag CHARTED is only a hint that keeps `mark` from loading
+  `gen` for other nodes.
 - **Coforest.** A second cause of a charted node turns `witness` into a list
   of cells, one per cause. A cell has the shape of an Edge, so `witness`
-  stays monomorphic. A flag says that `witness` is a list: FRONTIER, the bit
-  that QUEUED takes on watchers.
+  stays monomorphic. Its `ver` is below every version and marker, so it tells
+  a list from a single cause and never reads as settled.
 - **Order on demand.** Cells are kept in arrival order. The first `advance`
   that needs them runs a natural merge sort in place and drops repeats.
 - **Decay.** Settled causes leave from the front. One left is an inline
   witness again; none left is null.
 - **Who pays.** A walk is long when it crosses 32 settled sources in one go.
-  The first long uncertified walk since a run only leaves a bit (WALKED); the
-  second one draws the chart. A node that runs after every such wave is never
-  charted (rows Q, Q2).
-- **Everybody else.** While no node has two causes in a wave, the kernel
-  executes main's instructions with other constants in four masks, and one
-  flag test more per run that cuts edges. A second cause on an uncharted node
-  sets UNCERTIFIED, as in 1.4, after a test of a flag that is already loaded.
+  The first long uncertified walk since a run only leaves a stamp, the
+  complement of the node's generation, on the first edge; the second one draws
+  the chart. A node that runs after every such wave is never charted (rows Q,
+  Q2).
+- **Everybody else.** A node with one cause is marked and run by main's
+  instructions, and its validation has one comparison more, a cause against a
+  list. A further cause has one comparison more in `mark`. An uncertified walk
+  counts its steps. A run that cuts edges tests the flag.
 - **Dense waves.** Past d/16 causes the cells are dropped and the node takes
   the ordered walk. Places end below 2^30, so (d/16) · log2(d/16) stays
   below 2d. The width is the last edge's place.
@@ -116,10 +120,11 @@ F is settled. The argument is the one for a single cause: n was settled when
 the wave began, a source cannot become pending or change without a mark
 through its edge, and every such mark is in F, or has set UNCERTIFIED.
 
-Places are true while CHARTED is set: only a run of n or its disposal
-changes D(n), and a run clears the bit before its first read. For the same
-reason no frontier is built while n runs: a second cause then finds the node
-uncharted.
+Places are true while `gen` is negative and no run of n is in progress: only
+a run of n or its disposal changes D(n), and a successful run commits a
+non-negative `gen`. A run in progress may already have moved edges, so a node
+that is BUSY joins no causes (a failed run leaves it DIRTY, and that joins
+none either).
 
 *This uses C1, as 1.4 does.* A computed that reads a source while the source
 runs keeps an observation that no mark corrects. The next wave then answers
@@ -139,9 +144,10 @@ any d.
 most two long walks and one chart, each at most d steps, and the run that
 committed those d edges read them. (A failed run leaves the node DIRTY, so a
 successful one comes before any validation.) A walk that is not long has
-d ≤ 32(k + 1), so it is already O(k). Over any history, then, validating n
-costs O(d) per run of n, which only multiplies the price of the run, and
-O(k log r) per wave. In 1.4 it is d per wave with two causes.
+d ≤ 32(k + 1), so it is already O(k). Over any history, then, and outside
+section 6, validating n costs O(d) per run of n, which only multiplies the
+price of the run, and O(k log r) per wave. In 1.4 it is d per wave with two
+causes.
 
 Charting at the second long walk and not at the first is the usual
 rent-or-buy rule: it never pays for a chart that no wave has yet asked for,
@@ -150,7 +156,7 @@ and it loses at most one more walk.
 **P5. Space.** A wave without repeated edges makes at most 2(|E| − |V|)
 cells: a join of k causes makes k. An edge repeats when another demand
 settles its source and a later write marks it again; repeats are dropped in
-the sort, so a node never holds more than d/16 + 3 cells, however long the
+the sort, so a node never holds more than d/16 + 2 cells, however long the
 wave. No cell is reachable except from its node, so an abandoned graph takes
 its frontier with it.
 
@@ -184,7 +190,7 @@ B3 says that this is a constant.
   is validated as in 1.4 (Q, Q2: 1025 checks in both, nothing charted). With
   four waves per run it takes half the checks and one chart (Q3).
 - **Retirement.** A validation that ends in a run leaves its frontier on the
-  node until the next mark, or until a run cuts an edge: at most d/16 + 3
+  node until the next mark, or until a run cuts an edge: at most d/16 + 2
   cells, no growth between waves, not zero at rest. The cut matters for
   memory only: without its line no answer changes (1.1 million programs), but
   a dropped source stays reachable.
@@ -228,10 +234,54 @@ chart survived runs, because a moved edge gave its place back: one test in
   `move-earlier@16` 1.015 [1.007, 1.018], `swaps@256` 1.009 [1.004, 1.013],
   with an A/A of 0.999 to 1.001 on the same rows.
 
-**Version 3, this one: the chart dies with the run.** The store that opens a
-run already clears bits, so dropping the chart costs no instruction, and B3
-says that redrawing it costs a constant. `long-reorder.256` is 1.006
-[0.994, 1.017] on the laptop.
+**Version 3: the chart dies with the run.** The store that opens a run
+already clears bits, so one more bit in its mask drops the chart, and B3 says
+that redrawing it costs a constant. `long-reorder.256` is 1.006 [0.994,
+1.017] on the laptop. It still failed the rule of section 8, on a server CPU
+(Xeon 8370C, both seeds): `store-selectors` 1.044 [1.027, 1.056] and 1.039
+[1.027, 1.047]. Four causes, none of them visible in the counts of section 8:
+
+- V8 inlines `write` into `set` only below a bytecode budget, and main uses
+  902 of 920. A `mark` 37 bytes longer lost the inlining in every process.
+- An exported `const` number is a variable in the bundle: V8 loads and checks
+  it on every use. A `const enum` is a literal.
+- The counter of the uncertified walk was a second loop variable, and it cost
+  a stack slot.
+- A flag above bit 7 made the mask of `exec` a wide immediate. Instructions
+  per step were equal, and the shifted code alone measured 1 to 2.5% slower.
+
+**The version here** has main's `exec`, a `mark` 11 bytes longer than main's,
+and the encodings of section 4. Both registered runs passed the rule:
+
+| row | run 1 | A/A | run 2 | A/A |
+| --- | --- | --- | --- | --- |
+| `kd.cutoff-k2` | 0.017 | 1.007 | 0.016 | 0.998 |
+| `kd.cutoff-k16` | 0.094 | 1.027 | 0.092 | 1.001 |
+| `kd.cutoff-k1` | 1.003 [0.954, 1.095] | 1.043 | 1.043 [0.973, 1.131] | 1.023 |
+| `kd.cutoff-k4096` | 1.004 [0.909, 1.338] | 0.986 | 0.960 [0.947, 0.989] | 0.979 |
+| `diamonds-256` | 0.968 [0.955, 1.013] | 0.957 | 0.995 [0.970, 1.027] | 1.005 |
+| `store-selectors` | 1.018 [0.996, 1.027] | 1.012 | 0.987 [0.890, 1.021] | 0.966 |
+| `viewport-resize` | 0.990 [0.963, 1.023] | 0.995 | 0.994 [0.963, 1.009] | 1.014 |
+| `clock-frame` | 0.990 [0.916, 1.192] | 1.002 | 0.996 [0.849, 1.076] | 1.021 |
+
+These intervals are wide. Instructions per step (valgrind, one thread, fixed
+seeds) repeat to 0.04%:
+
+| row | main | here | ratio |
+| --- | ---: | ---: | ---: |
+| `store-selectors` | 414212 | 413559 | 0.998 |
+| `diamonds-256` | 199744 | 198649 | 0.995 |
+| `viewport-resize` | 255937 | 255788 | 0.999 |
+| `clock-frame` | 280446 | 280428 | 1.000 |
+| `kd.cutoff-k4096` | 2253615 | 2258274 | 1.002 |
+| `two-causes@16` | 1593 | 1598 | 1.003 |
+| `kd.cutoff-k1` | 1458 | 1487 | **1.020** |
+| `form-typing` | 1698 | 1732 | **1.020** |
+
+The last two are the single cause that 1.4 already proves in O(1), and it
+pays about 30 instructions per step. The comparison of section 4 explains two
+or three of them. The rest is open, and timing did not resolve it. On the
+laptop `k16` stays at 0.116, above the target.
 
 The finer the damage, the more of the kernel has to report it. A move is the
 hottest place where a chart can be damaged, and a run is the coldest.
@@ -241,15 +291,17 @@ hottest place where a chart can be damaged, and a run is the coldest.
 - `node research/causal-frontier.mjs --main <src>`: the ladder, counted.
 - `node research/causal-frontier-fuzz.mjs --main <src> --variant <n>`:
   differential programs with cutoffs, failures, dynamic order and writes in
-  computeds, against main. CI, 5930d49: 4.2 million programs, no divergence.
-  Two ablations must diverge and do, once in 17 programs: causes in arrival
-  order, and a chart that survives a run.
+  computeds, against main. 5930d49 in CI: 4.2 million programs, no
+  divergence; this version so far 300 thousand on a laptop, none.
+  Three ablations must diverge and do: causes in arrival order and a chart
+  that survives a run, once in 15 programs, and a node that joins causes while
+  it runs, once in 25 thousand.
   - Programs that break C1 are refereed by main's development build. A
     difference is excused only if the build reports a cycle before it.
 - `test/witness/causal-frontier.test.ts`, and one test each for the bound and
-  for retention in `test/structural`. Five mutants fail them
+  for retention in `test/structural`. Six mutants fail them
   (`research/mutants.mjs`: `frontier-arrival-order`, `run-keeps-chart`,
-  `cut-keeps-cells`, `no-frontier`, `chart-at-once`).
+  `running-node-joins`, `cut-keeps-cells`, `no-frontier`, `chart-at-once`).
 - `node research/causal-frontier-timing.mjs --main <checkout>`: the benchmark's
   worker and scenarios, with a copy of this kernel as a third contestant in
   the same rounds. An A/A from another job can come from another CPU: in run

@@ -5,8 +5,8 @@
 import {
   Flag,
   KEEP,
+  Causal,
   CounterLimit,
-  CHART,
   EXPIRED,
   SCAN,
   SETTLE,
@@ -14,7 +14,6 @@ import {
   TAIL,
   TRIM,
   UNREAD,
-  WIDE,
   cutDeps,
   moveDep,
   settleDeps,
@@ -204,7 +203,7 @@ function mark(first: Edge): void {
         n.flags = f | Flag.Stale;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
-        n.flags = (f & ~(Flag.Uncertified | Flag.Frontier)) | Flag.Stale;
+        n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
         // indexing reader's edge) keeps its place. A node with one dependency
@@ -235,10 +234,11 @@ function mark(first: Edge): void {
           continue;
         }
       } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
-        // A further cause. On a charted node it joins the frontier; without
-        // places the first no longer certifies (see `advance`).
-        if ((f & Flag.Charted) === 0) n.flags = f | Flag.Uncertified;
-        else join(n, e, f);
+        // A further cause: the first no longer certifies (see `advance`),
+        // unless the node has places and the two join in a frontier.
+        n.flags = f | Flag.Uncertified;
+
+        if (f > Flag.Plain) join(e);
       }
       e = e.nextSub;
     }
@@ -583,8 +583,7 @@ export function exec(n: Node): void {
   // Also consume a watcher's pre-run WOKEN in production. A cleanup write
   // preceded this attempt; retaining its wake would hot-retry a failed body.
   // Writes during the body set a fresh wake and still survive (W2/F4).
-  // Places go with the order this run may change (CHARTED).
-  n.flags = (n.flags & ~Flag.Spent) | Flag.Busy;
+  n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;
   active = n;
   cursor = null;
   let value: unknown;
@@ -634,65 +633,69 @@ export function exec(n: Node): void {
  * Without one, at the next source that is pending or changed. No user code
  * runs here.
  */
-function advance(n: Node, e: Edge): Edge | null {
-  const w = n.witness;
+function advance(n: Node, e: Edge | null): Edge | null {
+  // The flags first: in a wave of several causes they alone answer, and that
+  // saves such a node more than counting its walk costs it.
+  if ((n.flags & (Flag.Pending | Flag.Uncertified)) === 0) {
+    const w = n.witness;
 
-  if (w !== null && w.to === n && (n.flags & Flag.Doubt) === 0) {
-    if (!settled(w)) return w;
+    if (w !== null && w.to === n) {
+      // Several causes say, in read order, what a single one says.
+      if (!settled(w)) return w.ver > Causal.Cell ? w : frontier(w);
+      if (__STATS__) stats.checks++;
+
+      return null;
+    }
+  }
+  let crossed = 0;
+
+  // Counted without a branch per step, not even one for an overflow: the walk
+  // is mostly a few steps long.
+  while (e !== null && settled(e)) {
     if (__STATS__) stats.checks++;
 
-    return null;
+    e = e.nextDep;
+    crossed = (crossed + 1) | 0;
   }
-  // In a dense wave the next source is usually the next cause.
-  return settled(e) ? survey(n, e) : e;
+
+  if (crossed >= Causal.Wide) far(n);
+  return e;
 }
 
 /**
- * `advance` across settled sources that start at `e`, without a single
- * cause. A frontier says of several edges, in read order, what a cause says
- * of one. Otherwise they are walked. A long walk means the asymptotics have
- * collapsed here, and the second one since the last run draws a chart, so
- * that the next causes can form a frontier. The first does not: a node that
- * runs again before the next such wave would have paid for nothing.
+ * An uncertified walk of `n` was long: the asymptotics have collapsed here.
+ * The second such walk since the last run draws a chart, so that the next
+ * causes can form a frontier. The first does not: a node that runs again
+ * before the next such wave would have paid for nothing.
  */
-function survey(n: Node, e: Edge): Edge | null {
+function far(n: Node): void {
   const w = n.witness;
-  const f = n.flags;
-  const own = w !== null && w.to === n;
+  const first = n.firstDep!;
 
-  if (own && (f & Flag.Doubt) === Flag.Frontier) return frontier(n, w);
-  if (__STATS__) stats.checks++;
-  let next = e.nextDep;
-  let crossed = 1;
+  // Only several causes ask for places, and only of a committed list.
+  if (w === null || w.to !== n || n.gen < 0) return;
+  if ((n.flags & (Flag.Uncertified | Flag.Busy)) !== Flag.Uncertified) return;
 
-  while (next !== null && settled(next)) {
-    if (__STATS__) stats.checks++;
-
-    next = next.nextDep;
-    crossed++;
-  }
-
-  if (
-    crossed >= WIDE &&
-    own &&
-    (f & (Flag.Uncertified | Flag.Charted)) === Flag.Uncertified
-  ) {
-    if ((f & Flag.Walked) === 0) n.flags = f | Flag.Walked;
-    else chart(n, f);
-    // It has no authority left in this wave. Without it the rest of this
-    // walk does not count as another one.
-    n.witness = null;
-  }
-  return next;
+  if (first.gen !== ~n.gen) first.gen = ~n.gen;
+  else chart(n);
+  // It has no authority left in this wave. Without it the rest of this walk
+  // does not count as another one.
+  n.witness = null;
 }
 
-/** Give the dependencies of `n`, all of them committed, their places. */
-function chart(n: Node, f: Flags): void {
-  let place = -CHART;
+/**
+ * Give the dependencies of `n`, all of them committed, their places. They
+ * hold while `gen` is negative. Tracking and commits take `gen + 1` modulo
+ * 2^30, which the sign does not change, so the next run's commit ends the
+ * chart by itself. Until then a run may have moved edges: see `join`.
+ */
+function chart(n: Node): void {
+  let place = -Causal.Chart;
 
   if (__STATS__) stats.charts++;
 
-  n.flags = f | Flag.Charted;
+  n.flags |= Flag.Charted;
+  n.gen -= Causal.Chart;
 
   for (let e = n.firstDep; e !== null; e = e.nextDep) {
     if (__STATS__) stats.charted++;
@@ -702,18 +705,18 @@ function chart(n: Node, f: Flags): void {
 }
 
 /**
- * A frontier cell for the cause `e` of `n`. It has the shape of an Edge, so
- * `witness` stays monomorphic: nextDep is the cause, nextSub the next cell,
- * gen the cause's place, ver the number of cells from here on.
+ * A frontier cell for the cause `e`, the head of `size` cells. It has the
+ * shape of an Edge, so `witness` stays monomorphic: nextDep is the cause,
+ * nextSub the next cell, gen the cause's place, ver the size (`Causal.Cell`).
  */
-function cell(n: Node, e: Edge, next: Edge | null, size: number): Edge {
+function cell(e: Edge, next: Edge | null, size: number): Edge {
   if (__STATS__) stats.cells++;
 
   return {
     from: e.from,
-    ver: size,
+    ver: Causal.Cell - size,
     nextDep: e,
-    to: n,
+    to: e.to,
     nextSub: next,
     gen: e.gen,
     prevDep: null,
@@ -722,50 +725,56 @@ function cell(n: Node, e: Edge, next: Edge | null, size: number): Edge {
 }
 
 /**
- * A further cause `e` reached the STALE and charted node `n`. The first
+ * A further cause `e` reached a STALE node, and `mark` has just taken the
+ * certificate of the first one back. With places it is good again: the first
  * causes of a wave are a spanning forest of the marked cone, held inline;
  * cells hold the edges outside it. Causes are kept as they arrive and ordered
  * when a validation asks. Past a sixteenth of the dependencies the ordered
  * walk is no dearer, and the cells go.
  */
-function join(n: Node, e: Edge, f: Flags): void {
+function join(e: Edge): void {
+  const n = e.to;
   let w = n.witness;
 
-  // No cause, or a slot.
-  if (w === null || w.to !== n) {
-    n.flags = f | Flag.Uncertified;
+  if (n.gen >= 0) {
+    // A run has ended the chart.
+    n.flags &= ~Flag.Charted;
 
     return;
   }
+  // A run in progress can have moved edges, and a DIRTY node runs anyway.
+  if ((n.flags & (Flag.Busy | Flag.Dirty)) !== 0) return;
+  // No cause, or a slot in its place.
+  if (w === null || w.to !== n) return;
 
-  if ((f & Flag.Frontier) === 0) {
-    n.flags = f | Flag.Frontier;
-    w = cell(n, w, null, 1);
-  } else if (w.nextDep === e) return;
+  if (w.ver > Causal.Cell) w = cell(w, null, 1);
 
-  // The last place is the number of dependencies.
-  const limit = ((n.lastDep!.gen + CHART) >> 4) + 2;
+  if (w.nextDep !== e) {
+    // The last place is the number of dependencies.
+    const limit = ((n.lastDep!.gen + Causal.Chart) >> 4) + 2;
 
-  if (w.ver >= limit) {
-    // A source settled by another demand and marked again repeats its edge.
-    w = reverse(order(w));
+    if (Causal.Cell - w.ver >= limit) {
+      // A source settled by another demand and marked again repeats its edge.
+      w = reverse(order(w));
 
-    if (w.ver + w.ver > limit) {
-      n.flags = f | Flag.Uncertified;
-      n.witness = null;
+      if (2 * (Causal.Cell - w.ver) > limit) {
+        n.witness = null;
 
-      return;
+        return;
+      }
     }
+    n.witness = cell(e, w, Causal.Cell - w.ver + 1);
   }
-  n.witness = cell(n, e, w, w.ver + 1);
+  n.flags &= ~Flag.Uncertified;
 }
 
 /**
- * The frontier's first cause in read order that is not settled. Settled ones
- * leave, and the last one left is a single cause again.
+ * The first cause in read order of the frontier at `head` that is not
+ * settled. Settled ones leave, and the last one left is a single cause again.
  */
-function frontier(n: Node, head: Edge): Edge | null {
-  let c: Edge | null = head.ver >= 0 ? order(head) : head;
+function frontier(head: Edge): Edge | null {
+  const n = head.to;
+  let c: Edge | null = head.ver < Causal.Cell ? order(head) : head;
 
   while (c !== null && settled(c.nextDep!)) {
     if (__STATS__) stats.checks++;
@@ -773,13 +782,11 @@ function frontier(n: Node, head: Edge): Edge | null {
     c = c.nextSub;
   }
 
-  if (c === null || c.nextSub === null) {
-    n.flags &= ~Flag.Frontier;
-
+  if (c === null || c.nextSub === null)
     return (n.witness = c === null ? null : c.nextDep);
-  }
+
   // In read order from here on.
-  c.ver = -1;
+  c.ver = Causal.Cell;
   n.witness = c;
 
   return c.nextDep;
@@ -794,7 +801,7 @@ function reverse(list: Edge): Edge {
     const after: Edge | null = c.nextSub;
 
     c.nextSub = head;
-    c.ver = ++size;
+    c.ver = Causal.Cell - ++size;
     head = c;
     c = after;
   }

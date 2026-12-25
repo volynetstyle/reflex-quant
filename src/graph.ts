@@ -42,9 +42,9 @@ export interface Node {
    *   validation may start at this edge and end once it resolves unchanged.
    *   It is kept across waves, so a later wave through the same edge stores
    *   nothing.
-   * - a cell (`witness.to === this`, with FRONTIER): the head of a frontier,
-   *   the several edges that marked this node (see `join`). It certifies as a
-   *   cause does.
+   * - a cell (`witness.to === this`, with `ver` at most `Causal.Cell`): the
+   *   head of a frontier, the several edges that marked this node (see
+   *   `join`). It certifies as a cause does.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
    * cause is always one of this node's dependencies. `advance` relies on
@@ -62,7 +62,8 @@ export interface Edge {
   ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
   /**
    * to.gen + 1 at birth: tentative while it still equals to.gen + 1.
-   * Negative: a place in read order (CHART), true while `to` is CHARTED.
+   * Negative: a place in read order (`Causal`), true while `to.gen` is negative
+   * as well, or on a first edge ~to.gen, the mark of a long walk (`far`).
    */
   gen: Generation;
   /** Neighbours in the consumer's dependency list. */
@@ -116,32 +117,22 @@ export const enum Flag {
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
   /**
-   * A computed's `witness` is a frontier, the cells of several causes (see
-   * `join` in the kernel). QUEUED's bit, which is a watcher's.
-   */
-  Frontier = 1 << 7,
-  /**
-   * A computed's dependencies have places in read order (`chart` in the
-   * kernel). A run can change the order, and the store that opens it drops
-   * this bit and WALKED with the pending ones, so neither tracking nor a
-   * move knows about places. No mask of a read or a walk holds the two.
+   * A computed's dependencies were given places in read order (`chart` in
+   * the kernel). Whether they still hold is in `gen`, so a run stores
+   * nothing for this bit, and no mask of a read, a walk or a run has it.
    */
   Charted = 1 << 8,
-  /** Since its last run a computed was walked far without a certificate. */
-  Walked = 1 << 9,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
   Active = Busy | Checking,
   Pull = Pending | Active,
-  /** Clear while a single cause certifies its computed (`advance`). */
-  Doubt = Pending | Uncertified | Frontier,
   // Checking and Woken share a bit on computed nodes and watchers, respectively.
   PendingMarked = Pending | Checking,
-  /** What a run consumes as it starts. */
-  Spent = PendingMarked | Charted | Walked,
   Wake = Stale | Woken,
   AutoQueued = Auto | Queued,
+  /** QUEUED is a watcher's, so above this a computed is CHARTED. */
+  Plain = Queued - 1,
 }
 
 /** Counters wrap inside the SMI range. */
@@ -168,17 +159,29 @@ export const EXPIRED = -3;
  */
 export const SETTLE = 0x1fffffff;
 /**
- * The place of a charted edge is gen + CHART, and gen is negative. Places
- * ascend in read order. A chart is drawn over a committed list, so its edges
- * need no generation: a negative gen never reads as tentative, also once the
- * chart is gone.
+ * Constants of the causal frontier. A const enum, so that a walk compares
+ * with a literal: a module constant is loaded and checked each time.
  */
-export const CHART = 0x40000000;
-/**
- * Settled sources an uncertified walk has to cross in one go to count as
- * long: below that the walk itself is the cheaper proof.
- */
-export const WIDE = 32;
+export const enum Causal {
+  /**
+   * A frontier cell's `ver`: this once its list is in read order, before that
+   * this less the number of cells from here on. No version (UNREAD, SKIPPED
+   * and EXPIRED are above it), so a cell never reads as settled.
+   */
+  Cell = -4,
+  /**
+   * The place of a charted edge is gen + Chart, and gen is negative. Places
+   * ascend in read order. A chart is drawn over a committed list, so its
+   * edges need no generation: a negative gen never reads as tentative, also
+   * once the chart is gone.
+   */
+  Chart = 0x40000000,
+  /**
+   * Settled sources an uncertified walk has to cross in one go to count as
+   * long: below that the walk itself is the cheaper proof.
+   */
+  Wide = 32,
+}
 /** Scan budget of every bounded search: a constant keeps a run linear. */
 export const SCAN = 8;
 /**
@@ -260,10 +263,10 @@ export function cutDeps(c: Node, last: Edge | null): void {
 
   // Cells an earlier validation left would keep a cut edge's source alive. A
   // single cause leaves with its edge.
-  if ((c.flags & (Flag.Watch | Flag.Frontier)) === Flag.Frontier) {
+  if (c.flags >= Flag.Charted) {
     const w = c.witness;
 
-    if (w !== null && w.to === c) c.witness = null;
+    if (w !== null && w.ver <= Causal.Cell) c.witness = null;
   }
 
   if (last === null) c.firstDep = null;

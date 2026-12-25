@@ -48,7 +48,7 @@ jobs:
           { echo "| variant | programs | diverged | outside C1 | checks, main → here | cells | charts | compares |"; echo "| --- | --- | --- | --- | --- | --- | --- | --- |"; } >> "$GITHUB_STEP_SUMMARY"
           status=0
           # variant, first seed, seconds
-          for job in "0 1 60" "0 500000001 60" "1 1 60" "2 1 40" "3 1 15" "4 1 15" "5 1 60"; do
+          for job in "0 1 60" "0 500000001 60" "1 1 60" "2 1 40" "3 1 15" "4 1 15" "5 20001 20" "6 1 60"; do
             read -r variant from seconds <<< "$job"
             node research/causal-frontier-fuzz.mjs --main .cache/quant-main/src --variant "$variant" --from "$from" --seconds "$seconds" --workers 4 | tee -a "$GITHUB_STEP_SUMMARY" || status=1
           done
