@@ -3572,3 +3572,127 @@ apart from the comment on `effect()`; W6 and the research gates stay. Where
 this entry speaks of the callable entry, `core.ts` or a test through them, it
 describes `feat/callable-handles` and 1.5.0. No mutant was killed by a
 callable test alone, so the ablation still reads 79 of 82.
+
+## Demand: L1-L3 (2026-12-25)
+
+**Classification:** semantic contract, stating what the kernel already does.
+No runtime change.
+
+**Question:** may a runtime run a computed that nobody asked for? Until now
+nothing forbade it. "Lazy validation and recomputation" stood only in
+ARCHITECTURE.md, and the executable spec does not compare runs of computeds.
+
+- **Witness.** Four copies of the kernel compute ahead: at creation, after a
+  write, before the validation of a computed, and after a write but only for
+  computeds with two sources and a reader. The first three fail 13, 30 and 20
+  of the 270 tests, for reasons next to the point: counted runs of failing
+  bodies, C1, a swallowed error. The fourth passes all 270.
+- **Decision.** L1 says where demand starts, L2 that the runtime adds none, L3
+  that a source whose need depends on an earlier one waits for it. "Runs only
+  when demanded" alone would not do: a runtime could make demands of its own.
+- **Why the values are not enough.** All four copies return the right values.
+  A body can write, throw, dispose and count, so its run is observable.
+- **Do they fix the history?** Given the order in which watchers are
+  delivered, and with no write or disposal inside a computed, the next run is
+  a function of what the program read: the first source in read order that
+  does not resolve unchanged. `test/support/demand.ts` computes it from the
+  public API alone. The order of watchers stays a convention
+  (ARCHITECTURE.md). One more choice turned up and is open: a written signal
+  behind a failing source (REPORT, "Demand").
+- **Evidence.** Nine cases and 4000 generated programs in
+  `test/contract/demand.test.ts`, in both test modes; 750,000 more programs
+  in three seeds with no difference. All four speculative copies fail there.
+  Every check fails on at least one of them, but for the P2 case, which fails
+  on a copy that reruns a pending computed instead of validating it.
+- **Limits.** The model has no write, disposal or creation inside a computed,
+  because D6 and W3 need the state of a walk in progress. The full mutant
+  ablation was not repeated.
+
+## D1: a write waits its turn (2026-12-25)
+
+**Classification:** kernel defect against D1. The contract was clarified, not
+changed.
+
+**Question:** a computed has read `bad` and then `x`. If the runtime already
+knows that `x` changed, is the run established, so that `bad` need not be
+resolved first?
+
+- **Witness.** `n` reads a computed `bad`, catching its error, and then a
+  signal `x`. Write `x`, let `bad` throw, demand `n`. The kernel ran `n`,
+  which caught the error. D1 and the executable spec resolve `bad` first, and
+  its error is the answer. The kernel agreed with them when `x` was a computed,
+  resolved or not, when the write came during `n`'s own run, and when `n` was
+  a watcher (P4). What it did, exactly: a signal written after the end of the
+  reader's last run decided at once.
+- **Cause.** O2 (item 13): a write marks its direct readers DIRTY, and DIRTY
+  skips the walk. O2 was admitted as an optimization because the mutant
+  without it survived every semantic test. Those tests had no body that
+  catches an error, and no source whose run writes or disposes.
+- **Is the run established?** No. If `bad` throws, the demand ends without
+  one. The change of `x` makes the run necessary only if everything read
+  before `x` resolves unchanged. D1's order is that condition.
+- **Alternatives.** (1) Give D1 a clause for written signals. The clause that
+  fits the kernel is "written after the end of the last run", which describes
+  when a bit is set and not the program; reading `x` through a computed then
+  changes the answer. (2) Let any source with a newer committed version
+  decide. The answer then depends on whether somebody else has resolved that
+  source, and finding out costs a scan of every source or a push on every
+  commit. (3) Count a source that throws as changed. This needs the error to
+  be kept, or `bad` runs twice in one demand (P3), and it changes D7 and D8.
+  (4) Drop O2. Correct, but every write then pays a walk that can only
+  confirm it.
+- **Repair.** DIRTY by a write stays while the write is the only cause, which
+  is when the walk could decide nothing else. No new field or bit: on a DIRTY
+  computed UNCERTIFIED, which had no meaning there, tells a write from a
+  failure. (a) A write beside a marked source, or behind an interrupted
+  validation, only drops the certificate. (b) A mark that reaches a node due
+  by a write takes DIRTY back. (c) An interrupted validation takes it back as
+  well. (d) A failed run clears UNCERTIFIED: that run is owed, whatever was
+  written (F1).
+- **Why this is D1.** Claim: while a computed is DIRTY and UNCERTIFIED, every
+  source it committed is settled, and the only changed ones are written
+  signals. A source that is not settled left STALE or UNVERIFIED on its
+  reader, and (a) sets DIRTY only without them; a source marked later reaches
+  the node through its edge, which is (b); a walk that stops early is (c). So
+  the skipped walk would have passed settled sources only and ended at a
+  written signal.
+- **Cost.** A walk that ends in a run checks at most the relations of the last
+  committed run, and each committed run pays for one such walk. So the change
+  is a constant factor, and only where a written signal meets a pending
+  computed under one reader. The step counters of all 299 benchmark scenarios
+  that execute Quant are unchanged: none of them has that shape.
+- **Code shape.** The first version of the repair (311b748) added 48 bytes of
+  bytecode to `write` and `mark`. V8 inlines both into the caller of `set`,
+  up to 920 bytes there in all, and a step that writes and then demands had 20
+  to 40 left: `pull` stayed out of line in every trace of validate-wide. Two
+  CI runs of that version had 2 to 3 ns more a step there, 6 to 9 % at N = 16
+  to 1024; a laptop showed no difference. A running computed and one at rest
+  now share a branch of `write`, since both take the same flags once something
+  else is pending. `write` and `mark` are 553 bytes together, 559 before this
+  entry; `pull` is inlined again, and `bench/inlining.test.mjs` keeps the pair
+  within 560.
+- **Timing** (CI, 9 rounds, Quant against main). First version: 171 rows,
+  geometric means 1.0005 and 1.0050. Final version (6b137fd): 1.0007;
+  validate-wide at N = 16 to 1024 is 0.996, 1.000, 0.991 and 1.001 on the same
+  CPU model.
+- **Open.** The branch of `mark` for a node already STALE tests one more mask.
+  two-causes at 1024 and 4096 and join-w2 had medians 2 to 40 % above main in
+  all three runs, but were slower in only 5 to 7 rounds of 9, over rounds that
+  spread by half. Pinned on a laptop they are 1 to 2 % above main, with main
+  against itself at 0.97 to 1.00. No difference at N = 16 to 256.
+- **Evidence.** `test/adversarial/read-order.test.ts` compares answers and the
+  order of runs with a runtime made of the contract alone, on programs whose
+  bodies catch, throw, write and dispose: 12,000 programs a run, 30,000 more
+  in other seeds with no difference. `test/contract/demand.test.ts` now allows
+  one next run instead of two. Contract cases cover each way `x` can change.
+  The kernel before this entry fails eleven of these tests. Five mutants, one for
+  each edit and one for O2 at an interrupted validation, are killed by named
+  witnesses in both modes.
+- **Tests that changed.** Two in `interrupted-validation` pinned the old flags.
+  The W3 case "a callback the execution calls disposes it" relied on O2 to
+  start the execution; it now reads the signal first, and a second case pins
+  the other order: a source resolved before the signal disposes the computed
+  during its validation, and it never runs again.
+- **One witness moved.** `exit-ignores-mark` had two witnesses with a direct
+  write during the walk. UNCERTIFIED now covers that case as well, so the
+  mutant has a new one: a mark through a computed the walk has passed (D6).

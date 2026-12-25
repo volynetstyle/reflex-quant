@@ -1,10 +1,16 @@
-// Code-shape guard for the validation walk. `verify` runs once per demand of
-// a pending computed, and V8 considers it for inlining only while its
-// bytecode stays under --max-inlined-bytecode-size (460 in V8 12-13).
-// Research variants that left dead code in `verify` crossed that limit and
-// were slower on chain-cutoff and frontier-narrow; removing the code made
-// them faster. That lost inlining was the cause is a hypothesis. The budget
-// keeps a margin; raising it is a decision with a CI run behind it.
+// Code-shape guards for the validation walk and the push.
+//
+// `verify` runs once per demand of a pending computed, and V8 considers it for
+// inlining only while its bytecode stays under --max-inlined-bytecode-size
+// (460 in V8 12-13). Research variants that left dead code in `verify` crossed
+// that limit and were slower on chain-cutoff and frontier-narrow; removing the
+// code made them faster. That lost inlining was the cause is a hypothesis. The
+// budget keeps a margin; raising it is a decision with a CI run behind it.
+//
+// `write` and `mark` are inlined into the caller of `set`, and V8 stops
+// inlining there after --max-inlined-bytecode-size-cumulative (920 in V8
+// 12-14). A version of the pair 48 bytes larger pushed `pull` out of a step
+// that writes and then demands (research/LOG.md, "D1: a write waits its turn").
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -24,6 +30,8 @@ const src = process.env.QUANT_SRC
 
 /** Bytecode bytes `verify` may use: 40 under V8's inlining limit. */
 const BUDGET = 420;
+/** Bytecode bytes `write` and `mark` may use together. */
+const PUSH_BUDGET = 560;
 
 // Pending validations on a cut-off chain: every step runs `verify`.
 const driver = (bundle) => `
@@ -41,7 +49,8 @@ for (let i = 0; i < 100000; i++) {
 }
 `;
 
-test("verify stays inside its bytecode budget and inlinable", async () => {
+/** Builds the kernel and hands `use` a runner of the driver under V8 flags. */
+async function traced(use) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "quant-inlining-"));
   try {
     const bundle = path.join(dir, "quant.mjs");
@@ -68,13 +77,24 @@ test("verify stays inside its bytecode budget and inlinable", async () => {
       assert.equal(r.status, 0, r.stderr);
       return r.stdout;
     };
+    const size = (name) => {
+      const bytecode = run([
+        "--print-bytecode",
+        `--print-bytecode-filter=${name}`,
+      ]);
+      const length = Number(/Bytecode length: (\d+)/.exec(bytecode)?.[1]);
+      assert.ok(length > 0, `no bytecode printed for ${name}`);
+      return length;
+    };
+    use(run, size);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
-    const bytecode = run([
-      "--print-bytecode",
-      "--print-bytecode-filter=verify",
-    ]);
-    const length = Number(/Bytecode length: (\d+)/.exec(bytecode)?.[1]);
-    assert.ok(length > 0, "no bytecode printed for verify");
+test("verify stays inside its bytecode budget and inlinable", () =>
+  traced((run, size) => {
+    const length = size("verify");
     assert.ok(
       length <= BUDGET,
       `verify is ${length} bytes of bytecode; budget ${BUDGET}`,
@@ -90,7 +110,14 @@ test("verify stays inside its bytecode budget and inlinable", async () => {
       /Considering .*SharedFunctionInfo verify>/,
       "verify was never considered for inlining",
     );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  }));
+
+test("write and mark leave room for a demand in the same step", () =>
+  traced((_run, size) => {
+    const write = size("write");
+    const mark = size("mark");
+    assert.ok(
+      write + mark <= PUSH_BUDGET,
+      `write ${write} + mark ${mark} bytes of bytecode; budget ${PUSH_BUDGET}`,
+    );
+  }));

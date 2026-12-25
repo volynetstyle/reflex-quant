@@ -78,7 +78,12 @@ export type WorkStack = (Edge | null)[];
 export const enum Flag {
   /** A source below may have changed; a watcher must validate. */
   Stale = 1 << 0,
-  /** Must run: first run, failed run, or a direct source changed. */
+  /**
+   * Must run, without a validation: a first or a failed run is owed, or a
+   * written signal is the only cause. A computed tells the two apart by
+   * UNCERTIFIED: a second cause or an interrupted validation takes the
+   * written kind back, because D1 decides in read order.
+   */
   Dirty = 1 << 1,
   /** Its run is on the stack. */
   Busy = 1 << 2,
@@ -100,15 +105,21 @@ export const enum Flag {
   Auto = 1 << 6,
   /**
    * A computed's `witness` has no authority over this wave: a second edge
-   * marked it, or a direct write reached it while it ran (P5). One bit, not
-   * a null `witness`, so that the cause's identity outlives the wave; a node
-   * that drops it instead stores it again on every wave (research/LOG.md,
-   * "Cause bookkeeping after T1"). The next first mark clears it; at rest
-   * it means nothing. AUTO's bit, which is a watcher's.
+   * marked it, or a write reached it. Beside DIRTY it says that the run is
+   * due to a write, not to a failure (D1). One bit, not a null `witness`, so
+   * that the cause's identity outlives the wave; a node that drops it
+   * instead stores it again on every wave (research/LOG.md, "Cause
+   * bookkeeping after T1"). The next first mark clears it; at rest it means
+   * nothing. AUTO's bit, which is a watcher's.
    */
   Uncertified = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
+  // A computed due to run because of a write, and what a write leaves there:
+  // that, as the only cause, or one more source for the walk.
+  ByWrite = Dirty | Uncertified,
+  Written = Stale | ByWrite,
+  Unproved = Stale | Uncertified,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,

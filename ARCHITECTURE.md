@@ -192,6 +192,7 @@ If no semantic or structural witness exists, reject the mechanism from the deriv
 A local optimization may be accepted without being a derived mechanism when it:
 
 - preserves the exact semantic contract;
+- lets what the runtime knows (a mark, a version, a certificate) change what an answer costs, never which answer it is or which callbacks run for it;
 - preserves all structural bounds;
 - introduces no new observable lifecycle or ownership semantics;
 - introduces no new persistent semantic state unless independently justified;

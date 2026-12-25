@@ -230,6 +230,34 @@ one dependence on host phase, publication of a watcher before its first run
 was attempted; only an explicit `batch` still permits it. Its witnesses are
 in `test/contract/semantics.test.ts`.
 
+L1–L3 (demand, 2026-12-25,
+[LOG](LOG.md#demand-l1-l3-2026-12-25)) have no Reflex source ID. They state
+what this report assumed throughout: lazy evaluation was named in
+ARCHITECTURE.md, which defines no correctness, and nowhere in the contract.
+They belong to the research question because the derivation needs them. A
+runtime that recomputes every affected node at the write, in dependency
+order, keeps the values and the cutoff without validation, without read
+order in the walk and without a causal certificate. No runtime change
+follows: the kernel already kept L1–L3.
+
+D1 names no exception for a source the runtime happens to know has changed.
+Let `n` read a computed `bad` and catch its error, then read `x`; `bad` now
+throws and `x` has changed. Whether `x` is a signal or a computed, written
+before, during or after `n`'s last run, resolved by somebody else or by
+nobody, `bad` is resolved first, and its error is the answer. The executable
+spec always did this. The kernel did not until 2026-12-25: a write marks the
+direct readers of a signal DIRTY (O2, LOG 13), and they ran without
+validation, so `n` ran and caught the error. O2 was recorded as an
+optimization, but the difference can be observed when a body catches an
+error, or when a source writes or disposes. The corpora could not show it,
+because their language has none of these. The contract was kept and the kernel
+corrected ([LOG](LOG.md#d1-a-write-waits-its-turn-2026-12-25)).
+
+The rule that a later change makes a run necessary is false as it stands. A
+source read earlier can still throw, and then the demand ends without a run.
+The later change makes the run necessary only on the condition that
+everything before it resolves unchanged, and this condition is D1's order.
+
 W3's self-disposal clause (2026-11-20, [LOG](LOG.md#q4-a-self-disposing-computed-commits-its-runs-value-2026-11-20))
 also has no Reflex source ID. The source row below says only "safe inside
 the node's own pass". An external audit (Q4) showed that this left one case
@@ -469,7 +497,7 @@ recorded the work they save, not because they save none (LOG 30).
 | failure semantics | prune on success only; generations (tentative relations); DIRTY after failure; STALE after failed validation (LOG 25); universal watcher validation (V3); first error kept at a batch end and in a rollback (F5, LOG 46) |
 | asymptotic | the slot index (exact O(1) per read after an O(d) walk, instead of Θ(d²) scans); iterative push and pull (depth not bounded by the stack); the empty work stack cut back to KEEP at producer exits, so retained memory does not follow the deepest walk ever (LOG 35, placement corrected in LOG 40); a ring queue that doubles only when full and is cut back at rest when four times too large, so host storage follows queued watchers, not deliveries (S8, LOG 45, LOG 48) |
 | resource correctness | sever detached intrusive pointers; keep the dependency cursor in execution context so disposed handles cannot root former dependencies through it (LOG 43, superseding LOG 39's final-detach reset) |
-| constant factor | DIRTY on direct writes (O2); WOKEN (no vacuous watcher validation); bounded scans before indexing (O1); the no-subscriber absence check; a marked pass finds pairs through subscribers instead of the slot index (LOG 28); `readSignal`; delivery on the STALE transition; no version compares once owed |
+| constant factor | DIRTY on a write that is the only cause (O2); WOKEN (no vacuous watcher validation); bounded scans before indexing (O1); the no-subscriber absence check; a marked pass finds pairs through subscribers instead of the slot index (LOG 28); `readSignal`; delivery on the STALE transition; no version compares once owed |
 | convention | `subsTail` (FIFO sibling order; only order-asserting tests fail without it) |
 | development diagnostic | CHECKING and the BUSY test of sources in `verify` and `check` (the C1 precondition; compiled out of the production build, LOG 33) |
 | removed as unnecessary | the run() guard against a watcher on the stack (no API path reaches it); `Node.last`, `Flag.Indexed`, `Flag.Marked` (execution-local cursor and topology certificates, LOG 43) |

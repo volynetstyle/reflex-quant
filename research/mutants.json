@@ -4,7 +4,8 @@
     "mechanism": "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
     "killed": true,
     "failed": [
-      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)"
+      "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > a source marked while the cause resolves does not become the walk's next cause (D6)"
     ]
   },
   {
@@ -12,6 +13,9 @@
     "mechanism": "evidence lifetime: a retract needs an observation of the cause's current version, not only the cause's identity (P1)",
     "killed": true,
     "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)"
     ]
   },
@@ -20,6 +24,10 @@
     "mechanism": "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
     "killed": true,
     "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed another reader has resolved",
       "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)"
     ]
   },
@@ -37,6 +45,11 @@
     "mechanism": "causal certificate: a mark through a second edge leaves no single cause",
     "killed": true,
     "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed another reader has resolved",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed nobody has resolved",
       "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "evidence-lifetime.test.ts > a second cause leaves no single cause to validate from (D1)"
     ]
@@ -46,8 +59,7 @@
     "mechanism": "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
     "killed": true,
     "failed": [
-      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, run path)",
-      "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)"
+      "evidence-lifetime.test.ts > a source marked while the cause resolves does not become the walk's next cause (D6)"
     ]
   },
   {
@@ -55,6 +67,8 @@
     "mechanism": "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
     "killed": true,
     "failed": [
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "evidence-lifetime.test.ts > a cause left from an interrupted validation does not certify a later one (D8)"
     ]
   },
@@ -82,6 +96,9 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
       "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "evidence-lifetime.test.ts > a cause another demand resolved as changed still makes its node run (P1)"
@@ -92,6 +109,7 @@
     "mechanism": "causal certificate: a mark of an interrupted node is not its only open question (D8)",
     "killed": true,
     "failed": [
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)"
     ]
   },
@@ -128,15 +146,70 @@
   },
   {
     "id": "no-direct-dirty",
-    "mechanism": "O2: direct subscribers marked DIRTY on write (optimization)",
+    "mechanism": "O2: a write that is the only cause marks the computed DIRTY, and the walk is skipped (optimization)",
     "killed": true,
     "failed": [
+      "structure.test.ts > O2: a direct write executes the computed without a validation walk"
+    ]
+  },
+  {
+    "id": "write-beside-mark",
+    "mechanism": "D1: beside a marked source a write does not decide; the read order does",
+    "killed": true,
+    "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > never executes again when a source its validation resolves first disposes it"
+    ]
+  },
+  {
+    "id": "mark-beside-write",
+    "mechanism": "D1: a marked source takes back the DIRTY of a write that came first",
+    "killed": true,
+    "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > an earlier source that resolves unchanged runs before n, not inside it"
+    ]
+  },
+  {
+    "id": "write-after-interrupt",
+    "mechanism": "D1, D8: behind an interrupted validation a write does not decide",
+    "killed": true,
+    "failed": [
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > a write after an interrupted validation does not decide either (D8)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)"
+    ]
+  },
+  {
+    "id": "write-in-interrupt",
+    "mechanism": "D1, D8: a write during a validation that is then interrupted owes no run",
+    "killed": true,
+    "failed": [
+      "semantics.test.ts > a write during an interrupted validation does not owe a run (D8)",
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation"
+    ]
+  },
+  {
+    "id": "failure-as-write",
+    "mechanism": "F1, D2: a run a failure owes is not taken back by a later mark, as a write's DIRTY is",
+    "killed": true,
+    "failed": [
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "semantics.test.ts > commits the same way when a callback the execution calls disposes it",
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
-      "structure.test.ts > O2: a direct write executes the computed without a validation walk",
-      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation"
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > a run a failure owes needs no validation, whatever was written since (F1, D2)",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec"
     ]
   },
   {
@@ -327,14 +400,14 @@
     "mechanism": "UNREAD marking of the suffix while indexing",
     "killed": true,
     "failed": [
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "semantics.test.ts > one rule on every path that recognises a repeated read",
       "structure.test.ts > LOG 29: over shared sources, the first reader marks its pass and deeper readers index",
       "structure.test.ts > P5 witnesses reach the prefix-scan, subscriber and slot repeat paths",
       "structure.test.ts > random reorder of wide sources: one linear index walk per pass, no allocation",
       "tracking.test.ts > random permutations of 64 shared sources: exact, no allocation, linear work",
       "tracking.test.ts > nested passes that index the same sources do not corrupt the outer index",
-      "tracking.test.ts > a nested indexed pass restores the outer pass's cells (re-read after nesting)",
-      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery"
+      "tracking.test.ts > a nested indexed pass restores the outer pass's cells (re-read after nesting)"
     ]
   },
   {
@@ -379,6 +452,7 @@
     "killed": true,
     "failed": [
       "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > an effect writing a source it read converges",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > a computed that writes a source it already read converges on the next read (F1)",
@@ -387,6 +461,7 @@
       "semantics.test.ts > one rule on every path that recognises a repeated read",
       "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
       "semantics.test.ts > a child's write to a source its creator has read owes the creator one run; a later read owes none (P5)",
+      "semantics.test.ts > a watcher answers alike (P4, D7)",
       "semantics.test.ts > a failed effect() call may run again in its own drain, then rolls back (W5, F5)",
       "semantics.test.ts > a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)",
       "arity-transitions.test.ts > a mark while a run has read its one source, then the run widens",
@@ -425,7 +500,8 @@
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > clears interrupted validation on disposal"
+      "interrupted-validation.test.ts > clears interrupted validation on disposal",
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation"
     ]
   },
   {
@@ -433,12 +509,23 @@
     "mechanism": "D8: fabricating DIRTY after interruption loses cutoff",
     "killed": true,
     "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written during n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed another reader has resolved",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed nobody has resolved",
+      "semantics.test.ts > a write during an interrupted validation does not owe a run (D8)",
+      "semantics.test.ts > a write after an interrupted validation does not decide either (D8)",
       "evidence-lifetime.test.ts > a mark after an interrupted validation does not cover what that one still owes (D8)",
       "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
       "interrupted-validation.test.ts > validates a 100,000-deep warm chain after a failed leaf body (D8, S7)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > clears interrupted validation on disposal"
+      "interrupted-validation.test.ts > clears interrupted validation on disposal",
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation"
     ]
   },
   {
@@ -447,11 +534,22 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > the answer does not depend on how the cycle's nodes were invalidated",
       "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
       "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written during n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed another reader has resolved",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed nobody has resolved",
+      "semantics.test.ts > a write during an interrupted validation does not owe a run (D8)",
+      "semantics.test.ts > a write after an interrupted validation does not decide either (D8)",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "trim.test.ts > reclaims a deep validation (throw: true)",
       "work-stack.test.ts > restores the enclosing cells on throw above suspended validation frames",
       "work-stack.test.ts > restores the enclosing cells on dispose-self-throw above suspended validation frames",
@@ -459,7 +557,8 @@
       "interrupted-validation.test.ts > retries an interrupted validation on demand and preserves cutoff (D8)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
-      "interrupted-validation.test.ts > clears interrupted validation on disposal"
+      "interrupted-validation.test.ts > clears interrupted validation on disposal",
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation"
     ]
   },
   {
@@ -501,6 +600,7 @@
       "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "semantics.test.ts > a watcher answers alike (P4, D7)",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
@@ -520,6 +620,7 @@
       "differential.test.ts > recovery exhaustive language",
       "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
       "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec"
     ]
@@ -544,13 +645,16 @@
       "differential.test.ts > phase 0 probes pin their classification",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
       "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
+      "demand.test.ts > a watcher demands its whole committed set before it reruns (P4)",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "semantics.test.ts > a watcher answers alike (P4, D7)",
       "generations.test.ts > an owed watcher validates every committed source before its cleanup (P4)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, changed)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, owed)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
-      "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
-      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)"
+      "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})"
     ]
   },
   {
@@ -593,12 +697,24 @@
       "differential.test.ts > recovery exhaustive language",
       "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
       "torture-lifecycle.test.ts > a throwing peek restores the outer tracking context and records nothing",
       "torture-lifecycle.test.ts > validation surfaces it to the writer, before the effect's own try/catch runs (P4)",
       "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
       "torture-semantics.test.ts > layered diamond 8x8: each node executes once per write",
       "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
       "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
+      "demand.test.ts > creation, a write and a dependent are no demand; a read is",
+      "demand.test.ts > a live watcher demands; a disposed one does not",
+      "demand.test.ts > a demand runs what its answer needs, not what else is out of date",
+      "demand.test.ts > a demand on a result its sources still support runs nothing (P2)",
+      "demand.test.ts > a write in an open batch demands nothing; a read in it demands its own source only",
+      "demand.test.ts > a computed demands nothing behind its first changed source (D1)",
+      "demand.test.ts > sources that resolve unchanged pass the demand on, in read order",
+      "demand.test.ts > a watcher demands its whole committed set before it reruns (P4)",
+      "demand.test.ts > a source that throws ends the demand of the validation it is in (D7, D8)",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > diamond: one execution per node, no glitch",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > the rule holds in a cleanup and in a computed that a validation runs",
@@ -611,10 +727,19 @@
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
       "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
       "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed another reader has resolved",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed nobody has resolved",
+      "semantics.test.ts > a watcher answers alike (P4, D7)",
+      "semantics.test.ts > an earlier source that resolves unchanged runs before n, not inside it",
+      "semantics.test.ts > a write during an interrupted validation does not owe a run (D8)",
+      "semantics.test.ts > a write after an interrupted validation does not decide either (D8)",
       "semantics.test.ts > a computed disposed while it is validated is not run again; its value freezes",
       "semantics.test.ts > a later source failing in the same walk does not reopen a disposed computed (W3)",
       "semantics.test.ts > the demand that ran the disposing execution observes its value",
       "semantics.test.ts > commits the same way when a callback the execution calls disposes it",
+      "semantics.test.ts > never executes again when a source its validation resolves first disposes it",
       "semantics.test.ts > a watcher reading the computed sees the disposing execution's value",
       "semantics.test.ts > an unchanged value from the disposing execution keeps the cutoff (P2)",
       "semantics.test.ts > a disposing execution that throws commits nothing and still detaches (F1)",
@@ -667,6 +792,7 @@
       "work-stack.test.ts > restores the enclosing cells on dispose-outer-throw above suspended validation frames",
       "work-stack.test.ts > keeps pending mark siblings below a nested indexed run",
       "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > a source marked while the cause resolves does not become the walk's next cause (D6)",
       "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)",
       "evidence-lifetime.test.ts > a cause proved unchanged since its last change does not clear an observation from before that change (P1)",
       "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, run path)",
@@ -683,7 +809,7 @@
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
       "interrupted-validation.test.ts > clears interrupted validation on disposal",
-      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation",
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, changed)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, unchanged)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, owed)",
@@ -768,13 +894,19 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > a demand on a result its sources still support runs nothing (P2)",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
+      "semantics.test.ts > never executes again when a source its validation resolves first disposes it",
       "semantics.test.ts > a write during validation is a new change: the walk does not reopen a source it has passed (P3, D6)",
       "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "arity-transitions.test.ts > a wave through the same edge after narrowing to two dependencies",
       "work-stack.test.ts > restores the enclosing cells on success above suspended validation frames",
       "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
+      "evidence-lifetime.test.ts > a source marked while the cause resolves does not become the walk's next cause (D6)",
       "evidence-lifetime.test.ts > a write during the resolution of a cause outlives the cause's proof (P5, climb path)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (validation, RQ1b/c)"
@@ -785,8 +917,12 @@
     "mechanism": "C1 (development diagnostic): a node on the walk that runs leaves it as the run starts (folded into exec's store)",
     "killed": true,
     "failed": [
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
       "torture-semantics.test.ts > layered diamond 8x8: each node executes once per write",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > diamond: one execution per node, no glitch",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > read, changing write, reread: the next demand executes again (3, 4, 4)",
@@ -802,12 +938,19 @@
       "structure.test.ts > the end of a deep outermost validation cuts the stack back to KEEP",
       "structure.test.ts > a stack a deep mark grew is cut before the write returns",
       "structure.test.ts > a validation no deeper than TRIM leaves the stack as it is",
+      "tracking.test.ts > old twin: a source re-read after nested passes subscribed to it stays unique",
+      "tracking.test.ts > nested passes that index the same sources do not corrupt the outer index",
+      "tracking.test.ts > a nested indexed pass restores the outer pass's cells (re-read after nesting)",
       "tracking.test.ts > push and pull are not bounded by the call stack (20,000-deep chain)",
+      "trim.test.ts > wide nested runs agree with an independent sum model across change, failure and recovery",
       "trim.test.ts > reclaims a deep validation (throw: false)",
       "trim.test.ts > reclaims a deep validation (throw: true)",
       "trim.test.ts > reclaims a deep mark without waiting for any later demand",
       "trim.test.ts > preserves suspended validation entries across untracked (throw: false)",
       "trim.test.ts > preserves suspended validation entries across untracked (throw: true)",
+      "work-stack.test.ts > restores the enclosing cells on success",
+      "work-stack.test.ts > restores the enclosing cells on caught",
+      "work-stack.test.ts > restores the enclosing cells on success above suspended validation frames",
       "work-stack.test.ts > restores the enclosing cells on caught above suspended validation frames",
       "work-stack.test.ts > keeps pending mark siblings below a nested indexed run",
       "evidence-lifetime.test.ts > a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)",
@@ -815,6 +958,7 @@
       "evidence-lifetime.test.ts > a cause a run cut is not left for a later single-dependency mark (T1, D1)",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "interrupted-validation.test.ts > validates a 100,000-deep warm chain after a failed leaf body (D8, S7)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
       "validation-delivery.test.ts > checks a pending source on demand after the first computed subscription (RQ1b)",
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
@@ -828,13 +972,24 @@
     "killed": true,
     "failed": [
       "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
       "torture-semantics.test.ts > a cycle introduced through a validating ancestor fails loudly",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "semantics.test.ts > a read of a node under validation is a cycle, not its previous value",
       "semantics.test.ts > validation reaching an executing node is a cycle and leaves no clean node behind",
       "semantics.test.ts > every cycle up to length 4 fails whichever node is demanded, directly or from above",
       "semantics.test.ts > a reentrant demand without a data cycle fails as a direct read does",
       "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written during n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed another reader has resolved",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a computed nobody has resolved",
+      "semantics.test.ts > a write during an interrupted validation does not owe a run (D8)",
+      "semantics.test.ts > a write after an interrupted validation does not decide either (D8)",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "trim.test.ts > reclaims a deep validation (throw: true)",
       "work-stack.test.ts > restores the enclosing cells on throw above suspended validation frames",
       "evidence-lifetime.test.ts > an earlier source that now throws interrupts validation after a later one changed (D1)",
@@ -846,7 +1001,7 @@
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
       "interrupted-validation.test.ts > clears interrupted validation on disposal",
-      "interrupted-validation.test.ts > keeps DIRTY from a write during the interrupted validation"
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation"
     ]
   },
   {
@@ -871,7 +1026,8 @@
     "mechanism": "W3: a node disposed during its validation is not run when its own source changed",
     "killed": true,
     "failed": [
-      "semantics.test.ts > a computed disposed while it is validated is not run again; its value freezes"
+      "semantics.test.ts > a computed disposed while it is validated is not run again; its value freezes",
+      "semantics.test.ts > never executes again when a source its validation resolves first disposes it"
     ]
   },
   {
@@ -1004,6 +1160,7 @@
     "mechanism": "W5: an effect() call that throws detaches its watcher",
     "killed": true,
     "failed": [
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > a failed first run leaves no live watcher and no relation",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
@@ -1075,6 +1232,7 @@
     "mechanism": "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     "killed": true,
     "failed": [
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > effects created inside a batch run after it",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a first run deferred by a batch is established: its failure is F3",
@@ -1094,6 +1252,7 @@
     "mechanism": "a top-level construction run opens the drain it runs under (W2)",
     "killed": true,
     "failed": [
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
       "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)",
@@ -1137,11 +1296,11 @@
       "torture-structure.test.ts > random reorder + failure reuses every existing relation",
       "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "torture-structure.test.ts > nested indexed failure restores the enclosing reader's slot state",
+      "semantics.test.ts > failing effect does not stop the others; the error reaches the writer",
+      "semantics.test.ts > disposing a sibling sharing the sources during a run leaves the others intact",
       "structure.test.ts > P5 witnesses reach the prefix-scan, subscriber and slot repeat paths",
       "structure.test.ts > random reorder of wide sources: one linear index walk per pass, no allocation",
       "tracking.test.ts > a source's first subscriber points back at its last one through every link and unlink",
-      "semantics.test.ts > failing effect does not stop the others; the error reaches the writer",
-      "semantics.test.ts > disposing a sibling sharing the sources during a run leaves the others intact",
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)"
     ]
   }
