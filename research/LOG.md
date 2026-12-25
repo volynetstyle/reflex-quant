@@ -3661,6 +3661,16 @@ resolved first?
   is a constant factor, and only where a written signal meets a pending
   computed under one reader. The step counters of all 299 benchmark scenarios
   that execute Quant are unchanged: none of them has that shape.
+- **Code shape.** The first version of the repair (311b748) added 48 bytes of
+  bytecode to `write` and `mark`. V8 inlines both into the caller of `set`,
+  up to 920 bytes there in all, and a step that writes and then demands had 20
+  to 40 left: `pull` stayed out of line in every trace of validate-wide. The
+  one CI run of that version had 3 ns more a step there, 6 to 9 % at N = 16 to
+  1024; a laptop showed no difference. A running
+  computed and one at rest now share a branch of `write`, since both take the
+  same flags once something else is pending. `write` and `mark` are 553
+  bytes together, 559 before this entry; `pull` is inlined again, and
+  `bench/inlining.test.mjs` keeps the pair within 560.
 - **Evidence.** `test/adversarial/read-order.test.ts` compares answers and the
   order of runs with a runtime made of the contract alone, on programs whose
   bodies catch, throw, write and dispose: 12,000 programs a run, 30,000 more

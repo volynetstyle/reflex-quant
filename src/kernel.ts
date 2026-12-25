@@ -133,34 +133,24 @@ export function write(s: Node, value: unknown): boolean {
 
     if (__STATS__) stats.marks++;
 
-    if ((f & Flag.Busy) !== 0) {
-      // Running: it may not have read s yet, so versions decide. The write
-      // is an obligation of its own (P5) that no marked cause covers.
-      if ((f & Flag.Watch) !== 0) {
-        if ((f & Flag.Stale) === 0) {
-          n.flags = f | Flag.Stale;
-          wake(n);
-        }
-      } else {
-        n.flags = f | Flag.Stale | Flag.Uncertified;
-
-        if ((f & Flag.Stale) === 0) {
-          const subs = n.firstSub;
-
-          if (subs !== null) mark(subs);
-        }
+    if ((f & Flag.Watch) !== 0) {
+      if ((f & Flag.Busy) === 0) {
+        n.flags = f | Flag.Dirty | Flag.Woken;
+        wake(n);
+      } else if ((f & Flag.Stale) === 0) {
+        // Running: it may not have read s yet, so versions decide.
+        n.flags = f | Flag.Stale;
+        wake(n);
       }
-    } else if ((f & Flag.Watch) !== 0) {
-      n.flags = f | Flag.Dirty | Flag.Woken;
-
-      wake(n);
     } else {
       // The only cause: every source read before `s` is settled, so the walk
       // could only find `s` changed, and is skipped (O2). Beside a marked
       // source or behind an interrupted validation the read order decides
-      // (D1). A run already due stays due.
+      // (D1). While n runs, it may not have read `s` yet: versions decide,
+      // and the write is an obligation of its own (P5) that no marked cause
+      // covers. A run already due stays due.
       n.flags =
-        (f & Flag.Pending) === 0
+        (f & (Flag.Pending | Flag.Busy)) === 0
           ? f | Flag.Written
           : (f & Flag.Dirty) === 0
             ? f | Flag.Unproved
