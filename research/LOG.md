@@ -3572,3 +3572,38 @@ apart from the comment on `effect()`; W6 and the research gates stay. Where
 this entry speaks of the callable entry, `core.ts` or a test through them, it
 describes `feat/callable-handles` and 1.5.0. No mutant was killed by a
 callable test alone, so the ablation still reads 79 of 82.
+
+## Demand: L1-L3 (2026-12-25)
+
+**Classification:** semantic contract, stating what the kernel already does.
+No runtime change.
+
+**Question:** may a runtime run a computed that nobody asked for? Until now
+nothing forbade it. "Lazy validation and recomputation" stood only in
+ARCHITECTURE.md, and the executable spec does not compare runs of computeds.
+
+- **Witness.** Four copies of the kernel compute ahead: at creation, after a
+  write, before the validation of a computed, and after a write but only for
+  computeds with two sources and a reader. The first three fail 13, 30 and 20
+  of the 270 tests, for reasons next to the point: counted runs of failing
+  bodies, C1, a swallowed error. The fourth passes all 270.
+- **Decision.** L1 says where demand starts, L2 that the runtime adds none, L3
+  that a source whose need depends on an earlier one waits for it. "Runs only
+  when demanded" alone would not do: a runtime could make demands of its own.
+- **Why the values are not enough.** All four copies return the right values.
+  A body can write, throw, dispose and count, so its run is observable.
+- **Do they fix the history?** Given the order in which watchers are
+  delivered, and with no write or disposal inside a computed, the next run is
+  a function of what the program read: the first source in read order that
+  does not resolve unchanged. `test/support/demand.ts` computes it from the
+  public API alone. The order of watchers stays a convention
+  (ARCHITECTURE.md). One more choice turned up and is open: a written signal
+  behind a failing source (REPORT, "Demand").
+- **Evidence.** Nine cases and 4000 generated programs in
+  `test/contract/demand.test.ts`, in both test modes; 750,000 more programs
+  in three seeds with no difference. All four speculative copies fail there.
+  Every check fails on at least one of them, but for the P2 case, which fails
+  on a copy that reruns a pending computed instead of validating it.
+- **Limits.** The model has no write, disposal or creation inside a computed,
+  because D6 and W3 need the state of a walk in progress. The full mutant
+  ablation was not repeated.

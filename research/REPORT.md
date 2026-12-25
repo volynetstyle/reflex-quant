@@ -230,6 +230,32 @@ one dependence on host phase, publication of a watcher before its first run
 was attempted; only an explicit `batch` still permits it. Its witnesses are
 in `test/contract/semantics.test.ts`.
 
+L1–L3 (demand, 2026-12-25,
+[LOG](LOG.md#demand-l1-l3-2026-12-25)) have no Reflex source ID. They state
+what this report assumed throughout: lazy evaluation was named in
+ARCHITECTURE.md, which defines no correctness, and nowhere in the contract.
+They belong to the research question because the derivation needs them. A
+runtime that recomputes every affected node at the write, in dependency
+order, keeps the values and the cutoff without validation, without read
+order in the walk and without a causal certificate. No runtime change
+follows: the kernel already kept L1–L3.
+
+Demand: one choice is left open on purpose. Let `n` read a computed `bad`
+and catch its error, then read `x`; `bad` now throws and `x` has changed.
+
+| `x` is | kernel | contract spec |
+| --- | --- | --- |
+| a computed, resolved by another reader | validation fails with `bad`'s error | the same |
+| a signal | `n` runs and catches the error | validation fails with `bad`'s error |
+
+A write marks the direct readers of a signal DIRTY (O2, LOG 13), so they run
+without validation. That was recorded as an optimization, but it can be
+observed: D1 names no difference between the two sources, and the kernel
+makes one. The differential programs cannot show it, because their language
+has no `catch`. Either D1 gains the clause that a written signal decides at
+once, or the kernel has to validate `bad` first. Until that is decided, the
+demand model accepts both orders.
+
 W3's self-disposal clause (2026-11-20, [LOG](LOG.md#q4-a-self-disposing-computed-commits-its-runs-value-2026-11-20))
 also has no Reflex source ID. The source row below says only "safe inside
 the node's own pass". An external audit (Q4) showed that this left one case

@@ -15,6 +15,8 @@ Nothing outside this contract defines correctness: not explanatory documents, no
 
 P5, F5, W5 and W6 lie outside the executable spec: its program language has no write inside a computation, no batch, and creating a watcher there runs nothing. `test/contract/semantics.test.ts` executes them through the public API. D7 additionally describes automatic watcher delivery, which that spec leaves to its caller. `test/witness/watcher-validation.test.ts` executes D7 through the public API.
 
+L1–L3 lie outside it as well: the spec compares values, errors and effect events, not the runs of computeds. `test/contract/demand.test.ts` executes them through the public API against a model that predicts each run from what the program read (`test/support/demand.ts`).
+
 `test/witness/failure-boundary.test.ts` exercises D8 in the demand-based model and T3 for a caught exception in an enclosing callback. `test/witness/interrupted-validation.test.ts` exercises D8 through the public API.
 
 Graph and tracking
@@ -28,6 +30,16 @@ Change and propagation
 - **P3 glitch freedom.** Propagation of an established change exposes no partially propagated graph state, and executes each node at most once per wave. A synchronous write that user code performs during an execution or a validation is a new causal change, not part of the pass in progress: the pass keeps what it has already observed (D6). It sees the write only through a source it reaches afterwards; otherwise the write is observed by the work it makes owed (P5, F4).
 - **P4 validate is not execute.** A live watcher delivery validates its whole committed source set before rerun cleanup or execution.
 - **P5 in-pass invalidation.** Once a computation has observed a source in an execution, a later committed change to that source leaves it owing another execution; rereading the source in the same execution does not discharge the obligation.
+
+Demand
+
+Running a body is observable: it can have effects of its own, throw, write, or change the graph. Which bodies run is therefore part of the contract, not only the values they return.
+
+- **L1 origin of demand.** A computed runs only to answer a demand on it. A demand starts in what the program does: a read, or a delivery this contract requires of a live watcher. It is passed on only by the validation or the run that answers it.
+- **L2 no speculation.** The runtime makes no demand of its own. Creating a computed, writing one of its sources, and the chance that its value will be needed are not demands. A demand on a computed whose committed result still stands runs nothing (P2).
+- **L3 conditional demand.** If a source is needed only depending on how an earlier one resolves, the earlier one is resolved first. A validation demands its committed sources one at a time, in read order, and only while it is undecided. A computed's is decided by its first changed source (D1) or a failure (D8), a watcher's only by a failure (D7) or its disposal (W3). Sources after that point get no demand from it.
+
+L1–L3 leave two choices open: the order in which different watchers are delivered, and whether a written signal decides for its reader at once, ahead of the sources read before it (research/REPORT.md, "Demand").
 
 Failure
 
