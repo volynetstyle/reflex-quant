@@ -3664,13 +3664,22 @@ resolved first?
 - **Code shape.** The first version of the repair (311b748) added 48 bytes of
   bytecode to `write` and `mark`. V8 inlines both into the caller of `set`,
   up to 920 bytes there in all, and a step that writes and then demands had 20
-  to 40 left: `pull` stayed out of line in every trace of validate-wide. The
-  one CI run of that version had 3 ns more a step there, 6 to 9 % at N = 16 to
-  1024; a laptop showed no difference. A running
-  computed and one at rest now share a branch of `write`, since both take the
-  same flags once something else is pending. `write` and `mark` are 553
-  bytes together, 559 before this entry; `pull` is inlined again, and
-  `bench/inlining.test.mjs` keeps the pair within 560.
+  to 40 left: `pull` stayed out of line in every trace of validate-wide. Two
+  CI runs of that version had 2 to 3 ns more a step there, 6 to 9 % at N = 16
+  to 1024; a laptop showed no difference. A running computed and one at rest
+  now share a branch of `write`, since both take the same flags once something
+  else is pending. `write` and `mark` are 553 bytes together, 559 before this
+  entry; `pull` is inlined again, and `bench/inlining.test.mjs` keeps the pair
+  within 560.
+- **Timing** (CI, 9 rounds, Quant against main). First version: 171 rows,
+  geometric means 1.0005 and 1.0050. Final version (6b137fd): 1.0007;
+  validate-wide at N = 16 to 1024 is 0.996, 1.000, 0.991 and 1.001 on the same
+  CPU model.
+- **Open.** The branch of `mark` for a node already STALE tests one more mask.
+  two-causes at 1024 and 4096 and join-w2 had medians 2 to 40 % above main in
+  all three runs, but were slower in only 5 to 7 rounds of 9, over rounds that
+  spread by half. Pinned on a laptop they are 1 to 2 % above main, with main
+  against itself at 0.97 to 1.00. No difference at N = 16 to 256.
 - **Evidence.** `test/adversarial/read-order.test.ts` compares answers and the
   order of runs with a runtime made of the contract alone, on programs whose
   bodies catch, throw, write and dispose: 12,000 programs a run, 30,000 more
