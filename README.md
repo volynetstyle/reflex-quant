@@ -246,6 +246,26 @@ established effect fails, it can be reached again through its committed
 dependencies and the dependencies read during the failed attempt. External side
 effects are not rolled back.
 
+A read that throws is not a dependency, even when the caller catches the error.
+A computed or an effect that falls back in a `catch` therefore does not learn
+that the failing computed has recovered; it runs again when something it did
+read changes:
+
+```ts
+const user = computed(() => {
+  read(userId); // read first: a new id runs this again after a failure
+  try {
+    return read(profile);
+  } catch {
+    return "guest";
+  }
+});
+```
+
+Before a computed runs again, the sources it read are brought up to date in
+the order it read them. If one throws before a changed one is found, that error
+is the result, and the callback does not run, even if it would have caught it.
+
 If a computed throws while an effect is validating its dependencies, that
 delivery stops before the effect's cleanup or rerun. The failure alone does
 not schedule a retry. A later delivered invalidation can retry validation;

@@ -986,6 +986,38 @@ describe("D1 sources decide in read order", () => {
   });
 });
 
+describe("F2 a failed read is not an observation", () => {
+  // Existing behaviour, not a goal: research/OPEN.md, "Failure as an outcome".
+  it("a reader that caught a source's error is not told that the source recovered", () => {
+    const s = signal(1);
+    const other = signal(0);
+    const bad = computed(() => {
+      if (read(s) === 1) throw new Error("bad");
+      return "fine";
+    });
+    const body = () => {
+      read(other);
+      try {
+        return compute(bad);
+      } catch {
+        return "caught";
+      }
+    };
+    const n = computed(body);
+    const seen: string[] = [];
+    effect(() => void seen.push(body()));
+    expect(compute(n)).toBe("caught");
+    set(s, 0);
+    expect(compute(bad)).toBe("fine");
+    expect(compute(n)).toBe("caught");
+    expect(seen).toEqual(["caught"]);
+    // A source it did read makes it run, and then it reads bad again.
+    set(other, 1);
+    expect(compute(n)).toBe("fine");
+    expect(seen).toEqual(["caught", "fine"]);
+  });
+});
+
 describe("W3 disposal during validation", () => {
   /** `a` disposes `b` when s = 1, returning `change ? s : 0`; `b` reads `a` directly or through `m`, then `t`. */
   const program = (through: boolean, change: boolean) => {
