@@ -214,10 +214,18 @@ if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new
 }
 
 // No identity function (a type assertion leaked into runtime as a call), and
-// one allocation site per shape, so V8 sees one Node map and one Edge map.
+// one allocation site per shape, so V8 sees one Node map and one Edge map: an
+// object literal, or a `new` of the class whose constructor sets all the fields.
 function checkShape(file, names = {}) {
   const tree = ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const sites = { node: 0, edge: 0 };
+  const made = [];
+  const classes = new Map();
+  const assigned = (node, keys = new Set()) => {
+    if (ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword) keys.add(node.name.text);
+    ts.forEachChild(node, (child) => void assigned(child, keys));
+    return keys;
+  };
   const returned = (body) => {
     if (ts.isIdentifier(body)) return body.text;
     if (ts.isParenthesizedExpression(body)) return returned(body.expression);
@@ -234,9 +242,20 @@ function checkShape(file, names = {}) {
       if (shapes.Node.every((key) => keys.has(names[key] ?? key))) sites.node++;
       if (shapes.Edge.every((key) => keys.has(names[key] ?? key))) sites.edge++;
     }
+    if (ts.isClassLike(node)) {
+      const maker = node.members.find((member) => ts.isConstructorDeclaration(member));
+      const name = node.name?.text ?? (ts.isVariableDeclaration(node.parent) ? node.parent.name.getText(tree) : "");
+      if (maker !== undefined) classes.set(name, assigned(maker));
+    }
+    if (ts.isNewExpression(node)) made.push(node.expression.getText(tree));
     ts.forEachChild(node, visit);
   }
   visit(tree);
+  for (const [name, keys] of classes) {
+    const count = made.filter((made) => made === name).length;
+    if (shapes.Node.every((key) => keys.has(names[key] ?? key))) sites.node += count;
+    if (shapes.Edge.every((key) => keys.has(names[key] ?? key))) sites.edge += count;
+  }
   if (sites.node !== 1 || sites.edge !== 1) fail(`${file}: ${sites.node} Node and ${sites.edge} Edge allocation sites, expected one each`);
 }
 for (const file of ["dist/index.js", "dist/index.cjs"]) checkShape(file, fieldManifest.mangled);

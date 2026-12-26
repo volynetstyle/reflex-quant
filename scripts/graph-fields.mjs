@@ -18,11 +18,11 @@ export function graphFields(root) {
   const types = new Set();
   const shapes = {};
   for (const name of ["Node", "Edge"]) {
-    const shape = graph.statements.find((statement) => ts.isInterfaceDeclaration(statement) && statement.name.text === name);
+    const shape = graph.statements.find((statement) => (ts.isInterfaceDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name?.text === name);
     if (!shape || shape.heritageClauses?.length) throw new Error(`property mangling: cannot inspect ${name}`);
     types.add(checker.getSymbolAtLocation(shape.name));
-    shapes[name] = shape.members.map((member) => {
-      if (!ts.isPropertySignature(member) || !member.name || !ts.isIdentifier(member.name)) {
+    shapes[name] = shape.members.filter((member) => !ts.isConstructorDeclaration(member)).map((member) => {
+      if (!(ts.isPropertySignature(member) || ts.isPropertyDeclaration(member)) || !member.name || !ts.isIdentifier(member.name)) {
         throw new Error(`property mangling: ${name} must contain named properties only`);
       }
       declarations.add(member);
@@ -67,7 +67,7 @@ export function graphFields(root) {
           reject(node, "use unquoted, non-computed Node and Edge property names");
         }
       }
-      if (ts.isClassElement(node) && node.name && ts.isIdentifier(node.name) && fieldSet.has(node.name.text)) {
+      if (ts.isClassElement(node) && !declarations.has(node) && node.name && ts.isIdentifier(node.name) && fieldSet.has(node.name.text)) {
         reject(node, `${node.name.text} is reserved for Node and Edge`);
       }
       if (ts.isEnumMember(node) && ts.isIdentifier(node.name) && fieldSet.has(node.name.text)) {
