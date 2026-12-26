@@ -98,28 +98,38 @@ A program that breaks a precondition is erroneous, and no invariant covers it. T
 
 ### Implementation lemma for places
 
-Every edge has a place: a number in `Edge.pos` that grows strictly along the
+Every edge has a place: a number in `Edge.pos` that never falls along the
 dependency list of its reader. The tracker resolves a read of `s` in an active
 execution of `c`. The accepted prefix of that execution runs from `c.firstDep`
-through `cursor`, and is empty when `cursor` is null.
+through `cursor`, and is empty when `cursor` is null. `next` is the first
+unread edge.
 
-The lemma relies on three premises.
+The lemma relies on four premises.
 
 1. **Exact pair identity.** `e.from === s` and `e.to === c`.
 2. **Liveness.** `e` is linked in the dependency list of `c`.
-3. **Growth.** Every operation on the list keeps the places strictly growing.
-   An edge linked or moved between two others gets a place between them. Where
-   there is none, the list or a part of it is numbered again in the same order.
+3. **No fall.** An edge linked or moved between two others takes the place of
+   the one before it, and 0 at the front. An edge that goes to the end gets the
+   next place after the last one.
+4. **A step at the cursor.** `place(next) > place(cursor)`.
 
 ```text
-exactPair(e, s, c) and live(e)  ⇒
+exactPair(e, s, c) and live(e) and next != null  ⇒
   (e is in c's unread suffix  ⇔  cursor == null or place(e) > place(cursor))
 ```
 
 **Proof.** The accepted prefix is an initial segment of the list and `cursor`
-is its last edge. The places grow strictly, so the edges behind `cursor` are
-those with a larger place. Nested executions of other nodes change other
-lists, and the enclosing cursor is restored on success and failure (T3).
+is its last edge. The places do not fall, so no accepted edge has a larger place
+than `cursor` and no unread edge a smaller one than `next`. Nested executions of
+other nodes change other lists, and the enclosing cursor is restored on success
+and failure (T3).
+
+**The fourth premise** fails where edges moved by an earlier execution share a
+place. Then the unread edges are numbered again, from the cursor's place on.
+After that they grow strictly, and the premise holds until the execution ends: a
+read in order moves the cursor to a place below all the others, a linked or
+moved edge takes the cursor's own, and an edge that goes to the end gets a new
+one. So an execution numbers its unread edges again at most once.
 
 **Consequence.** Once `s` has been read successfully and the pair is known,
 one comparison tells a repeat from a source not read yet. An unread `e` is
@@ -127,6 +137,14 @@ accepted directly: if it is not the first unread edge, it is spliced before
 that one, and the cursor advances. This preserves first-read order for D1. The
 places are bounded integers, so numbering again is a part of the tracking work
 that S3 bounds.
+
+**Which of two sources comes first** is asked outside an execution, and there
+the places must grow strictly. `Flag.Loose` says that they may not. The question
+arises when a node gets a second cause, and when a validation fails (D8); then
+the whole list is numbered again, at most once for every execution that has
+moved or inserted edges. A failed execution leaves its list in order: what it has
+read goes right before the unread edges, and only when there is no room left
+does the list get new places, with as many free ones before it as it has edges.
 
 ### Structural bounds
 

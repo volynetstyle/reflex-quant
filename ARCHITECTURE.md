@@ -85,8 +85,11 @@ field or flag (research/LOG.md, entry 43).
   agrees with its reader's `Flag.Odd`, and every successful run turns the flag
   over. Such an edge wakes its reader, and its source is not demanded (F3, L3).
 - A live edge of a known pair is unread in the current execution exactly when
-  its place is behind the cursor's.
-  [Implementation lemma](CONTRACT.md#implementation-lemma-for-places)
+  its place is behind the cursor's, once the unread edges do not begin on that
+  place. [Implementation lemma](CONTRACT.md#implementation-lemma-for-places)
+- `Flag.Loose` says that an execution has left neighbours of a list on one
+  place. The list is put in order by the question which of two sources comes
+  first, when one is asked, and not by the execution that moved them.
 - An indexed pass owns the slots of its sources. The displaced edges on the
   work stack restore the slots of an enclosing pass before it resumes.
 - `Node.cause`, `Node.bound` and `Node.slot` are means of access. They name the

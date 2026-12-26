@@ -40,7 +40,7 @@ const firstMiss = [
 export const variants = {
   identity: ["no edit: the same bytes as quant (control for the noise of one cell)"],
   "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "export const SCAN = 8;", "export const SCAN = 1;"]],
-  "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "    if (budget !== 0) return null;\n", "    if (budget !== 0) index(c, next);\n"]],
+  "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "      if (e === null || e.to === c) return e;\n", "      if (e === null) break;\n      if (e.to === c) return e;\n"]],
   "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "  const p = last;\n"]],
   "index-first-miss": ["the first miss indexes at once: no fresh-source, scan or absence steps", ...firstMiss],
   "no-displaced": ["no save/restore of displaced slot cells (nesting unsupported)", ...displaced],
@@ -80,17 +80,21 @@ export const surfaceVariants = {
 
 /**
  * Candidates for global reorders: a pass whose reads turn out to be out of
- * order asks the sources first which edge it is, and gives its unread edges
- * places far off at once. Exact: none changes an answer.
+ * order asks the sources first which edge it is, or indexes them if its edges
+ * stand behind other readers' (LOG 29). Exact: none changes an answer.
  */
 export const reorderVariants = {
   "index-always": [
     "a pair found among the subscribers indexes the pass",
-    [T, "    c.flags |= Flag.Mixed;\n    farther(", "    index(c, next);\n    if (false) farther("],
+    [T, "    if (deep) index(c, next);\n    else c.flags |= Flag.Mixed;\n", "    index(c, next);\n"],
+  ],
+  "mark-any": [
+    "a pair found at any depth asks the sources from then on, without an index",
+    [T, "  const deep = found !== s.firstSub;\n", "  const deep = false;\n"],
   ],
   "local-only": [
     "no such mode: every miss looks around its place first",
-    [T, "    c.flags |= Flag.Mixed;\n    farther(", "    if (false) farther("],
+    [T, "    if (deep) index(c, next);\n    else c.flags |= Flag.Mixed;\n", ""],
   ],
 };
 

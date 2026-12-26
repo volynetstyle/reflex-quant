@@ -171,15 +171,15 @@ const decompose = {
     };
   },
   // A pass whose reads are out of order: no slots; a walk over edges gives the
-  // unread ones places far off, and a read finds its pair among the source's
-  // first subscribers.
+  // unread ones new places, and a read finds its pair among the source's first
+  // subscribers.
   /** The walk alone: a new place for every edge, in list order (edges only). */
   mark(q, n) {
     const { c } = rawShuffle(q, n);
     const { UNIT } = q;
     return (i) => {
       let place = 0;
-      for (let e = c.firstDep; e !== null; e = e.nextDep) e.pos = (place += 8 * UNIT) | (e.pos & (UNIT - 1));
+      for (let e = c.firstDep; e !== null; e = e.nextDep) e.pos = (place += UNIT) | (e.pos & (UNIT - 1));
       return i & 1;
     };
   },

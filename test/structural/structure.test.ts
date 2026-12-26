@@ -72,7 +72,7 @@ describe("structural bounds", () => {
     const w = createNode(() => {
       runs++;
       for (const p of ps) read(p);
-    }, undefined, 16 | 1 | Flag.Dirty);
+    }, undefined, Flag.Watch | Flag.Stale | Flag.Dirty);
     run(w);
     resetStats();
     write(ps[300]!, -1);
@@ -113,7 +113,9 @@ describe("structural bounds", () => {
     const edges = ps.map((s) => s.firstSub);
 
     resetStats();
-    for (const [phase, order] of [[1, nested], [2, plain]] as const) {
+    // The third pass begins with edges that share a place: an edge a read has
+    // gone past is unread, whatever its place.
+    for (const [phase, order] of [[1, nested], [2, plain], [3, nested]] as const) {
       write(tick, phase);
       expect(read(c)).toBe(sum);
       expect(c.firstDep!.from === tick).toBe(true);
@@ -125,9 +127,7 @@ describe("structural bounds", () => {
       expect(edge).toBeNull();
     }
     expect(stats.lookups).toBeGreaterThan(0);
-    expect([stats.sweeps, stats.indexes, stats.links, stats.unlinks]).toEqual([0, 0, 0, 0]);
-    // New places for a few neighbours, whatever the width.
-    expect(stats.indexed).toBeLessThanOrEqual(8);
+    expect([stats.sweeps, stats.indexes, stats.indexed, stats.links, stats.unlinks]).toEqual([0, 0, 0, 0, 0]);
   });
 
   it("a SKIPPED edge survives a failed attempt and a repeat preserves P5", () => {
@@ -265,6 +265,42 @@ describe("structural bounds", () => {
     expect([stats.lookups, stats.sweeps]).toEqual([0, 0]);
   });
 
+  it("O1: a few more subscribers are asked themselves, without indexing", () => {
+    const cond = signal(true);
+    const [a, b] = [signal(1), signal(2)];
+    for (const p of [a, b]) range(5).forEach(() => read(computed(() => read(p))));
+    const tail = range(20).map(signal); // a long list, so neither scan is complete
+    const c = computed(() => {
+      let s = (read(cond) ? read(a) : read(b)) as number;
+      for (const t of tail) s += read(t) as number;
+      return s;
+    });
+    read(c);
+    resetStats();
+    for (let t = 0; t < 10; t++) {
+      write(cond, t % 2 === 1);
+      read(c);
+    }
+    expect([stats.links, stats.lookups, stats.indexes]).toEqual([10, 10, 0]);
+  });
+
+  it("S3: a new source with many subscribers is not looked for among all of them", () => {
+    const n = 24;
+    const ps = range(n).map(signal);
+    const wide = range(4).map((i) => signal(n + i));
+    for (const p of wide) range(20).forEach(() => read(computed(() => read(p))));
+    const tick = signal(0);
+    const edited = [...range(n / 2), ...range(4).map((i) => n + i), ...range(n / 2).map((k) => k + n / 2)];
+    const c = reader([...ps, ...wide], [range(n), edited], tick);
+    read(c);
+    resetStats();
+    write(tick, 1);
+    expect(read(c)).toBe((n + 3) * (n + 4) / 2);
+    // The first of them indexes the run, and the slots answer for the others.
+    expect([stats.links, stats.indexes, stats.sweeps]).toEqual([4, 1, 0]);
+    checkGraph([c]);
+  });
+
   it("LOG 22: a source nobody reads is linked without a scan's proof or a lookup", () => {
     // The reader's list is longer than the scan budget on both sides of the
     // fresh read, so only `subs === null` proves absence at once.
@@ -283,7 +319,7 @@ describe("structural bounds", () => {
     expect(stats.lookups).toBe(0);
   });
 
-  it("LOG 28: a single reader's random reorder marks its pass, with no slot index", () => {
+  it("LOG 28: a single reader's random reorder finds its edges at their sources, with no slot index", () => {
     const n = 128;
     const ps = range(n).map(signal);
     const orders = range(8).map((k) => {
@@ -305,18 +341,20 @@ describe("structural bounds", () => {
       read(c);
     }
     expect(stats.links).toBe(0);
-    expect(stats.sweeps).toBe(40);
+    // New places for the unread edges where they begin on the cursor's place: once a pass, and not at all in the first.
+    expect(stats.sweeps).toBeLessThan(40);
+    expect(stats.indexed).toBeLessThanOrEqual(39 * (n + 1));
     expect(stats.indexes).toBe(0);
   });
 
-  it("a fresh source needs no lookup after the pass has marked its unread suffix", () => {
+  it("a fresh source needs no lookup in a pass whose reads are out of order", () => {
     const width = 64;
     const ps = range(width).map(signal);
     const fresh = signal(1000);
     const tick = signal(0);
     // The middle source first: no bounded scan of the reader's list finds
-    // it, so the pass marks at once; the first source last, so no read before
-    // it meets the cursor.
+    // it, so the pass asks the sources from then on; the first source last, so
+    // no read before it meets the cursor.
     const half = width / 2;
     const scattered = [half, ...range(width - half - 1).map((i) => width - 1 - i), ...range(half).map((i) => half - 1 - i)];
     const c = computed(() => {
@@ -333,15 +371,15 @@ describe("structural bounds", () => {
     resetStats();
     expect(read(c)).toBe(width * (width - 1) / 2 + 1000);
     // Only the reordered old relations need pair lookups. The fresh read is
-    // proven absent from its already loaded subscriber head, even mid-sweep.
+    // proven absent from its already loaded subscriber head.
     expect(stats.lookups).toBe(width - 1);
-    expect([stats.links, stats.sweeps, stats.indexes]).toEqual([1, 1, 0]);
+    expect([stats.links, stats.sweeps, stats.indexes]).toEqual([1, 0, 0]);
     expect(edgeCount([c])).toBe(width + 2);
     checkGraph([c]);
     expect(idle()).toBe(true);
   });
 
-  it("LOG 29: over shared sources, a reader within the budget finds its edges at the source, a deeper one indexes", () => {
+  it("LOG 29: over shared sources, the first reader finds its edges at the source and deeper readers index", () => {
     const n = 64;
     const ps = range(n).map(signal);
     const orders = range(8).map((k) => {
@@ -355,7 +393,7 @@ describe("structural bounds", () => {
       return o;
     });
     const tick = signal(0);
-    // Ten readers subscribed in order: eight stand within the budget of a lookup.
+    // Ten readers subscribed in order: the first is every source's first subscriber.
     const cs = range(10).map(() => reader(ps, orders, tick));
     cs.forEach(read);
     resetStats();
@@ -364,9 +402,10 @@ describe("structural bounds", () => {
       cs.forEach(read);
     }
     expect(stats.links).toBe(0);
-    expect(stats.indexes).toBe(20 * 2);
-    // One walk over the unread edges a pass, by either.
-    expect(stats.sweeps + stats.indexes).toBeLessThanOrEqual(20 * 10 + 20 * 2);
+    expect(stats.indexes).toBe(20 * 9);
+    // One walk a pass, by either.
+    expect(stats.sweeps).toBeLessThanOrEqual(20);
+    expect(stats.indexed).toBeLessThanOrEqual(20 * 10 * (n + 1));
   });
 
   it("P5 witnesses reach the prefix-scan, subscriber and slot repeat paths", () => {
@@ -382,7 +421,7 @@ describe("structural bounds", () => {
       publicSet(w.tick, 1);
       resetStats();
       publicCompute(w.c);
-      expect([stats.dups, stats.sweeps, stats.indexes]).toEqual(indexed ? [1, 0, 1] : [1, 1, 0]);
+      expect([stats.dups, stats.sweeps, stats.indexes]).toEqual(indexed ? [1, 0, 1] : [1, 0, 0]);
     }
   });
 
@@ -411,7 +450,7 @@ describe("structural bounds", () => {
       resetStats();
       expect(() => read(c)).toThrow("retry");
       expect(stats.links).toBe(0);
-      expect(stats.sweeps + stats.indexes).toBe(1);
+      expect(stats.sweeps + stats.indexes).toBeLessThanOrEqual(1);
       expect(stats.indexed).toBeLessThanOrEqual(2 * width + 1);
       expect(stats.lookups).toBeLessThanOrEqual(2 * (2 * width + 1));
       checkGraph([c]);
@@ -425,6 +464,36 @@ describe("structural bounds", () => {
       checkGraph([c]);
       expect(idle()).toBe(true);
     }
+  });
+
+  it("a wide reader that fails early, again and again, does not walk through its sources every time", () => {
+    const N = 1000;
+    const ps = range(N).map(signal);
+    const at = signal(0);
+    const c = computed(() => {
+      const k = read(at) as number;
+      if (k === 0) return ps.reduce((s, p) => s + (read(p) as number), 0);
+      // Two from the middle of the list, others every time.
+      read(ps[(k * 37) % N]!);
+      read(ps[(k * 91) % N]!);
+      throw new Error("early");
+    });
+    read(c);
+    resetStats();
+    for (let k = 1; k < N; k++) {
+      write(at, k);
+      expect(() => read(c)).toThrow("early");
+      expect(c.flags & Flag.Loose).toBe(0);
+      if (k % 97 === 0) checkGraph([c]);
+    }
+    expect(stats.reads).toBeLessThan(3 * N);
+    // The first failure gives them places with room before them, and when the
+    // reads have used the room up there is a new one: two walks for N reads.
+    expect(stats.indexes).toBe(0);
+    expect(stats.indexed).toBeLessThanOrEqual(2 * (N + 1) + 4 * stats.reads);
+    write(at, 0);
+    expect(read(c)).toBe(N * (N - 1) / 2);
+    checkGraph([c]);
   });
 
   it("O1: a completely scanned reader list proves absence where the subscribers cannot", () => {
@@ -462,8 +531,9 @@ describe("structural bounds", () => {
     }
     expect(stats.links).toBe(0);
     expect(stats.indexes).toBe(40);
-    // One walk for the slots and the places, and a few neighbours that move up for a read.
-    expect(stats.indexed).toBeLessThanOrEqual(2 * 40 * (n + 1));
+    // One walk for the slots and the places.
+    expect(stats.sweeps).toBe(0);
+    expect(stats.indexed).toBe(40 * (n + 1));
   });
 });
 
@@ -508,6 +578,30 @@ describe("work of the push and of a validation", () => {
     }
     expect(runs).toBe(1);
     // Two causes and their own signals a round; looking for them takes N a round.
+    expect(stats.checks).toBeLessThan(10 * 100);
+  });
+
+  it("also after a run that has read the sources in another order: it puts them in order once", () => {
+    const N = 1000;
+    const heads = range(N).map((i) => signal(i));
+    const middle = heads.map((s) => computed(() => (read(s) as number) >= 0));
+    const flip = signal(0);
+    let runs = 0;
+    const top = computed(() => {
+      runs++;
+      return ((read(flip) as number) === 0 ? middle : [...middle].reverse()).filter((c) => read(c)).length;
+    });
+    expect(read(top)).toBe(N);
+    write(flip, 1);
+    expect(read(top)).toBe(N);
+    resetStats();
+    for (let i = 1; i <= 100; i++) {
+      write(heads[i]!, i + 1);
+      write(heads[N - i]!, i + 1);
+      expect(read(top)).toBe(N);
+    }
+    expect(runs).toBe(2);
+    expect(stats.sweeps).toBe(1);
     expect(stats.checks).toBeLessThan(10 * 100);
   });
 });

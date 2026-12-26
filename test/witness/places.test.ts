@@ -2,12 +2,14 @@
 // no version: a source that changes says so on its edges. So no counter wraps,
 // however often a source is written, but the places of a list can run out, and
 // then the list gets new ones. The witnesses forge the places, as if very many
-// reorders had passed; the renumbering itself happens in a real run.
+// reorders had passed; the renumbering itself happens in a real run. A run that
+// moves edges leaves neighbours on one place, and the questions which of two
+// sources comes first have to see to that.
 import { describe, expect, it } from "vitest";
 import { Bit, Flag } from "../../src/graph";
 import type { Edge, Node } from "../../src/graph";
 import { createNode, idle, read as readNode, write } from "../../src/kernel";
-import { compute, computed, dispose, effect, read, set, signal } from "../../src/index";
+import { batch, compute, computed, dispose, effect, read, set, signal } from "../../src/index";
 import { checkGraph, deps } from "../support/graph";
 
 it("retains an in-pass obligation however often its source is written (P5)", () => {
@@ -53,9 +55,11 @@ describe("places run out", () => {
     }
   }
 
-  function setup(orders: number[][]) {
+  function setup(orders: number[][], others = 0) {
     const ps = signals(24);
     const at = createNode(null, 0, 0);
+    for (let i = 0; i < others; i++)
+      readNode(createNode(() => ps.map(readNode).length, undefined, Flag.Dirty));
     const c = createNode(
       () => {
         let sum = "";
@@ -78,7 +82,7 @@ describe("places run out", () => {
   }
   const first = Array.from({ length: 12 }, (_, i) => i);
 
-  it.each([Bit.Unit, Bit.Step])("a new source after the last one (gap %i)", (gap) => {
+  it.each([Bit.Unit, 8 * Bit.Unit])("a new source after the last one (gap %i)", (gap) => {
     const { c, step } = setup([first, [...first, 12, 13, 14]]);
     forge(c, gap);
     step(1);
@@ -88,10 +92,11 @@ describe("places run out", () => {
   it.each([
     ["a new source between two old ones", [0, 1, 2, 20, 3, 4, 5, 6, 7, 8, 9, 10, 11]],
     ["the last one first", [11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]],
+    ["the first one last", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0]],
     ["the other way round", [...first].reverse()],
     ["other sources", [...first].map((i) => i + 12)],
   ])("%s", (_name, order) => {
-    for (const gap of [Bit.Unit, Bit.Step]) {
+    for (const gap of [Bit.Unit, 8 * Bit.Unit]) {
       const { c, ps, step } = setup([first, order, first, [...order].reverse()]);
       for (const k of [1, 2, 3, 0]) {
         forge(c, gap);
@@ -101,6 +106,82 @@ describe("places run out", () => {
       write(ps[0]!, "new");
       step(1);
       step(0);
+    }
+  });
+
+  it.each([0, 1, 10])("in a run that asks the sources which edge it is, with all of them on one place (%i other readers)", (others) => {
+    const plain = Array.from({ length: 24 }, (_, i) => i);
+    const { c, ps, step } = setup([plain, outside(24), plain, outside(24).reverse()], others);
+    for (const k of [1, 2, 3, 0, 1]) {
+      for (let e = c.firstDep; e !== null; e = e.nextDep) e.pos = Bit.Max | (e.pos & Bit.All);
+      c.flags |= Flag.Loose;
+      step(k);
+    }
+    write(ps[0]!, "new");
+    step(2);
+  });
+});
+
+/** The middle one of `n` first and the rest from both ends inward: no bounded scan finds the first. */
+function outside(n: number): number[] {
+  const mid = n >> 1;
+  return [mid, ...Array.from({ length: n - mid - 1 }, (_, i) => n - 1 - i), ...Array.from({ length: mid }, (_, i) => mid - 1 - i)];
+}
+
+describe("which of two sources comes first, after a run that has moved them", () => {
+  it("news of one before the source that threw concerns the failure, news of one behind it does not (D8)", () => {
+    const names = ["a", "b", "c", "x"];
+    const under = names.map(() => signal(0));
+    const over = names.map((name, i) =>
+      computed(() => {
+        if (read(under[i]!) < 0) throw new Error(name);
+        return read(under[i]!);
+      }),
+    );
+    const at = signal(0);
+    const orders = [[0, 1, 2, 3], [2, 3, 0, 1]];
+    const c = computed(() => orders[read(at)]!.reduce((sum, i) => sum + compute(over[i]!), 0));
+    let runs = 0;
+    effect(() => {
+      compute(c);
+      runs++;
+    });
+    set(at, 1);
+    expect(() => set(under[3]!, -1)).toThrow("x");
+    // a and b stand behind x now.
+    set(under[0]!, 1);
+    set(under[1]!, 1);
+    // c stands before it: the validation goes there first, and the run that follows meets x.
+    expect(() => set(under[2]!, 1)).toThrow("x");
+    expect(runs).toBe(1);
+    set(under[3]!, 1);
+    expect(runs).toBe(2);
+    expect(compute(c)).toBe(4);
+  });
+
+  it("the causes are asked in the order of the last run (D1)", () => {
+    const n = 48;
+    const under = Array.from({ length: n }, () => signal(0));
+    let asked: number[] = [];
+    const over = under.map((s, i) =>
+      computed(() => {
+        asked.push(i);
+        return read(s) >= 0;
+      }),
+    );
+    const at = signal(0);
+    const orders = [Array.from({ length: n }, (_, i) => i), outside(n)];
+    const c = computed(() => orders[read(at)]!.filter((i) => compute(over[i]!)).length);
+    expect(compute(c)).toBe(n);
+    for (const k of [1, 0, 1]) {
+      set(at, k);
+      expect(compute(c)).toBe(n);
+      for (const written of [[5, 30], [40, 2, 24], [47, 0, 23, 25]]) {
+        asked = [];
+        batch(() => written.forEach((i) => set(under[i]!, read(under[i]!) + 1)));
+        expect(compute(c)).toBe(n);
+        expect(asked).toEqual(orders[k]!.filter((i) => written.includes(i)));
+      }
     }
   });
 });
