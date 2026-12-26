@@ -3788,6 +3788,11 @@ to a branch, 9 paired rounds in CI.
   `settled-cause` and `validate-wide` at N = 16 to 4096, and the counters.
 - **What counts.** Medians and rows, not the mean over a catalogue: a few rows
   that win by orders of magnitude hide the ordinary one.
+- **When the first iteration is done** (set on 2026-12-26). The reference is the
+  release 1.5.1. Ordinary scenarios: parity. Mechanisms: no systematic
+  regression. Applications: parity or a small gain. Causal families: their new
+  orders of growth stay. The old kernel need not lose anywhere; what it had must
+  not be lost.
 - **Where the time goes** (profile of 15 rows, CI run 51971059864).
 
   | place | seen in |
@@ -3876,3 +3881,16 @@ the work of the old loop.
 
 **So "changed" stays on the edge.** It is written once for a reader that has to
 ask anyway, and the question then finds its answer on the edge it holds.
+
+### Step 3: a validation of one cause (not accepted as it is)
+
+Branch `research/noesis-e4-climb`. Down: a source with one cause, and an edge that
+says only "news", leave nothing to ask before going to that cause. Up: the source
+is the node that has just come to rest, so its flags are enough. The rare branch
+left `verify`, whose bytecode was 426 bytes for a budget of 420.
+
+Against f019672 (CI run 51975296358) the suites do not move: scenarios 1.003,
+mechanisms 0.995, applications 1.003, causal axes 1.002, families that must not
+grow 0.983. Two chains win and are never slower, chain-cutoff-100 0.914 and
+static.chain-100 0.963. diamonds-256 is slower in all nine rounds, 1.057, and it
+was one of the worst rows already. The half that goes up is measured on its own.
