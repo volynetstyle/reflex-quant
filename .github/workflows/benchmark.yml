@@ -19,6 +19,8 @@ name: Benchmark
 #   instructions  what a step costs in instructions, loads and stores, for any
 #               number of builds: a dispatch with `instructions` and `rows`;
 #               with `machine` also where, in the code of the compiler
+#   factorial   two changes, alone and together, timed next to each other: a
+#               dispatch with `factorial` and `rows`, on three runners
 #
 # A step of an A/B series is a dispatch with core_only and a baseline: the two
 # Quant builds are timed next to each other, all runtimes are verified, and the
@@ -82,12 +84,16 @@ on:
         type: boolean
         required: false
         default: false
+      factorial:
+        description: "With rows: time these four branches next to each other (separated by spaces: the control, one change, the other, both)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: benchmark-${{ github.ref }}${{ inputs.instructions && '-instructions' || '' }}
+  group: benchmark-${{ github.ref }}${{ inputs.instructions && '-instructions' || inputs.factorial && '-factorial' || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -101,6 +107,50 @@ env:
 
 jobs:
   # No clock, so one process a build is enough, and the runner does not matter.
+  # All rows of one job share its runner. Three of them, because the processors differ.
+  factorial:
+    name: two changes alone and together / runner ${{ matrix.runner }}
+    if: ${{ inputs.factorial }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: Time
+        env:
+          REFS: ${{ inputs.factorial }}
+          ONLY: ${{ inputs.rows }}
+          SEED: ${{ matrix.runner }}
+        run: |
+          mkdir -p artifacts
+          of=()
+          for ref in $REFS; do
+            name="${ref##*/}"
+            commit=$(git rev-parse --verify --quiet "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")
+            git worktree add --detach ".cache/at/$name" "$commit"
+            of+=("$name=.cache/at/$name")
+          done
+          node bench/tools/factorial.mjs --only "$ONLY" --rounds 16 --seed "$SEED" --out "artifacts/factorial-$SEED.json" "${of[@]}" | tee "artifacts/factorial-$SEED.md"
+          cat "artifacts/factorial-$SEED.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: factorial-${{ matrix.runner }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
   instructions:
     name: instructions per step / ${{ matrix.suite }}
     if: ${{ inputs.instructions }}
@@ -151,7 +201,7 @@ jobs:
 
   bundles:
     name: build and verify bench bundles
-    if: ${{ !inputs.instructions }}
+    if: ${{ !inputs.instructions && !inputs.factorial }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
