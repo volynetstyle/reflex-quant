@@ -3864,13 +3864,15 @@ the work of the old loop.
 | scenarios | 18 | 1.013 | 1.003 |
 | mechanisms | 26 | 1.010 | 1.000 |
 | causal axes | 11 | 1.062 | 1.067 |
+| applications | 16 | 1.081 | 1.079 |
+| families that must not grow | 20 | 1.131 | 1.135 |
 
 - The chains lose in all nine rounds: chain-cutoff-100 1.191, static.chain-100
-  1.129, funnel-w64 1.121, diamonds-256 1.119. No row wins in all nine.
+  1.129, funnel-w64 1.121, diamonds-256 1.119. So do sheet-absorbed 1.211 and
+  clock-frame 1.187. One row is never slower: pull.diamond-1000, 0.977.
+- The families lose a constant, the same at N = 16 and 4096. Nothing grows.
 - diamond.8x8 is 1.018: the second variant without the loop of a commit, and the
   second that does not repair this row.
-- The applications and the families that must not grow were still running when
-  this was written; the chains decide without them.
 
 **So "changed" stays on the edge.** It is written once for a reader that has to
 ask anyway, and the question then finds its answer on the edge it holds.
