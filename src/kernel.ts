@@ -640,22 +640,42 @@ function halt(n: Node, e: Edge): void {
   } else if ((e.pos & Bit.Shut) !== 0) hear(e);
 }
 
-/** Every committed source of a watcher that has news is asked, whatever the others have said (P4). `before`: its flags. */
+/** A watcher that has news is asked before it runs. `before`: its flags. */
 export function check(w: Node, before: Flags): Flags {
-  if ((before & ~(Flag.Kind | Flag.Due)) === 0) {
-    // One source, known to have changed.
-    const c = w.cause as Edge | null;
+  if ((before & ~(Flag.Kind | Flag.Due)) !== 0) return survey(w, begin(w));
 
-    if (c !== null && (c.pos & Bit.Changed) !== 0 && !unsettled(c.from)) {
-      if (__STATS__) stats.checks++;
-      open(c);
-      return (w.flags = (before & Flag.Kind) | Flag.Dirty);
+  // One cause, and nothing else.
+  const e = w.cause as Edge;
+  const s = e.from;
+
+  if (__STATS__) stats.checks++;
+  if (s.flags >= Flag.Stale) {
+    w.flags = before | Flag.Asked;
+
+    try {
+      pull(s);
+    } catch (error) {
+      if (w.fn !== null) halt(w, e);
+      throw error;
+    }
+    if (w.fn === null) return 0;
+    if (w.flags !== (before | Flag.Asked) || unsettled(s)) {
+      // News has come meanwhile.
+      if ((e.pos & Bit.Changed) !== 0) w.flags |= Flag.Dirty;
+      answer(w, e);
+      return survey(w, proceed(w, e));
     }
   }
+  const p = e.pos;
 
+  open(e);
+  return (w.flags =
+    (before & Flag.Kind) | ((p & Bit.Changed) !== 0 ? Flag.Dirty : 0));
+}
+
+/** Every committed source of a watcher that has news is asked, whatever the others have said (P4). `e`: the first of them. */
+function survey(w: Node, e: Edge | null): Flags {
   for (;;) {
-    let e = begin(w);
-
     try {
       while (e !== null) {
         if (__STATS__) stats.checks++;
@@ -686,6 +706,7 @@ export function check(w: Node, before: Flags): Flags {
       f & ~(Flag.Asked | Flag.Many | Flag.Lost | Flag.Stale | Flag.Quiet);
     if ((f & Flag.Stale) === 0) return w.flags;
     w.flags |= Flag.Lost;
+    e = begin(w);
   }
 }
 
