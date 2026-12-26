@@ -3777,3 +3777,23 @@ which stays as the baseline.
   this branch. Memory and allocation are not measured yet.
 - **Mutants.** `research/mutants.mjs` lists the rules of this kernel. The edits
   for the kernel with versions stay with `main`.
+
+## Making the kernel without versions cheap (from 2026-12-26)
+
+A series of A/B experiments against a frozen base, commit e518785: one change
+to a branch, 9 paired rounds in CI.
+
+- **The condition.** No gain in constants pays for a cost that grows with the
+  graph where the base has none. Every step runs `frontier-one`, `two-causes`,
+  `settled-cause` and `validate-wide` at N = 16 to 4096, and the counters.
+- **What counts.** Medians and rows, not the mean over a catalogue: a few rows
+  that win by orders of magnitude hide the ordinary one.
+- **Where the time goes** (profile of 15 rows, CI run 51971059864).
+
+  | place | seen in |
+  |---|---|
+  | `exec` tells every reader that the value has changed: about 590 of the 775 ns lost | diamond.8x8 |
+  | the climb of a validation: `open` stores twice and calls `hear`, `answer` looks for a next cause where there was one | diamonds, chain-cutoff |
+  | a delivery with one cause goes the general way | fan-out, viewport-resize, select-naive |
+  | a mark writes to the node and to the edge | everything that pushes |
+  | places and renumbering | shared-chaotic, long-reorder |

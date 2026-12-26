@@ -49,7 +49,7 @@ on:
         required: false
         default: false
       core_only:
-        description: "One step of an A/B series: mechanisms, scenarios and topologies"
+        description: "One step of an A/B series: mechanisms, scenarios, topologies, counters and the families that must not grow"
         type: boolean
         required: false
         default: false
@@ -299,6 +299,39 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # The guard of an A/B series: these families do not grow with the graph, and
+  # no gain in constants pays for giving that up.
+  growth:
+    name: families that must not grow
+    if: ${{ inputs.core_only }}
+    needs: bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-bundles
+          path: .cache/bench
+      - name: Timing at every N
+        run: |
+          mkdir -p artifacts
+          node bench/run.mjs --suite scaling --only "^(frontier-one|two-causes|settled-cause|validate-wide)@" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out artifacts/growth.json
+          node bench/scaling-report.mjs artifacts/growth.json --out artifacts/growth.report.md
+          { echo "## Families that must not grow"; echo; cat artifacts/growth.report.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: growth
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
   scaling-report:
     name: scaling report
     needs: scaling
@@ -374,7 +407,7 @@ jobs:
 
   structure:
     name: structural counters
-    if: ${{ !inputs.topologies_only && !inputs.core_only }}
+    if: ${{ !inputs.topologies_only }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 10
