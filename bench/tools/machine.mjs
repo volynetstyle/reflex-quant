@@ -147,16 +147,8 @@ function report({ id, steps }, name, [before, after]) {
     ...rest.slice(0, 12).map(([fn, sum]) => `| \`${fn.slice(0, 80)}\` | ${show(sum)} | ${KINDS.map(() => "").join(" | ")} |`),
   ].join("\n");
   const code = pieces.filter((piece) => piece.sum >= all / 100).map((piece) => {
-    const lines = [];
-    let gap = false;
-    for (const line of piece.lines) {
-      if (line.count < 0.005) gap = true;
-      else {
-        if (gap && lines.length > 0) lines.push("         ...");
-        gap = false;
-        lines.push(`${show(line.count).padStart(9)}  ${line.offset.padStart(5)}  ${line.text}`);
-      }
-    }
+    // All of it: what a rare path needs after a call is what the usual one keeps on the stack.
+    const lines = piece.lines.map((line) => `${(line.count < 0.005 ? "." : show(line.count)).padStart(9)}  ${line.offset.padStart(5)}  ${line.text}`);
     return `\n## ${piece.name} (${piece.kind}), ${show(piece.sum)} instructions a step\n\ninlined: ${piece.inlined.join(", ") || "nothing"}\n\n${lines.join("\n")}\n`;
   });
   const head = `# ${id}, ${name}: ${show(all)} instructions a step${same ? "" : "\n\nThe two processes have made different code: the counts are not exact."}`;
