@@ -511,15 +511,14 @@ function verify(root: Node): void {
         if (top === base) return trim();
         e = stack[--top] as Edge;
         stack[top] = null;
+
+        const s: Node = n;
+
         n = e.to;
-
-        const p: number = e.pos;
-
-        if ((p & Bit.Changed) !== 0) decided(n, e);
+        if ((e.pos & Bit.Changed) !== 0) decided(n, e);
         else if (
-          (n.flags & ~Flag.Kind) === Flag.Asked &&
-          !unsettled(e.from) &&
-          n.fn !== null
+          s.flags < Flag.Stale &&
+          (n.flags & ~Flag.Kind) === Flag.Asked
         ) {
           // That was its one cause, and nothing has come meanwhile: `answer` and `settle`, spelled out.
           open(e);
@@ -861,6 +860,8 @@ export function dispose(n: Node): void {
     (f & (Flag.Watch | Flag.Asked)) === (Flag.Watch | Flag.Asked)
   )
     gone(n);
+  // The end of the question looks closer (`verify`, `exec`).
+  else n.flags = f | Flag.Stale;
 }
 
 /** Disposed, and no question to it is in progress. */
