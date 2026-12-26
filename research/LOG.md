@@ -3791,8 +3791,8 @@ to a branch, 9 paired rounds in CI.
 - **When the first iteration is done** (set on 2026-12-26). The reference is the
   release 1.5.1. Ordinary scenarios: parity. Mechanisms: no systematic
   regression. Applications: parity or a small gain. Causal families: their new
-  orders of growth stay. The old kernel need not lose anywhere; what it had must
-  not be lost.
+  orders of growth stay. This kernel need not beat the old one where that is
+  strong. It must not lose there.
 - **Where the time goes** (profile of 15 rows, CI run 51971059864).
 
   | place | seen in |
