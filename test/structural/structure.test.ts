@@ -450,8 +450,9 @@ describe("structural bounds", () => {
       resetStats();
       expect(() => read(c)).toThrow("retry");
       expect(stats.links).toBe(0);
-      expect(stats.sweeps + stats.indexes).toBeLessThanOrEqual(1);
-      expect(stats.indexed).toBeLessThanOrEqual(2 * width + 1);
+      // One walk for the slots or for new places, and one that puts the list in order when the run has failed.
+      expect(stats.sweeps + stats.indexes).toBeLessThanOrEqual(2);
+      expect(stats.indexed).toBeLessThanOrEqual(2 * (2 * width + 1));
       expect(stats.lookups).toBeLessThanOrEqual(2 * (2 * width + 1));
       checkGraph([c]);
       write(tick, 3);

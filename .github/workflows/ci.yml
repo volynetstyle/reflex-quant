@@ -26,6 +26,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - name: Show what prettier would change
+        if: failure()
+        run: for f in src/*.ts eslint.config.mjs; do npx prettier "$f" | diff -u "$f" - || true; done
   compatibility:
     name: ${{ matrix.os }} / Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}

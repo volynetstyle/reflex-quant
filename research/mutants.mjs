@@ -109,7 +109,7 @@ export const mutants = [
   ["names-loose", "a validation goes to its causes also after a run that has moved its sources",
     [K, "    if ((f & Flag.Loose) !== 0) {\n      order(n);\n      f ^= Flag.Loose;\n    }\n", ""]],
   ["failed-list-loose", "a wide reader that fails early does not walk through its sources every time",
-    [K, "  let place =\n    next === null || (was & Flag.Fell) === 0 ? 0 : next.pos & Bit.Place;", "  let place = 0;"]],
+    [K, "    let place = (was & Flag.Fell) === 0 ? 0 : next.pos & Bit.Place;", "    let place = 0;"]],
   ["skipped-is-asked", "an edge a read has gone past is unread, whatever its place (optimization)",
     [K, "  if (last === null || (e.pos & Bit.Skipped) !== 0) return false;", "  if (last === null) return false;"]],
   ["no-line", "S3: the shut readers of a source are passed by once, not by every later news",

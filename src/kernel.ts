@@ -837,16 +837,22 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
  */
 function tidy(n: Node, last: Edge | null, was: Flags): void {
   const next = last === null ? n.firstDep : last.nextDep;
-  let place =
-    next === null || (was & Flag.Fell) === 0 ? 0 : next.pos & Bit.Place;
 
-  for (let e = last; e !== null && place > 0; e = e.prevDep) {
-    if (__STATS__) stats.indexed++;
-    place -= Bit.Unit;
-    e.pos = place | (e.pos & Bit.All);
+  if (next !== null) {
+    let place = (was & Flag.Fell) === 0 ? 0 : next.pos & Bit.Place;
+
+    for (let e = last; e !== null && place > 0; e = e.prevDep) {
+      if (__STATS__) stats.indexed++;
+      place -= Bit.Unit;
+      e.pos = place | (e.pos & Bit.All);
+    }
+    if (place > 0) {
+      n.flags &= ~Flag.Loose;
+      return;
+    }
+    if (number(n.firstDep, order(n)) <= Bit.Max) return;
   }
-  if (place > 0) n.flags &= ~Flag.Loose;
-  else if (number(n.firstDep, order(n)) > Bit.Max) order(n);
+  order(n);
 }
 
 /**
@@ -982,7 +988,8 @@ function lose(c: Node, s: Node): void {
   const next = last === null ? c.firstDep : last.nextDep;
   let e = locate(c, s, next);
 
-  if (e === null) e = link(c, s, c.lastDep, null); // at the end, out of the way
+  // A new edge goes to the end, out of the way.
+  if (e === null) e = link(c, s, c.lastDep, null);
   else if (e === last || passed(c, e, last, next, false)) return;
   if (outdated(s)) {
     e.pos |= Bit.News;
