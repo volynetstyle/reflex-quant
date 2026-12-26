@@ -933,6 +933,27 @@ describe("D1 sources decide in read order", () => {
     expect(p.log).toEqual(["bad", "n"]);
   });
 
+  it("of two written signals the first decides, whatever order the writes came in", () => {
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const sources = [signal(0), signal(0), signal(0)] as const;
+      const [x, s, y] = sources;
+      const bad = computed(() => {
+        if (read(s) === 1) throw new Error("bad");
+        return 0;
+      });
+      let runs = 0;
+      const n = computed(() => {
+        runs++;
+        return read(x) === 1 ? "x" : `${compute(bad)}:${read(y)}`;
+      });
+      expect(compute(n)).toBe("0:0");
+      for (const i of order) set(sources[i]!, 1);
+      // `bad` stands between the two, and is not asked.
+      expect(compute(n)).toBe("x");
+      expect(runs).toBe(2);
+    }
+  });
+
   it("a run a failure owes needs no validation, whatever was written since (F1, D2)", () => {
     const p = program();
     // n runs because of a write, and that run fails.

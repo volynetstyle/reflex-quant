@@ -543,23 +543,52 @@ describe("structural bounds", () => {
 describe("work of the push and of a validation", () => {
   beforeEach(resetStats);
 
-  it("readers that have heard are passed by once, not by every later write", () => {
+  it.each([false, true])("readers that have heard are passed by once, not by every later write (of a computed: %s)", (through) => {
     const s = signal(0);
+    const source = through ? computed(() => read(s)) : s;
+    // A computed on the way is told by every write too.
+    const hops = through ? 2 : 1;
     const N = 1000;
-    const readers = range(N).map(() => computed(() => read(s)));
+    const readers = range(N).map(() => computed(() => read(source)));
     for (const c of readers) read(c);
     write(s, 1);
-    expect(stats.marks).toBe(N);
+    expect(stats.marks).toBe(N + hops - 1);
     // One of them reads again: only its edge is open now.
     for (let i = 2; i < 100; i++) {
       read(readers[i]!);
       write(s, i);
     }
-    expect(stats.marks).toBe(N + 98);
+    expect(stats.marks).toBe(N + hops - 1 + 98 * hops);
     // Two walks through all of them would be 2000.
     expect(stats.passed).toBeLessThan(1500);
     for (const c of readers) expect(read(c)).toBe(99);
     checkGraph(readers);
+  });
+
+  it("one cause is not written on its edge: the node knows it", () => {
+    const [x, y] = [signal(1), signal(2)];
+    const sum = computed(() => (read(x) as number) + (read(y) as number));
+    const over = computed(() => read(sum));
+    const bits = () => [x, y, sum].map((s) => s.firstSub!.pos & Bit.Live);
+    expect(read(over)).toBe(3);
+
+    write(x, 2);
+    expect(bits()).toEqual([0, 0, 0]);
+    check(sum.cause === x.firstSub && over.cause === sum.firstSub, "the causes are not at hand");
+
+    // The same cause once more is nothing new to anybody.
+    resetStats();
+    write(x, 3);
+    expect([stats.marks, stats.passed]).toEqual([0, 1]);
+    expect(bits()).toEqual([0, 0, 0]);
+
+    // A second one: from here on the edges say it, and the reader above has heard.
+    write(y, 3);
+    expect(bits()).toEqual([Bit.Live, Bit.Live, 0]);
+    checkGraph([over]);
+    expect(read(over)).toBe(6);
+    expect(bits()).toEqual([0, 0, 0]);
+    checkGraph([over]);
   });
 
   it("a validation goes to its causes, not through all sources", () => {
