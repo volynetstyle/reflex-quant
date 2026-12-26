@@ -3797,3 +3797,30 @@ to a branch, 9 paired rounds in CI.
   | a delivery with one cause goes the general way | fan-out, viewport-resize, select-naive |
   | a mark writes to the node and to the edge | everything that pushes |
   | places and renumbering | shared-chaotic, long-reorder |
+
+### Step 1: what one cause costs (accepted)
+
+- **Change.** An edge whose source has no line opens in one store and without
+  a call. A question with one cause does not look for the next one.
+- **Work.** The same counters: no walk is added or removed.
+- **Result** against e518785 (CI run 51971602563).
+
+  | suite | rows | geometric mean | median | best rows |
+  |---|---:|---:|---:|---|
+  | applications | 16 | 0.941 | 0.966 | clock-frame 0.826, viewport-resize 0.832 |
+  | causal axes | 11 | 0.971 | 0.983 | diamonds-256 0.909 |
+  | mechanisms | 26 | 0.994 | 0.999 | through-computed 0.898 |
+  | scenarios | 18 | 0.998 | 1.000 | fan-out.computeds 0.968 |
+
+  The worst row is track.fresh-after-reorder-64, 1.021 with rounds from 0.97 to
+  1.03. The rest of the loss in diamond.8x8 is not here (1.003).
+
+### On the way: a delivery that never ended
+
+The audit corpus found that a watcher could be delivered forever where the
+native stack ends inside a read (`ledger-b-overflow-dead-effect`). A read moved
+the cursor and only then took the news off its edge; stopped between the two, it
+left an edge that counted as read and still had news, so the failed run was woken
+at once, at the same depth. The cursor moves last now, and such a read has read
+nothing. What a program can observe after the stack has run out stays outside
+the contract. The corpus agrees in all 30 scripts (CI run 51972779891).

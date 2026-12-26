@@ -28,7 +28,7 @@ export const mutants = [
   ["unseen-news-lost", "P5: a source that wrote above itself while it was read has news this read has not seen",
     [K, "    shut(e);\n    arrive(c);\n  } else observe(c, e);", "  } else observe(c, e);"]],
   ["no-attachment-handoff", "P5: a new observer receives the news that came before its edge",
-    [K, "    e.pos |= Bit.News;\n    shut(e);\n    arrive(c);\n  }\n}", "  }\n}"]],
+    [K, "    e.pos |= Bit.News;\n    shut(e);\n    arrive(c);\n  }\n  cursor = e;\n}", "  }\n  cursor = e;\n}"]],
   ["repeat-refresh", "P5: a repeated read does not discharge what came after the first one",
     [K, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      open(last);\n      return n.value;", 2],
     [K, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n", "  if (p !== null && p.from === s) {\n    open(p);\n"],
