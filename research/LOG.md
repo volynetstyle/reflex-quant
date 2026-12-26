@@ -3852,3 +3852,25 @@ price is a field a node, a field an edge and a store for every read.
 - The timing says nothing against the bound: one store for a commit instead of
   one for a reader is the better order of growth. No row of the suites grows
   because of that loop, so nothing here pays for the store at every read.
+
+**A flag at the source (rejected).** Branch `research/noesis-e2a-fresh`, commit
+f133c8c. A computed that changes sets one flag. While no more news comes, an edge
+that still has news belongs to a reader of the old value; the next news writes
+"changed" on those edges, which it passes by anyway. No field more, and at worst
+the work of the old loop.
+
+| suite against f019672 (CI run 51974418997) | rows | geometric mean | median |
+|---|---:|---:|---:|
+| scenarios | 18 | 1.013 | 1.003 |
+| mechanisms | 26 | 1.010 | 1.000 |
+| causal axes | 11 | 1.062 | 1.067 |
+
+- The chains lose in all nine rounds: chain-cutoff-100 1.191, static.chain-100
+  1.129, funnel-w64 1.121, diamonds-256 1.119. No row wins in all nine.
+- diamond.8x8 is 1.018: the second variant without the loop of a commit, and the
+  second that does not repair this row.
+- The applications and the families that must not grow were still running when
+  this was written; the chains decide without them.
+
+**So "changed" stays on the edge.** It is written once for a reader that has to
+ask anyway, and the question then finds its answer on the edge it holds.
