@@ -512,20 +512,39 @@ function pull(n: Node): void {
     return;
   }
   if ((f & Flag.Owed) === 0) {
-    if (f >= Flag.Dirty || (n.cause as Edge).from.flags >= Flag.Stale)
-      return verify(n);
+    if (f >= Flag.Dirty) {
+      if (!given(n, f)) return verify(n);
+    } else {
+      const c = n.cause as Edge;
 
-    // It has one cause, and that has settled: there is nothing to walk.
-    const c = n.cause as Edge;
-    const p = c.pos;
+      if (c.from.flags >= Flag.Stale) return verify(n);
 
-    if ((p & Bit.Live) !== 0) open(c);
-    if ((p & Bit.Changed) === 0) {
-      n.flags = f ^ Flag.Stale;
-      return;
+      // It has one cause, and that has settled: there is nothing to walk.
+      const p = c.pos;
+
+      if ((p & Bit.Live) !== 0) open(c);
+      if ((p & Bit.Changed) === 0) {
+        n.flags = f ^ Flag.Stale;
+        return;
+      }
     }
   }
   exec(n);
+}
+
+/** Has the first source changed and settled? Then it decides, whatever the other causes are (D1): there is nothing to walk either. */
+function given(n: Node, f: Flags): boolean {
+  const e = n.firstDep!;
+
+  if (
+    (e.pos & (Bit.News | Bit.Changed)) !== (Bit.News | Bit.Changed) ||
+    (f & (Flag.Halted | Flag.Many)) !== 0 ||
+    e.from.flags >= Flag.Stale
+  )
+    return false;
+  if (__STATS__) stats.checks++;
+  open(e);
+  return true;
 }
 
 /**
