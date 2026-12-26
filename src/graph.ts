@@ -31,15 +31,37 @@ export interface Node {
   slot: Edge | null;
 }
 
-export interface Edge {
-  readonly from: Node;
+/**
+ * A class, because of its two nodes: V8 keeps in mind what `from` and `to` are if a constructor sets them, and a step from an
+ * edge to a node checks nothing. With a literal it forgets that when it makes the second edge.
+ */
+export class Edge {
+  declare readonly from: Node;
   /** Place in the reader's list, never falling along it, and the bits. */
-  pos: number;
-  nextDep: Edge | null;
-  readonly to: Node;
-  nextSub: Edge | null;
-  prevDep: Edge | null;
-  prevSub: Edge | null;
+  declare pos: number;
+  declare nextDep: Edge | null;
+  declare readonly to: Node;
+  declare nextSub: Edge | null;
+  declare prevDep: Edge | null;
+  declare prevSub: Edge | null;
+
+  constructor(
+    from: Node,
+    pos: number,
+    nextDep: Edge | null,
+    to: Node,
+    nextSub: Edge | null,
+    prevDep: Edge | null,
+    prevSub: Edge | null,
+  ) {
+    this.from = from;
+    this.pos = pos;
+    this.nextDep = nextDep;
+    this.to = to;
+    this.nextSub = nextSub;
+    this.prevDep = prevDep;
+    this.prevSub = prevSub;
+  }
 }
 
 export const enum Bit {
