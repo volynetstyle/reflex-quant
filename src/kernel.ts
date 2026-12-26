@@ -325,7 +325,7 @@ function reopen(e: Edge): void {
   if ((e.pos & Bit.Shut) !== 0) hear(e);
   if (s.fn === null || !unsettled(s)) return;
   if (f < Flag.Dirty) spell(s, f);
-  s.flags = (f & ~(Flag.Quiet | Flag.Due)) | Flag.Ajar;
+  s.flags = (f & ~Flag.Quiet) | Flag.Ajar;
 }
 
 // -------------------------------------------------------------- causes

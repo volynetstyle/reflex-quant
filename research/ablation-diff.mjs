@@ -15,6 +15,7 @@ const SUPERSEDED = {
   "decider-loses-name": "decider-stays-shut and decider-loses-news",
   "no-trim-validation": "the way back up of a validation is in the nodes, and takes nothing from the stack; way-keeps-slot",
   "no-trim-failed-validation": "also of one that fails; failed-way-keeps-slot",
+  "reopened-due": "a computed whose reader hears again passes news on whatever its causes are, and the news takes Due away; reopened-unsaid",
 };
 
 const [nowFile, ...baseFiles] = process.argv.slice(2);

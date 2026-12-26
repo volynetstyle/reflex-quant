@@ -59,6 +59,21 @@ describe("a source that writes above itself while it is asked", () => {
     expect(seen).toEqual([0, 5]);
     dispose(stop);
   });
+
+  it("also where the source has so many readers that a line stands before those that have heard (P4)", () => {
+    const s = signal(0);
+    const c = writer(s, (v) => (v === 2 ? 5 : 0));
+    const seen: number[][] = Array.from({ length: 12 }, () => []);
+    const stops = seen.map((mine) => effect(() => void mine.push(compute(c))));
+    batch(() => {
+      set(s, 3);
+      // It settles, and its readers have not been asked yet: the next news finds all of them shut.
+      compute(c);
+      set(s, 1);
+    });
+    expect(seen).toEqual(seen.map(() => [0, 5]));
+    for (const stop of stops) dispose(stop);
+  });
 });
 
 it("a source that has changed and has news again is asked before its change decides (D1)", () => {
