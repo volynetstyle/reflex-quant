@@ -3824,3 +3824,31 @@ left an edge that counted as read and still had news, so the failed run was woke
 at once, at the same depth. The cursor moves last now, and such a read has read
 nothing. What a program can observe after the stack has run out stays outside
 the contract. The corpus agrees in all 30 scripts (CI run 51972779891).
+
+### Step 2: where the knowledge of a change is kept
+
+A commit writes "changed" on the edge to every reader. Two other places for the
+same knowledge, each on its own branch.
+
+**A count at the source, and the count it has read on the edge (rejected).**
+Branch `research/noesis-e2b-versions`, commit 2fb8aaa. The count is local to the
+source; there is no clock. A commit is one store for any number of readers. The
+price is a field a node, a field an edge and a store for every read.
+
+| suite against e518785 (CI run 51972637150) | rows | geometric mean | median |
+|---|---:|---:|---:|
+| scenarios | 18 | 1.022 | 1.014 |
+| mechanisms | 26 | 1.041 | 1.015 |
+| applications | 16 | 1.020 | 1.025 |
+| causal axes | 11 | 1.028 | 1.024 |
+| families that must not grow | 20 | 1.044 | 1.050 |
+
+- It wins where a source has a thousand readers (fan-out.effects 0.948) and loses
+  a little nearly everywhere else.
+- **The profile was wrong about diamond.8x8.** It gave the loop of a commit about
+  590 of the 775 ns lost against main. Without the loop the row is 0.989. A
+  sampling profile puts waiting time on the wrong line; it proposes an
+  experiment and does not replace one.
+- The timing says nothing against the bound: one store for a commit instead of
+  one for a reader is the better order of growth. No row of the suites grows
+  because of that loop, so nothing here pays for the store at every read.
