@@ -605,17 +605,8 @@ function halt(n: Node, e: Edge): void {
   } else if ((e.pos & Bit.Shut) !== 0) hear(e);
 }
 
-/** Every committed source of a watcher that has news is asked, whatever the others have said (P4). */
-export function check(w: Node): Flags {
-  const before = w.flags;
-
-  // Only signals, and nothing comes between this and the run: that will answer them.
-  if (
-    (before & (Flag.Due | Flag.Dirty | Flag.Halted)) === Flag.Due &&
-    typeof w.value !== "function"
-  )
-    return (w.flags = (before & ~(Flag.Due | Flag.Quiet)) | Flag.Dirty);
-
+/** Every committed source of a watcher that has news is asked, whatever the others have said (P4). `before`: its flags. */
+export function check(w: Node, before: Flags): Flags {
   if ((before & ~(Flag.Kind | Flag.Due)) === 0) {
     // One source, known to have changed.
     const c = w.cause as Edge | null;
