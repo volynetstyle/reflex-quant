@@ -72,7 +72,7 @@ describe("structural bounds", () => {
     const w = createNode(() => {
       runs++;
       for (const p of ps) read(p);
-    }, undefined, 16 | 1 | Flag.Dirty);
+    }, undefined, Flag.Stale | Flag.Watch | Flag.Dirty);
     run(w);
     resetStats();
     write(ps[300]!, -1);

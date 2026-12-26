@@ -390,7 +390,7 @@ describe("tracking", () => {
     }
     const leaf = tip;
     let seen = -1;
-    const w = createNode(() => void (seen = read(leaf) as number), undefined, 16 | 1 | Flag.Dirty);
+    const w = createNode(() => void (seen = read(leaf) as number), undefined, Flag.Stale | Flag.Watch | Flag.Dirty);
     write(s, 5);
     expect(read(leaf)).toBe(depth + 5);
     write(s, 6);
