@@ -575,10 +575,13 @@ function replaced(n: Node): Edge | null {
   return cell;
 }
 
-/** The source of `e` has changed, and that is answered by a run, whether it reads `e` or not. */
+/**
+ * The source of `e` has changed, and that is answered by a run, whether it reads `e` or not. The source may have news again
+ * already, from its own run: then `e` stays a cause, for a run that fails before it reads anything (`rearm`).
+ */
 function decided(n: Node, e: Edge): void {
   if (n.fn === null) return gone(n);
-  open(e);
+  answer(n, e);
   exec(n);
 }
 

@@ -300,4 +300,29 @@ describe("D7: the run failed before it asked for any source", () => {
     expect(runs).toBe(2);
     dispose(stop);
   });
+
+  it("a computed too: over one that has changed and has had news again, from its own run", () => {
+    const a = signal(0);
+    const inner = computed(() => {
+      const v = read(a);
+      if (v === 1) set(a, 2);
+      return v;
+    });
+    let armed = false;
+    const outer = computed(() => {
+      if (armed) throw boom;
+      return compute(inner);
+    });
+    let runs = 0;
+    const stop = effect(() => {
+      compute(outer);
+      runs++;
+    });
+    armed = true;
+    expect(fails(() => set(a, 1))).toBe(true);
+    armed = false;
+    set(a, 3);
+    expect(runs).toBe(2);
+    dispose(stop);
+  });
 });
