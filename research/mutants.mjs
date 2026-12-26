@@ -85,7 +85,7 @@ export const mutants = [
   ["quiet-disposal", "W3: the readers of a failed computed hear of its disposal",
     [K, "    (f & (Flag.Halted | Flag.Fell)) !== 0\n  )\n    tell(n);", "    (f & (Flag.Halted | Flag.Fell)) !== 0\n  )\n    {\n    }"]],
   ["eager-dispose", "W3: a node disposed inside its own question is detached at the end of it",
-    [K, "  if (\n    (f & Flag.Active) === 0 ||\n    (f & (Flag.Watch | Flag.Asked)) === (Flag.Watch | Flag.Asked)\n  )\n    gone(n);", "  gone(n);"]],
+    [K, "  if (\n    (f & Flag.Active) === 0 ||\n    (f & (Flag.Watch | Flag.Asked)) === (Flag.Watch | Flag.Asked)\n  )\n    gone(n);\n  // The question goes on, and its end sees to the rest, as it does for news.\n  else arrive(n);\n", "  gone(n);\n"]],
   ["disposed-run", "W3: a node disposed during its validation is not run",
     [K, "  if (n.fn === null) return gone(n);\n  answer(n, e);", "  answer(n, e);"]],
   ["dispose-unsaid", "W3: the question to a node that is disposed meanwhile ends without its relations",
@@ -233,7 +233,7 @@ function runSuite(dir, id, { mode, files = [] } = {}) {
     const error = result.error?.message ?? result.signal ?? (
       result.status === 0 || (result.status === 1 && failed.length > 0)
         ? suiteErrors.join("\n")
-        : `unexpected exit ${result.status}: ${(result.stderr || result.stdout || "").trim().slice(0, 1500)}`
+        : `unexpected exit ${result.status}: ${suiteErrors.join("\n") || (result.stderr || result.stdout || "").trim().slice(0, 1500)}`
     );
     return { failed, total: report.numTotalTests, status: result.status, error };
   } catch {
