@@ -28,12 +28,12 @@ const H = "host.ts";
 const I = "index.ts";
 
 const prefixScan =
-  "  let p = last !== null ? last.prevDep : null;\n  let budget = SCAN;\n  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;\n  }\n";
+  "    let p = last !== null ? last.prevDep : null;\n    let budget = SCAN;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;\n    }\n";
 const displaced = [
   [K, "function claim(s: Node, e: Edge): void {\n  if (s.slot !== null) displace(s);\n", "function claim(s: Node, e: Edge): void {\n"],
 ];
 const firstMiss = [
-  [T, "  const first = s.firstSub;\n  if (first === null) return attach(c, s, last, next);", "  if ((c.flags & Flag.Indexed) === 0) index(c, next);\n  return resolve(c, s, last, next);\n  const first = s.firstSub;\n  if (first === null) return attach(c, s, last, next);"],
+  [T, "  if (first !== null && (c.flags & (Flag.Indexed | Flag.Mixed)) === 0) {\n", "  if ((c.flags & Flag.Indexed) === 0) index(c, next);\n  if (false) {\n"],
 ];
 
 /** variant -> [what it removes, ...edits] */
@@ -41,7 +41,7 @@ export const variants = {
   identity: ["no edit: the same bytes as quant (control for the noise of one cell)"],
   "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "export const SCAN = 8;", "export const SCAN = 1;"]],
   "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "      if (e === null || e.to === c) return e;\n", "      if (e === null) break;\n      if (e.to === c) return e;\n"]],
-  "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "  const p = last;\n"]],
+  "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "    const p = last;\n"]],
   "index-first-miss": ["the first miss indexes at once: no fresh-source, scan or absence steps", ...firstMiss],
   "no-displaced": ["no save/restore of displaced slot cells (nesting unsupported)", ...displaced],
   lean: ["index-first-miss and no-displaced together", ...firstMiss, ...displaced],
