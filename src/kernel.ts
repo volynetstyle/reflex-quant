@@ -886,12 +886,16 @@ export function read(n: Node): unknown {
   if (next !== null && next.from === n) {
     const p = next.pos;
 
-    // The usual hit makes no call, so a loop of reads keeps its values in registers. The others go by `miss`.
+    // The usual hits make no call, so a loop of reads keeps its values in registers. The others go by `miss`.
+    if ((p & Bit.All) === 0) {
+      if (__STATS__) stats.hits++;
+      cursor = next;
+      return n.value;
+    }
     if (
-      (p & Bit.All) === 0 ||
-      ((p & (Bit.Even | Bit.Odd)) === 0 &&
-        n.bound === null &&
-        n.flags < Flag.Stale)
+      (p & (Bit.Even | Bit.Odd)) === 0 &&
+      n.bound === null &&
+      n.flags < Flag.Stale
     ) {
       if (__STATS__) stats.hits++;
       next.pos = p & Bit.Place;
@@ -923,10 +927,12 @@ export function track(n: Node): unknown {
   if (next !== null && next.from === n) {
     const p = next.pos;
 
-    if (
-      (p & Bit.All) === 0 ||
-      ((p & (Bit.Even | Bit.Odd)) === 0 && n.bound === null)
-    ) {
+    if ((p & Bit.All) === 0) {
+      if (__STATS__) stats.hits++;
+      cursor = next;
+      return n.value;
+    }
+    if ((p & (Bit.Even | Bit.Odd)) === 0 && n.bound === null) {
       if (__STATS__) stats.hits++;
       next.pos = p & Bit.Place;
       cursor = next;
