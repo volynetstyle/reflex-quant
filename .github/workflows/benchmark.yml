@@ -17,7 +17,8 @@ name: Benchmark
 #   edge-churn  isolated Edge allocation probe
 #   ablations   D8, P4 and P5 witnesses for the failure-recovery mechanisms
 #   instructions  what a step costs in instructions, loads and stores, for any
-#               number of builds: a dispatch with `instructions` and `rows`
+#               number of builds: a dispatch with `instructions` and `rows`;
+#               with `machine` also where, in the code of the compiler
 #
 # A step of an A/B series is a dispatch with core_only and a baseline: the two
 # Quant builds are timed next to each other, all runtimes are verified, and the
@@ -76,6 +77,11 @@ on:
         description: "With rows: count instructions instead of timing, for these branches or tags (separated by spaces, the reference first)"
         required: false
         default: ""
+      machine:
+        description: "With instructions, for a few rows: also the optimized code, with how often a step executes every instruction"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -120,6 +126,7 @@ jobs:
           REFS: ${{ inputs.instructions }}
           ONLY: ${{ inputs.rows }}
           SUITE: ${{ matrix.suite }}
+          MACHINE: ${{ inputs.machine }}
         run: |
           mkdir -p artifacts
           of=()
@@ -131,6 +138,9 @@ jobs:
           done
           node bench/tools/instructions.mjs --suite "$SUITE" --only "$ONLY" --out "artifacts/instructions-$SUITE.json" "${of[@]}" | tee "artifacts/instructions-$SUITE.md"
           { echo "## $SUITE"; cat "artifacts/instructions-$SUITE.md"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MACHINE" = true ]; then
+            node bench/tools/machine.mjs --suite "$SUITE" --only "$ONLY" --dir artifacts/machine "${of[@]}" | tee "artifacts/machine-$SUITE.md"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
