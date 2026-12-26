@@ -377,8 +377,13 @@ function proceed(n: Node, e: Edge | null): Edge | null {
   return null;
 }
 
-/** `e` has its answer: news may come through it again. */
+/** `e` has its answer: news may come through it again. Without a line that is one store. */
 function open(e: Edge): void {
+  if (e.from.bound === null) e.pos &= ~Bit.Live;
+  else unbar(e);
+}
+
+function unbar(e: Edge): void {
   const p = e.pos;
 
   e.pos = p & ~(Bit.News | Bit.Changed);
@@ -391,7 +396,8 @@ function answer(n: Node, e: Edge): Edge | null {
     shut(e);
     n.flags |= Flag.Stale | Flag.Lost;
   } else open(e);
-  return proceed(n, e);
+  // The one cause it had was this one.
+  return (n.flags & (Flag.Many | Flag.Lost)) === 0 ? null : proceed(n, e);
 }
 
 function unsettled(s: Node): boolean {
