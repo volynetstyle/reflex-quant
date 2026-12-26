@@ -295,7 +295,7 @@ if (process.argv.includes("--validation")) {
     ["reopened-unsaid", ground, "also one that has had news since: a computed over another one"],
     ["reopened-due", ground, "also one that has had news since: a computed over a written signal"],
     ["ask-bare-edge", ground, "a source only the failed run has read wakes the watcher and is not demanded (F3, L3)"],
-    ["bare-stays-bare", demand, "a live watcher demands; a disposed one does not"],
+    ["bare-stays-bare", failed, "the whole committed set is validated before the body runs (P4)"],
     ["no-ask-after-failed-read", failed, "the whole committed set is validated before the body runs (P4)"],
     ["idle-after-failure", ground, "rests on a read that threw, though it is no observation (F2)"],
     ["quiet-disposal", ground, "the disposal of the failed computed is news: its last value answers again (W3)"],
