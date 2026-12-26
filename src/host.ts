@@ -81,16 +81,25 @@ export function run(w: Node): void {
   deliver(w, w.flags);
 }
 
-/** `run` with the watcher's flags already loaded: the drain clears QUEUED in the same store that clears STALE. */
+/**
+ * `run` with the watcher's flags already loaded: the drain clears QUEUED in the same store that clears STALE. Where only
+ * signals have written there is nothing to ask, and with no cleanup to come first the run itself answers them.
+ */
 function deliver(w: Node, flags: Flags): void {
   if (w.fn === null || (flags & Flag.Stale) === 0) {
     w.flags = flags;
     return;
   }
-  w.flags = flags & ~Flag.Stale;
+  if (
+    (flags & (Flag.Due | Flag.Dirty | Flag.Halted)) === Flag.Due &&
+    typeof w.value !== "function"
+  )
+    return exec(w);
+
+  w.flags = flags &= ~Flag.Stale;
 
   try {
-    if ((check(w) & Flag.Dirty) === 0) return;
+    if ((check(w, flags) & Flag.Dirty) === 0) return;
   } catch (error) {
     w.flags |= Flag.Stale;
     throw error;

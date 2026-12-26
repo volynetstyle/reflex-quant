@@ -605,6 +605,26 @@ describe("work of the push and of a validation", () => {
     expect(stats.sweeps).toBe(1);
     expect(stats.checks).toBeLessThan(10 * 100);
   });
+
+  it("the causes of a wide reader are asked in read order, whatever the order of the writes (D1)", () => {
+    const N = 400;
+    const asked: number[] = [];
+    const heads = range(N).map((i) => signal(i));
+    // Each cuts its source off.
+    const middle = heads.map((s, i) => computed(() => (asked.push(i), (read(s) as number) >= 0)));
+    const top = computed(() => middle.filter((c) => read(c)).length);
+    read(top);
+    // Two, a few, as many as are put in order one by one, one more, and so many that they lose their names.
+    const causes = [[300, 2], [9, 380, 41], range(8).map((i) => 7 - i), [50, 10, 399, 20, 40, 30, 0, 60, 5], range(60).map((i) => (i * 149) % N)];
+    let value = N;
+    for (const written of causes) {
+      asked.length = 0;
+      for (const i of written) write(heads[i]!, ++value);
+      expect(read(top)).toBe(N);
+      expect(asked).toEqual([...written].sort((a, b) => a - b));
+    }
+    checkGraph([top, ...middle]);
+  });
 });
 
 describe("work stack at rest", () => {

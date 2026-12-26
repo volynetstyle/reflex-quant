@@ -116,6 +116,8 @@ export const mutants = [
     [K, "  if ((found.pos & Bit.Skipped) === 0) {", "  if (true) {"]],
   ["no-line", "S3: the shut readers of a source are passed by once, not by every later news",
     [K, "  if (passed === SCAN) s.bound = s.firstSub;\n  else if (passed < SCAN && s.bound !== null) return 0;\n", ""]],
+  ["names-as-they-came", "D1: causes with names are asked in read order",
+    [K, "    } else arrange(names);\n", "    }\n"]],
   ["no-names", "a validation goes to its causes, not through all sources",
     [K, "  if ((f & Flag.Lost) !== 0) return;\n", "  n.flags = f | Flag.Lost;\n  return;\n"]],
   ["no-index", "S3: a run whose reads are out of order indexes its sources",

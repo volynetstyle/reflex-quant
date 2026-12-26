@@ -57,6 +57,7 @@ export function edgeCount(nodes: readonly Node[]): number {
  * - every edge is in exactly one deps list and one subs list, of its own ends;
  * - one relation per (source, consumer) pair;
  * - no pass is running, no slot cell is left behind;
+ * - `flags < Stale` is the same as having none of `Pull`;
  * - places never fall along the list of sources, and grow at every edge of a
  *   list that is not loose, as one with an array of causes never is;
  * - the shut edges of a list of subscribers with a line stand behind it;
@@ -82,6 +83,10 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
     check(
       (n.flags & Flag.Busy) === 0,
       `${label}: node ${id(n)} still Flag.Busy`,
+    );
+    check(
+      n.flags >= Flag.Stale === ((n.flags & Flag.Pull) !== 0),
+      `${label}: node ${id(n)} has flags that say something is to be done, and nothing is`,
     );
     check(
       slotOf(n) === null,

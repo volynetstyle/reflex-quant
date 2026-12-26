@@ -12,8 +12,8 @@ export { moveDep as move } from "../../src/graph.ts";
 
 export const name = "quant-internals";
 
-/** The flags `read` tests before it pulls. */
-export const PULL_FLAGS: number = Flag.Pull;
+/** `read` pulls a node whose flags are not below this. */
+export const PULL_FROM: number = Flag.Stale;
 /** What an accepted read leaves of an edge's `pos`: its place and the parity mark. */
 export const ACCEPT_MASK: number = Bit.Place | Bit.Even | Bit.Odd;
 /** One place. */
