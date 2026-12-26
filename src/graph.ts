@@ -27,7 +27,7 @@ export interface Node {
    * them. After a halted validation the edge it stands at: the only one, or the first of the array.
    */
   cause: Edge | Edge[] | null;
-  /** While a reader indexes its sources: this source's edge to it. */
+  /** One of its edges to a reader: to the one that runs and has indexed its sources, or to the one a validation has come down from. */
   slot: Edge | null;
 }
 

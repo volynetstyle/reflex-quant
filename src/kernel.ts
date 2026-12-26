@@ -33,7 +33,7 @@ export { stats } from "./instrumentation";
 let active: Node | null = null;
 /** The place of the run in progress. */
 let cursor: Edge | null = null;
-/** Edges to go on with (mark), to climb back through (verify), slots an indexed run has displaced. */
+/** Edges to go on with (mark, rearm), and cells that others have displaced from the slots (claim, displace). */
 const stack: (Edge | null)[] = new Array<Edge | null>(KEEP).fill(null);
 let top = 0;
 let peak = 0;
@@ -486,7 +486,11 @@ function due(n: Node, f: Flags): boolean {
   return (c.pos & Bit.Changed) !== 0 && !unsettled(c.from);
 }
 
-/** The causes of `root` in read order, each settled before the next; the first that has changed decides (D1). */
+/**
+ * The causes of `root` in read order, each settled before the next; the first that has changed decides (D1). The way back up
+ * is in the nodes: every one but `root` has in its slot the edge the walk has come down by. A node is on one way at most
+ * (C1), and what it had in the slot, the edge to an indexed run above, comes back when the walk leaves it.
+ */
 function verify(root: Node): void {
   const base = top;
   let n = root;
@@ -508,7 +512,8 @@ function verify(root: Node): void {
                 if (__DEV__) throw new Error("Cycle detected");
               } else if (due(s, f)) exec(s);
               else {
-                stack[top++] = e;
+                if (s.slot !== null) displace(s);
+                s.slot = e;
                 n = s;
                 if (
                   f < Flag.Dirty &&
@@ -533,9 +538,9 @@ function verify(root: Node): void {
       }
 
       for (;;) {
-        if (top === base) return trim();
-        e = stack[--top] as Edge;
-        stack[top] = null;
+        if (n === root) return;
+        e = n.slot as Edge;
+        n.slot = top === base ? null : replaced(n);
         n = e.to;
 
         const p: number = e.pos;
@@ -556,21 +561,35 @@ function verify(root: Node): void {
       }
     }
   } catch (error) {
-    unwind(n, e as Edge, base);
+    unwind(root, n, e as Edge, base);
     throw error;
   }
 }
 
 /** The validation has failed at `e`, a source of `n`: every node on the way down stands where it did. */
-function unwind(n: Node, e: Edge, base: number): void {
+function unwind(root: Node, n: Node, e: Edge, base: number): void {
   for (;;) {
     // A node whose run has failed is not asked any more: `fail` has seen to it.
     if ((n.flags & Flag.Asked) !== 0) halt(n, e);
-    if (top === base) return trim();
-    e = stack[--top] as Edge;
-    stack[top] = null;
+    if (n === root) return;
+    e = n.slot as Edge;
+    n.slot = top === base ? null : replaced(n);
     n = e.to;
   }
+}
+
+/** The slot of `s` is needed for a while. What is in it goes to the stack: `replaced`, or the end of the run that is indexed, brings it back. */
+function displace(s: Node): void {
+  stack[top++] = s.slot;
+}
+
+/** What the slot of `n` had before the walk has come down to it, if anything: it is the last on the stack then. */
+function replaced(n: Node): Edge | null {
+  const cell = stack[top - 1] as Edge;
+
+  if (cell.from !== n) return null;
+  stack[--top] = null;
+  return cell;
 }
 
 /** The source of `e` has changed. The run may fail before it reads `e`, so that stays a cause with a name. */
@@ -1261,9 +1280,7 @@ export function index(c: Node, next: Edge | null): void {
 }
 
 function claim(s: Node, e: Edge): void {
-  const cell = s.slot;
-
-  if (cell !== null) stack[top++] = cell;
+  if (s.slot !== null) displace(s);
   s.slot = e;
 }
 

@@ -645,12 +645,13 @@ describe("work stack at rest", () => {
     return { s, end: nodes[n]! };
   }
 
-  it("the end of a deep outermost validation cuts the stack back to KEEP", () => {
+  it("a deep validation leaves the stack alone: its way back up is in the nodes", () => {
     const { s, end } = chain(2000, false);
+    const [length, high] = [stackLength(), stackHighWater()];
     write(s, 1);
     expect(read(end)).toBe(2001);
-    expect(stackLength()).toBe(KEEP);
-    expect(stackHighWater()).toBeGreaterThan(TRIM);
+    expect(stackLength()).toBe(length);
+    expect(stackHighWater()).toBe(high);
     expect(idle()).toBe(true);
   });
 
@@ -659,12 +660,13 @@ describe("work stack at rest", () => {
     const { s, end } = chain(2000, true);
     write(s, 1);
     expect(stackLength()).toBe(KEEP);
+    expect(stackHighWater()).toBeGreaterThan(TRIM);
     expect(read(end)).toBe(2001);
     expect(stackLength()).toBe(KEEP);
   });
 
-  it("a validation no deeper than TRIM leaves the stack as it is", () => {
-    const { s, end } = chain(400, false);
+  it("a mark no deeper than TRIM leaves the stack as it is", () => {
+    const { s, end } = chain(400, true);
     write(s, 1);
     expect(read(end)).toBe(401);
     const length = stackLength();

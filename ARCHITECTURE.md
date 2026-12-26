@@ -90,13 +90,16 @@ field or flag (research/LOG.md, entry 43).
 - `Flag.Loose` says that an execution has left neighbours of a list on one
   place. The list is put in order by the question which of two sources comes
   first, when one is asked, and not by the execution that moved them.
-- An indexed pass owns the slots of its sources. The displaced edges on the
-  work stack restore the slots of an enclosing pass before it resumes.
+- An indexed pass owns the slots of its sources, and a validation those of the
+  nodes it has come down to: the way back up is there. What either of them
+  displaces goes to the work stack, and is restored before the enclosing pass
+  resumes.
 - `Node.cause`, `Node.bound` and `Node.slot` are means of access. They name the
   causes, the first shut edge and a pair's edge, which a walk over the lists
   would find as well; without them the bounds fail and the answers do not.
-- The shared work stack stores an existing `Edge` for each suspended walk or
-  displaced slot. `edge.from` already identifies the displaced source.
+- The shared work stack stores an existing `Edge` for each place a push has to
+  go on from and for each displaced slot. `edge.from` already identifies the
+  displaced source.
 
 These are implementation lemmas of the current construction, not a proof that
 every correct runtime must use this representation.

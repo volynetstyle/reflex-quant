@@ -158,21 +158,25 @@ describe("work stack reclamation", () => {
     },
   );
 
-  it.each([false, true])("reclaims a deep validation (throw: %s)", (throws) => {
+  it.each([false, true])("a deep validation takes nothing: its way back up is in the nodes (throw: %s)", (throws) => {
+    let deepest = -1;
     const { s, end, nodes } = chain(1200, false, (source) => {
       const value = read(source) as number;
+      deepest = stackLength();
       if (throws && value === 1) throw new Error("validation");
       return value;
     });
+    const length = stackLength();
     write(s, 1);
     if (throws) expect(() => read(end)).toThrow("validation");
     else expect(read(end)).toBe(1201);
-    expect(stackLength()).toBe(KEEP);
+    expect(deepest).toBe(length);
+    expect(stackLength()).toBe(length);
     expect(idle()).toBe(true);
     checkGraph(nodes);
     write(s, 2);
     expect(read(end)).toBe(1202);
-    expect(stackLength()).toBe(KEEP);
+    expect(stackLength()).toBe(length);
   });
 
   it("reclaims a deep mark without waiting for any later demand", () => {
@@ -200,7 +204,7 @@ describe("work stack reclamation", () => {
   );
 
   it.each([false, true])(
-    "preserves suspended validation entries across untracked (throw: %s)",
+    "a suspended validation outlives an indexed run below it, which gives all it took back (throw: %s)",
     (throws) => {
       const f = indexed(TRIM + 17, throws ? "throw" : "return");
       let observed = false;
@@ -211,7 +215,7 @@ describe("work stack reclamation", () => {
             // active is null here, but the outer graph walk is suspended.
             if (throws) expect(() => read(f.outer)).toThrow("indexed");
             else read(f.outer);
-            expect(stackLength()).toBeGreaterThan(TRIM);
+            expect(stackLength()).toBe(KEEP);
             observed = true;
           });
         }
