@@ -884,11 +884,20 @@ export function read(n: Node): unknown {
   const next = last === null ? c.firstDep : last.nextDep;
 
   if (next !== null && next.from === n) {
-    if (__STATS__) stats.hits++;
-    // Then the cursor: a read that could not finish has read nothing.
-    if ((next.pos & Bit.All) !== 0) accept(c, next);
-    cursor = next;
-    return n.value;
+    const p = next.pos;
+
+    // The usual hit makes no call, so a loop of reads keeps its values in registers. The others go by `miss`.
+    if (
+      (p & Bit.All) === 0 ||
+      ((p & (Bit.Even | Bit.Odd)) === 0 &&
+        n.bound === null &&
+        n.flags < Flag.Stale)
+    ) {
+      if (__STATS__) stats.hits++;
+      next.pos = p & Bit.Place;
+      cursor = next;
+      return n.value;
+    }
   }
   if (last !== null) {
     if (last.from === n) {
@@ -912,10 +921,17 @@ export function track(n: Node): unknown {
   const next = last === null ? c.firstDep : last.nextDep;
 
   if (next !== null && next.from === n) {
-    if (__STATS__) stats.hits++;
-    if ((next.pos & Bit.All) !== 0) observe(c, next);
-    cursor = next;
-    return n.value;
+    const p = next.pos;
+
+    if (
+      (p & Bit.All) === 0 ||
+      ((p & (Bit.Even | Bit.Odd)) === 0 && n.bound === null)
+    ) {
+      if (__STATS__) stats.hits++;
+      next.pos = p & Bit.Place;
+      cursor = next;
+      return n.value;
+    }
   }
   if (last !== null) {
     if (last.from === n) {
@@ -1031,6 +1047,14 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 // Which edge is it? Cheapest first: an edge is unread if its place is behind the cursor's.
 
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+  if (next !== null && next.from === s) {
+    // A hit after all, with more to settle than its own bits.
+    if (__STATS__) stats.hits++;
+    accept(c, next);
+    // Then the cursor: a read that could not finish has read nothing.
+    cursor = next;
+    return;
+  }
   const first = s.firstSub;
 
   if (first === null) return attach(c, s, last, next);
