@@ -33,7 +33,7 @@ export { stats } from "./instrumentation";
 let active: Node | null = null;
 /** The place of the run in progress. */
 let cursor: Edge | null = null;
-/** Edges to go on with (mark, rearm), and cells that others have displaced from the slots (claim, displace). */
+/** Edges to go on with (mark, rearm), and cells that others have displaced from the slots: indexed runs, on top of a null each, and validations. */
 const stack: (Edge | null)[] = new Array<Edge | null>(KEEP).fill(null);
 let top = 0;
 let peak = 0;
@@ -53,6 +53,9 @@ export function stackHighWater(): number {
 }
 export function stackLength(): number {
   return stack.length;
+}
+export function missedLength(): number {
+  return missed.length;
 }
 function trim(): void {
   if (stack.length > TRIM && top === 0) {
@@ -728,8 +731,6 @@ export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
 export function exec(n: Node): void {
   const prev = active;
   const prevCursor = cursor;
-  const base = top;
-  const mine = misses;
 
   if (__STATS__) stats.runs++;
   n.flags = (n.flags & ~(Flag.Before | Flag.Dirty | Flag.Asked)) | Flag.Busy;
@@ -744,7 +745,7 @@ export function exec(n: Node): void {
 
     active = prev;
     cursor = prevCursor;
-    fail(n, base, mine, last);
+    fail(n, last);
     throw error;
   }
   const last = cursor as Edge | null;
@@ -754,45 +755,63 @@ export function exec(n: Node): void {
 
   const f = n.flags;
 
-  if ((f & Flag.Indexed) !== 0) unindex(n, base);
-  if (misses !== mine) forget(mine);
-  if (n.fn === null) gone(n);
-  else {
-    if ((last === null ? n.firstDep : last.nextDep) !== null) cutDeps(n, last);
-    n.flags = (f & Flag.Kind) ^ Flag.Odd;
-  }
-  // A watcher disposed in its own run: the cleanup it returned is dropped (W3).
-  if (!Object.is(value, n.value) && (n.fn !== null || (f & Flag.Watch) === 0)) {
-    n.value = value;
-
-    // To every reader of the old value: it has changed.
-    for (let e = n.firstSub; e !== null; e = e.nextSub) {
-      if (__STATS__) stats.touched++;
-      e.pos |= Bit.Changed;
-    }
-  }
-  if ((f & (Flag.Stale | Flag.Many)) !== 0 && n.fn !== null) rest(n, f);
+  // One question for all that is rare (`finish`), and nothing of it is kept in a register during the run.
+  if ((f & Flag.After) !== 0 || n.fn === null) return finish(n, value, last);
+  if ((last === null ? n.firstDep : last.nextDep) !== null) cutDeps(n, last);
+  n.flags = (f & Flag.Kind) ^ Flag.Odd;
+  if (!Object.is(value, n.value)) commit(n, value);
 }
 
-function forget(mine: number): void {
-  while (misses !== mine) missed[--misses] = null;
+/** The new value, and to every reader of the old one: it has changed. */
+function commit(n: Node, value: unknown): void {
+  n.value = value;
+
+  for (let e = n.firstSub; e !== null; e = e.nextSub) {
+    if (__STATS__) stats.touched++;
+    e.pos |= Bit.Changed;
+  }
+}
+
+/** The end of a run that went well, and has indexed its sources, had a read that threw, got news, or was the last one. */
+function finish(n: Node, value: unknown, last: Edge | null): void {
+  const f = n.flags;
+  const live = n.fn !== null;
+
+  if ((f & Flag.Indexed) !== 0) unindex(n);
+  if ((f & Flag.Missed) !== 0) forget(n);
+  if (live) {
+    if ((last === null ? n.firstDep : last.nextDep) !== null) cutDeps(n, last);
+    n.flags = (f & Flag.Kind) ^ Flag.Odd;
+  } else gone(n);
+  // A watcher disposed in its own run: the cleanup it returned is dropped (W3).
+  if ((live || (f & Flag.Watch) === 0) && !Object.is(value, n.value))
+    commit(n, value);
+  if (live && (f & (Flag.Stale | Flag.Many)) !== 0) rest(n, f);
+}
+
+/** The reads of `n` that threw are the last ones in `missed`: a run inside has taken its own away. */
+function forget(n: Node): void {
+  while (misses !== 0 && missed[misses - 1]!.to === n) missed[--misses] = null;
+  if (misses === 0 && missed.length > TRIM) missed.length = KEEP;
 }
 
 /**
  * The run stays as it stopped. What it rests on: the sources it has read, a read that threw included; if it had read
  * none, those of the last run that went well. Only from the end of the failure on: what came before is no reason to try again.
  */
-function fail(n: Node, base: number, mine: number, last: Edge | null): void {
-  if ((n.flags & Flag.Indexed) !== 0) unindex(n, base);
+function fail(n: Node, last: Edge | null): void {
+  if ((n.flags & Flag.Indexed) !== 0) unindex(n);
   if (n.fn === null) {
-    forget(mine);
+    forget(n);
     return gone(n);
   }
   const was = n.flags;
   const bare = born(was);
   let waste = 0;
   let over = false;
+  let mine = misses;
 
+  while (mine !== 0 && missed[mine - 1]!.to === n) mine--;
   for (let i = mine; i < misses; i++) {
     const e = missed[i]!;
     const next = last === null ? n.firstDep : last.nextDep;
@@ -810,7 +829,7 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
       name(n, e);
     }
   }
-  forget(mine);
+  forget(n);
 
   // What the attempt before had read, and this one has not.
   for (
@@ -847,7 +866,15 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
     } else if (waste !== 0) sweep(n.cause as Edge[], waste);
   }
   n.flags =
-    (f & ~(Flag.Busy | Flag.Stale | Flag.Void | Flag.Quiet | Flag.Mixed)) |
+    (f &
+      ~(
+        Flag.Busy |
+        Flag.Stale |
+        Flag.Void |
+        Flag.Quiet |
+        Flag.Mixed |
+        Flag.Missed
+      )) |
     Flag.Dirty |
     Flag.Fell |
     (last === null ? Flag.Void : 0);
@@ -1021,6 +1048,7 @@ function lose(c: Node, s: Node): void {
     shut(e);
   } else open(e);
   missed[misses++] = e;
+  c.flags |= Flag.Missed;
 }
 
 /** `e` has been read, and its bits say what was before. */
@@ -1261,6 +1289,7 @@ function skip(c: Node, last: Edge | null, next: Edge, e: Edge): void {
 export function index(c: Node, next: Edge | null): void {
   if (__STATS__) stats.indexes++;
   c.flags |= Flag.Indexed;
+  stack[top++] = null;
 
   let place = 0;
   let e = c.firstDep;
@@ -1284,15 +1313,16 @@ function claim(s: Node, e: Edge): void {
   s.slot = e;
 }
 
-function unindex(n: Node, base: number): void {
+export function unindex(n: Node): void {
   n.flags &= ~Flag.Indexed;
   for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.slot = null;
 
-  while (top > base) {
-    const cell = stack[--top] as Edge;
+  // The cells it has displaced, down to the null of `index`.
+  for (;;) {
+    const cell = stack[--top];
 
+    if (cell === null) return trim();
     stack[top] = null;
-    cell.from.slot = cell;
+    cell!.from.slot = cell!;
   }
-  trim();
 }

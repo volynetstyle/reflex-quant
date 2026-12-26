@@ -19,7 +19,7 @@ const signal = (value: number) => createNode(null, value, 0);
 const computed = (fn: () => unknown) => createNode(fn, undefined, Flag.Dirty);
 
 describe("displaced slot cells", () => {
-  it("uses one stack slot per displaced edge at three increasing widths", () => {
+  it("uses one stack slot per displaced edge, and one for every indexed run, at three increasing widths", () => {
     for (const width of [300, 400, 500]) {
       const sources = Array.from({ length: width }, (_, i) => signal(i));
       let child: Node | null = null;
@@ -30,7 +30,7 @@ describe("displaced slot cells", () => {
           for (const s of sources) sum += read(s) as number;
           index(c, null);
           if (below !== null) sum += read(below) as number;
-          else expect(stackLength()).toBe(2 * width);
+          else expect(stackLength()).toBe(2 * width + 3);
           return sum;
         });
         child = c;

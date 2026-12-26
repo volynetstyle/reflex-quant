@@ -114,11 +114,15 @@ export const enum Flag {
   Indexed = 1 << 17,
   /** Reads of the run in progress are out of order: ask the sources first which edge it is. */
   Mixed = 1 << 18,
+  /** A read of the run in progress has thrown. */
+  Missed = 1 << 19,
   Active = Busy | Asked,
   Pending = Stale | Dirty | Halted,
   Pull = Pending | Active,
   /** What the beginning of a question takes off. */
   Before = Stale | Halted | Due | Quiet | Ajar,
+  /** The end of a run has more to do than to commit. */
+  After = Stale | Many | Indexed | Missed,
   AutoQueued = Auto | Queued,
 }
 
