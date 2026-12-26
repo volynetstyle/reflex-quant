@@ -879,8 +879,9 @@ export function read(n: Node): unknown {
 
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
-    cursor = next;
+    // Then the cursor: a read that could not finish has read nothing.
     if ((next.pos & Bit.All) !== 0) accept(c, next);
+    cursor = next;
     return n.value;
   }
   if (last !== null) {
@@ -906,8 +907,8 @@ export function track(n: Node): unknown {
 
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
-    cursor = next;
     if ((next.pos & Bit.All) !== 0) observe(c, next);
+    cursor = next;
     return n.value;
   }
   if (last !== null) {
@@ -1013,12 +1014,12 @@ function link(c: Node, s: Node, last: Edge | null, next: Edge | null): Edge {
 function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   const e = link(c, s, last, next);
 
-  cursor = e;
   if ((s.flags & Flag.Pending) !== 0 && (s.flags & Flag.Active) === 0) {
     e.pos |= Bit.News;
     shut(e);
     arrive(c);
   }
+  cursor = e;
 }
 
 // Which edge is it? Cheapest first: an edge is unread if its place is behind the cursor's.
@@ -1130,8 +1131,8 @@ function alien(first: Edge, c: Node): boolean {
 /** An unread edge behind `next` is read now. */
 function take(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   if (e !== next) moveDep(c, e, last, next);
-  cursor = e;
   if ((e.pos & Bit.All) !== 0) accept(c, e);
+  cursor = e;
 }
 
 /**
