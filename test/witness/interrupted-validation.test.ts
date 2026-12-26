@@ -95,9 +95,9 @@ describe("Interrupted validation representation", () => {
     "consumes overlapping pending flags after a causal push (direct %s)",
     (direct) => {
       const chain = interruptedChain();
-      expect(chain.node.flags & ~Flag.Kind).toBe(Flag.Halted);
+      expect(chain.node.flags & ~Flag.Rest).toBe(Flag.Halted);
       expect(() => compute(chain.root)).toThrow(chain.failure);
-      expect(chain.node.flags & ~Flag.Kind).toBe(Flag.Halted);
+      expect(chain.node.flags & ~Flag.Rest).toBe(Flag.Halted);
       chain.repair();
       if (direct) set(chain.direct, 1);
       else set(chain.source, 2);
@@ -110,18 +110,18 @@ describe("Interrupted validation representation", () => {
       );
       expect(compute(chain.root)).toBe(direct ? 1 : 0);
       expect(chain.counts()).toEqual([4, direct ? 2 : 1]);
-      expect(chain.node.flags & ~Flag.Kind).toBe(0);
+      expect(chain.node.flags & ~Flag.Rest).toBe(0);
     },
   );
 
   it("clears interrupted validation on disposal", () => {
     const chain = interruptedChain();
-    expect(chain.node.flags & ~Flag.Kind).toBe(Flag.Halted);
+    expect(chain.node.flags & ~Flag.Rest).toBe(Flag.Halted);
     dispose(chain.root);
     set(chain.source, 2);
     expect(compute(chain.root)).toBe(0);
     expect(chain.counts()).toEqual([2, 1]);
-    expect(chain.node.flags & ~Flag.Kind).toBe(0);
+    expect(chain.node.flags & ~Flag.Rest).toBe(0);
   });
 
   it("validates again after a write during the interrupted validation", () => {

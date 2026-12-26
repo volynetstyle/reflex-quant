@@ -88,7 +88,7 @@ export function write(s: Node, value: unknown): boolean {
     const p = e.pos;
 
     if ((p & Bit.Shut) !== 0) {
-      if ((passed = pass(s, passed)) === 0) break;
+      if ((passed = pass(e, passed)) < 0) break;
       continue;
     }
     if (__STATS__) stats.marks++;
@@ -113,15 +113,32 @@ export function write(s: Node, value: unknown): boolean {
 }
 
 /**
- * One more shut edge among the readers of `s` that news goes to. 0: there was a line, so the rest is shut too. Where they
- * are many the line is drawn, before the first: at the end all of them are shut.
+ * News comes to `e`, which has some already. How many shut edges have been passed by so far? -1: there was a line, so the
+ * rest is shut too. Where they are many the line is drawn, before the first: at the end all of them are shut.
  */
-function pass(s: Node, passed: number): number {
+function pass(e: Edge, passed: number): number {
+  const s = e.from;
+
+  if ((s.flags & Flag.Fresh) !== 0) {
+    if (__STATS__) stats.touched++;
+    e.pos |= Bit.Changed;
+  }
+  if ((e.pos & Bit.Shut) === 0) return passed;
   if (__STATS__) stats.passed++;
 
   if (passed === SCAN) s.bound = s.firstSub;
-  else if (passed < SCAN && s.bound !== null) return 0;
+  else if (passed < SCAN && s.bound !== null) return -1;
   return passed + 1;
+}
+
+/** Has the source of `e` changed since its reader read it? The source is settled: with more news it is asked first. */
+function moved(e: Edge): boolean {
+  const p = e.pos;
+
+  return (
+    (p & Bit.Changed) !== 0 ||
+    ((p & Bit.News) !== 0 && (e.from.flags & Flag.Fresh) !== 0)
+  );
 }
 
 /** `n` has news: its open edges carry it on, and are shut. */
@@ -133,7 +150,15 @@ function tell(n: Node): void {
 
 /** Is there an open edge at all? Where the open ones stand first, all of them will be shut now. */
 function line(n: Node, first: Edge): boolean {
-  if (n.bound === null) return true;
+  let e = n.bound;
+
+  if (e === null) return true;
+  // Those behind the line will not be passed by.
+  if ((n.flags & Flag.Fresh) !== 0)
+    for (; e !== null; e = e.nextSub) {
+      if (__STATS__) stats.touched++;
+      e.pos |= Bit.Changed;
+    }
   if ((first.pos & Bit.Shut) !== 0) return false;
   n.bound = first;
   return true;
@@ -151,12 +176,15 @@ function mark(first: Edge): void {
 
   for (;;) {
     while (e !== null) {
-      const p: number = e.pos;
+      let p: number = e.pos;
 
-      if ((p & Bit.Shut) !== 0) {
-        if ((passed = pass(e.from, passed)) === 0) break;
-        e = e.nextSub;
-        continue;
+      if ((p & (Bit.News | Bit.Shut)) !== 0) {
+        if ((passed = pass(e, passed)) < 0) break;
+        p = e.pos;
+        if ((p & Bit.Shut) !== 0) {
+          e = e.nextSub;
+          continue;
+        }
       }
       if (__STATS__) stats.marks++;
       e.pos = p | Bit.News | Bit.Shut;
@@ -205,7 +233,10 @@ function mark(first: Edge): void {
 
 /** `heard`, and before it the second cause of a computed with few sources (see `name`), whose readers have heard of the first. */
 function second(n: Node, e: Edge, p: number, f: Flags): boolean {
-  if ((f & ~Flag.Odd) !== Flag.Stale || n.lastDep!.pos >= 2 * Bit.Crowd)
+  if (
+    (f & ~(Flag.Odd | Flag.Fresh)) !== Flag.Stale ||
+    n.lastDep!.pos >= 2 * Bit.Crowd
+  )
     return heard(n, e, p, f);
   n.flags = f | Flag.Lost | Flag.Quiet;
   return false;
@@ -237,7 +268,7 @@ function heard(n: Node, e: Edge, p: number, f: Flags): boolean {
     (Flag.Stale | Flag.Lost)
   )
     f |= Flag.Quiet;
-  n.flags = (f & ~Flag.Ajar) | Flag.Stale;
+  n.flags = (f & ~(Flag.Ajar | Flag.Fresh)) | Flag.Stale;
   return true;
 }
 
@@ -443,7 +474,7 @@ function pull(n: Node): void {
 
       if ((c.pos & Bit.News) !== 0 && (c.from.flags & Flag.Pull) === 0) {
         // Its one cause has settled unchanged: nothing to walk.
-        n.flags = f ^ Flag.Stale;
+        n.flags = f & Flag.Kind;
         return open(c);
       }
     }
@@ -458,7 +489,7 @@ function due(n: Node, f: Flags): boolean {
 
   const c = n.cause as Edge;
 
-  return (c.pos & Bit.Changed) !== 0 && !unsettled(c.from);
+  return moved(c) && !unsettled(c.from);
 }
 
 /** The causes of `root` in read order, each settled before the next; the first that has changed decides (D1). */
@@ -474,7 +505,7 @@ function verify(root: Node): void {
           if (__STATS__) stats.checks++;
 
           // A source that has changed and has news again is asked first: it may throw (D1).
-          if ((e.pos & Bit.Changed) === 0 || unsettled(e.from)) {
+          if (!moved(e) || unsettled(e.from)) {
             const s: Node = e.from;
             const f = s.flags;
 
@@ -490,13 +521,13 @@ function verify(root: Node): void {
                   ((s.cause as Edge).pos & Bit.News) !== 0
                 ) {
                   // One cause: `begin`, spelled out.
-                  s.flags = f ^ (Flag.Stale | Flag.Asked);
+                  s.flags = (f & Flag.Kind) | Flag.Asked;
                   e = s.cause as Edge;
                 } else e = begin(s);
                 continue;
               }
             }
-            if ((e.pos & Bit.Changed) === 0) {
+            if (!moved(e)) {
               e = answer(n, e);
               continue;
             }
@@ -513,9 +544,7 @@ function verify(root: Node): void {
         stack[top] = null;
         n = e.to;
 
-        const p: number = e.pos;
-
-        if ((p & Bit.Changed) !== 0) decided(n, e);
+        if (moved(e)) decided(n, e);
         else if (
           (n.flags & ~Flag.Kind) === Flag.Asked &&
           !unsettled(e.from) &&
@@ -620,7 +649,7 @@ export function check(w: Node): Flags {
     // One source, known to have changed.
     const c = w.cause as Edge | null;
 
-    if (c !== null && (c.pos & Bit.Changed) !== 0 && !unsettled(c.from)) {
+    if (c !== null && moved(c) && !unsettled(c.from)) {
       if (__STATS__) stats.checks++;
       open(c);
       return (w.flags = (before & Flag.Kind) | Flag.Dirty);
@@ -645,7 +674,7 @@ export function check(w: Node): Flags {
           pull(s);
           if (w.fn === null) return 0;
         }
-        if ((e.pos & Bit.Changed) !== 0) w.flags |= Flag.Dirty;
+        if (moved(e)) w.flags |= Flag.Dirty;
         e = answer(w, e);
       }
     } catch (error) {
@@ -724,12 +753,7 @@ export function exec(n: Node): void {
   // A watcher disposed in its own run: the cleanup it returned is dropped (W3).
   if (!Object.is(value, n.value) && (n.fn !== null || (f & Flag.Watch) === 0)) {
     n.value = value;
-
-    // To every reader of the old value: it has changed.
-    for (let e = n.firstSub; e !== null; e = e.nextSub) {
-      if (__STATS__) stats.touched++;
-      e.pos |= Bit.Changed;
-    }
+    if (n.firstSub !== null) n.flags |= Flag.Fresh;
   }
   if ((f & (Flag.Stale | Flag.Many)) !== 0 && n.fn !== null) rest(n, f);
 }
@@ -865,9 +889,11 @@ export function dispose(n: Node): void {
 
 /** Disposed, and no question to it is in progress. */
 function gone(n: Node): void {
+  const f = n.flags;
+
   cutDeps(n, null);
   n.cause = null;
-  n.flags &= Flag.Kind;
+  n.flags = f < Flag.Stale ? f : f & Flag.Kind;
 }
 
 // --------------------------------------------------------------- reads

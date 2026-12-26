@@ -1,5 +1,5 @@
 // Node, edge and the intrusive lists.
-// Nine fields a node, seven an edge. No versions and no clock: a source that changes says so on the
+// Nine fields a node, seven an edge. No versions and no clock: a source that changes says so on itself, or on the
 // edges to its readers, and what is left of a moment is the place of an edge in its reader's list.
 import { stats } from "./instrumentation";
 
@@ -45,7 +45,7 @@ export interface Edge {
 export const enum Bit {
   /** The source has news, and the question about it has no answer yet. */
   News = 1,
-  /** The source has changed since its reader read it. */
+  /** The source has changed since its reader read it (see also Flag.Fresh). */
   Changed = 2,
   /** Nothing more is sent through. */
   Shut = 4,
@@ -87,22 +87,28 @@ export const enum Flag {
   Odd = 1 << 3,
   Kind = Watch | Auto | Queued | Odd,
   /**
+   * The last run of a computed has changed its value, and there has been no news since: every edge that still has news belongs
+   * to a reader of the old value. The next news writes this on those edges (`pass`, `line`), since from then on all have some.
+   */
+  Fresh = 1 << 4,
+  Rest = Kind | Fresh,
+  /**
    * There is a cause to look at. While a question to the node is in progress: news has come during it. On a node
    * whose question has failed: news of what the failure rests on (D7, D8).
    */
-  Stale = 1 << 4,
+  Stale = 1 << 5,
   /** A run is owed, whatever the sources say (F1, F4). */
-  Dirty = 1 << 5,
+  Dirty = 1 << 6,
   /** A run is on the stack. */
-  Busy = 1 << 6,
+  Busy = 1 << 7,
   /** A validation is on the stack. */
-  Asked = 1 << 7,
+  Asked = 1 << 8,
   /** The last validation has failed, and stands where it did. */
-  Halted = 1 << 8,
+  Halted = 1 << 9,
   /** The last run has failed. */
-  Fell = 1 << 9,
+  Fell = 1 << 10,
   /** It had read nothing: it rests on the sources of the last run that went well. */
-  Void = 1 << 10,
+  Void = 1 << 18,
   /** `cause` is an array. */
   Many = 1 << 11,
   /** The causes have no names: look through the sources. */
@@ -121,7 +127,7 @@ export const enum Flag {
   Pending = Stale | Dirty | Halted,
   Pull = Pending | Active,
   /** What the beginning of a question takes off. */
-  Before = Stale | Halted | Due | Quiet | Ajar,
+  Before = Fresh | Stale | Halted | Due | Quiet | Ajar,
   AutoQueued = Auto | Queued,
 }
 

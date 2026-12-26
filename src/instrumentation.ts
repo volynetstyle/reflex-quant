@@ -25,6 +25,6 @@ export const stats = {
   moved: 0,
   /** Shut edges opened for a watcher or computed that failed before its first read (D7). */
   rearmed: 0,
-  /** Edges told by a commit that their source has changed. */
+  /** Edges told by the next news that their source had changed before it. */
   touched: 0,
 };
