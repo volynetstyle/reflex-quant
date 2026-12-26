@@ -77,3 +77,22 @@ it("a source that has changed and has news again is asked before its change deci
   expect(() => compute(top)).toThrow("c");
   expect(runs).toBe(1);
 });
+
+it("it is asked before its change decides also where it is the first of several causes (D1)", () => {
+  const s = signal(0);
+  const t = signal(0);
+  const c = computed(() => {
+    if (read(s) === 2) throw new Error("c");
+    return read(s);
+  });
+  const d = computed(() => read(t));
+  let runs = 0;
+  const top = computed(() => (runs++, compute(c) + compute(d)));
+  expect(compute(top)).toBe(0);
+  set(s, 1);
+  set(t, 1);
+  expect(compute(c)).toBe(1);
+  set(s, 2);
+  expect(() => compute(top)).toThrow("c");
+  expect(runs).toBe(1);
+});
