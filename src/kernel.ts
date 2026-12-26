@@ -323,6 +323,21 @@ function sweep(names: Names, waste: number): void {
 
 const later = (a: Edge, b: Edge): number => b.pos - a.pos;
 
+/** The first in read order comes last. Where they are few the engine's sort costs more than the whole question. */
+function arrange(names: Names): void {
+  if (names.length > SCAN) {
+    names.sort(later);
+    return;
+  }
+  for (let i = 1; i < names.length; i++) {
+    const e = names[i]!;
+    let k = i;
+
+    for (; k !== 0 && names[k - 1]!.pos < e.pos; k--) names[k] = names[k - 1]!;
+    names[k] = e;
+  }
+}
+
 /** A validation of `n` begins: the first cause in read order. */
 function begin(n: Node): Edge | null {
   let f = n.flags;
@@ -334,7 +349,7 @@ function begin(n: Node): Edge | null {
     if (names.length > SCAN && few(n, names.length << 2)) {
       n.cause = null;
       f ^= Flag.Many | Flag.Lost;
-    } else names.sort(later);
+    } else arrange(names);
   } else if ((f & Flag.Halted) !== 0) shut(n.cause as Edge);
   n.flags = (f & ~Flag.Before) | Flag.Asked;
 
