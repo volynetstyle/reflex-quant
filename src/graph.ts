@@ -271,7 +271,7 @@ export function order(c: Node): number {
 }
 
 /** The place behind `last`, the last edge of `c`. */
-export function behind(c: Node, last: Edge | null): number {
+function behind(c: Node, last: Edge | null): number {
   if (last === null) return Bit.Unit;
   if (last.pos >= Bit.Max) order(c);
   return (last.pos & Bit.Place) + Bit.Unit;

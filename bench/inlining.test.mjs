@@ -11,16 +11,25 @@
 // inlining there after --max-inlined-bytecode-size-cumulative (920 in V8
 // 12-14). A version of the pair 48 bytes larger pushed `pull` out of a step
 // that writes and then demands (research/LOG.md, "D1: a write waits its turn").
-// The kernel without versions keeps the readers' shut edges in the push, so its
-// pair is larger (704 against 520 bytes): each stays under the limit for one
-// function, and the rest of the 920 still holds `pull` and `due`.
+// The kernel without versions keeps the readers' shut edges in the push, and has
+// that in functions of their own: each of the two stays under the limit for one,
+// and the rest of the 920 still holds `pull` and `due`.
 //
-// A run whose reads are out of order goes the whole way from `track` to
-// `moveDep` for every read, and V8 puts all of it into the function that reads
-// while the sum stays under the same 920. With 1015 bytes it chose anew in every
-// process what to leave out: long-reorder was 1.2 in two processes of three and
-// 0.97 in the third, and 0.94 in all of them with a larger limit (CI run
-// 51985382498). What such a run does once belongs in a function of its own.
+// The function that reads gets `track` or `read`, if there is room: V8 counts
+// what it has put into them already, and the first runs of a reader, which make
+// its edges, decide about that. With the search for an edge in it `track` came to
+// 945 bytes: a loop of a thousand reads made a thousand calls, 1.44 of the
+// instructions of 1.5.1 (topo.sum-dashboard, CI run 51999014840). So what a first
+// run needs is one function (`search`), longer than the limit for one, and there is
+// a call to it at most. What it needs in turn goes into it while the sum stays
+// under the 920.
+//
+// A run whose reads are out of order comes through `miss` for every read, and all
+// of that has to fit into the reader. With a call to it reverse-8 was 1.18 and
+// shared-chaotic 1.16 of the kernel that had no such call (CI run 52003123780).
+// With 1015 bytes V8 chose anew in every process what to leave out: long-reorder
+// was 1.2 in two processes of three and 0.97 in the third, and 0.94 in all of them
+// with a larger limit (CI run 51985382498).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -42,9 +51,18 @@ const src = process.env.QUANT_SRC
 const BUDGET = 420;
 /** Bytecode bytes `write` and `mark` may use together. */
 const PUSH_BUDGET = 720;
-/** What a read out of order goes through, and the bytecode bytes of all of it. */
-const REORDER = ["track", "miss", "resolve", "locate", "take", "moveDep"];
+/** What a usual read may bring along, and the bytecode bytes of all of it. */
+const READ = ["track", "accept", "unsettled", "born", "miss"];
+const READ_BUDGET = 500;
+/** What a read out of order goes through. */
+const REORDER = ["track", "miss", "resolve", "locate", "take", "moveDep", "accept", "unsettled", "born"];
 const REORDER_BUDGET = 880;
+/** V8's limit for one function: `search` stays above. */
+const LIMIT = 460;
+/** What `search` needs for an edge it finds, and for one it makes. */
+const FOUND = ["locate", "moveDep", "accept", "unsettled", "born"];
+const MADE = ["attach", "link", "unsettled", "born"];
+const SEARCH_BUDGET = 700;
 /** What a demand of a computed goes through, down to the run. */
 const DEMAND = ["demand", "pull", "verify", "ask", "after", "answer", "unsettled", "open", "decided", "exec"];
 
@@ -154,13 +172,24 @@ test("the way of a demand down to the run", (t) =>
     t.diagnostic(`${DEMAND.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sizes.reduce((a, b) => a + b, 0)}`);
   }));
 
-test("a read out of order fits into the function that reads", (t) =>
-  traced((_run, size) => {
-    const sizes = REORDER.map(size);
-    const sum = sizes.reduce((a, b) => a + b, 0);
-    const said = `${REORDER.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sum} of ${REORDER_BUDGET}`;
-    t.diagnostic(said);
-    assert.ok(sum <= REORDER_BUDGET, `bytes of bytecode: ${said}`);
+test("a read fits into the function that reads, the search for its edge does not", (t) =>
+  traced((run, size) => {
+    const within = (names, budget) => {
+      const sizes = names.map(size);
+      const sum = sizes.reduce((a, b) => a + b, 0);
+      const said = `${names.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sum} of ${budget}`;
+      t.diagnostic(said);
+      assert.ok(sum <= budget, `bytes of bytecode: ${said}`);
+    };
+    within(READ, READ_BUDGET);
+    within(REORDER, REORDER_BUDGET);
+    within(FOUND, SEARCH_BUDGET);
+    within(MADE, SEARCH_BUDGET);
+
+    const search = size("search");
+    t.diagnostic(`search ${search}, more than ${LIMIT}`);
+    assert.ok(search > LIMIT, `search is ${search} bytes of bytecode: V8 may put it into the reader`);
+    assert.doesNotMatch(run(["--trace-turbo-inlining"]), /Inlining [^<]*<SharedFunctionInfo search>\} into/);
   }, strides));
 
 test("write and mark leave room for a demand in the same step", (t) =>
