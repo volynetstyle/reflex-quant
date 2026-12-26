@@ -305,6 +305,7 @@ if (process.argv.includes("--validation")) {
     ["self-dispose-keeps-cleanup", semantics, "a watcher disposing itself keeps no cleanup from that run"],
     ["construction-commits", semantics, "a failed first run leaves no live watcher and no relation"],
     ["places-tie", places, "in a run that asks the sources which edge it is, with all of them on one place (0 other readers)"],
+    ["places-tie-thrown", places, "a read that threw is a part of the failure, although its edge shares a place with the cursor's (D7)"],
     ["places-overflow", places, "a new source after the last one (gap 128)"],
     ["places-overflow-in-run", places, "in a run that asks the sources which edge it is, with all of them on one place (0 other readers)"],
     ["places-overflow-in-index", places, "in a run that asks the sources which edge it is, with all of them on one place (10 other readers)"],

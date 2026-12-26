@@ -177,19 +177,23 @@ describe("which of two sources comes first, after a run that has moved them", ()
     const reads = [() => read(a), () => compute(b), () => read(x)];
     // The other way round x and b move behind `at` and take its place. Then b comes first, and the cursor stands on that place.
     const orders = [[0, 1, 2], [2, 1, 0], [1]];
-    const c = computed(() => orders[read(at)]!.reduce((sum, i) => sum + reads[i]!(), 0));
+    let broken = false;
+    const c = computed(() => {
+      const order = orders[read(at)]!;
+      // From inside: as a second cause of this run the news would have put the list in order.
+      if (order.length === 1 && !broken) {
+        broken = true;
+        set(under, -1);
+      }
+      return order.reduce((sum, i) => sum + reads[i]!(), 0);
+    });
     let runs = 0;
     effect(() => {
       compute(c);
       runs++;
     });
     set(at, 1);
-    expect(() =>
-      batch(() => {
-        set(under, -1);
-        set(at, 2);
-      }),
-    ).toThrow("b");
+    expect(() => set(at, 2)).toThrow("b");
     expect(runs).toBe(1);
     set(under, 0);
     expect(runs).toBe(2);
