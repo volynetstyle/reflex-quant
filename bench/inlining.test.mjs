@@ -62,8 +62,28 @@ for (let i = 0; i < 100000; i++) {
 }
 `;
 
-/** Builds the kernel and hands `use` a runner of the driver under V8 flags. */
-async function traced(use) {
+// Two readers of the same sources, in another order in every second run: neither
+// the next edges nor the last ones answer, and nothing proves the edge absent, so
+// the run goes to the sources.
+const strides = (bundle) => `
+import * as q from ${JSON.stringify(pathToFileURL(bundle).href)};
+const turn = q.signal(0);
+const sources = Array.from({ length: 64 }, (_, i) => q.signal(i));
+const sum = () => {
+  const stride = q.readSignal(turn) % 2 === 0 ? 1 : 37;
+  let total = 0;
+  for (let i = 0; i < 64; i++) total += q.readSignal(sources[(i * stride) % 64]);
+  return total;
+};
+const readers = [q.computed(sum), q.computed(sum)];
+for (let i = 0; i < 100; i++) {
+  q.set(turn, i);
+  for (const reader of readers) q.compute(reader);
+}
+`;
+
+/** Builds the kernel and hands `use` a runner of `program` under V8 flags. */
+async function traced(use, program = driver) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "quant-inlining-"));
   try {
     const bundle = path.join(dir, "quant.mjs");
@@ -81,7 +101,7 @@ async function traced(use) {
       logLevel: "warning",
     });
     const main = path.join(dir, "driver.mjs");
-    writeFileSync(main, driver(bundle));
+    writeFileSync(main, program(bundle));
     const run = (flags) => {
       const r = spawnSync(process.execPath, [...flags, main], {
         encoding: "utf8",
@@ -133,7 +153,7 @@ test("a read out of order fits into the function that reads", () =>
       sum <= REORDER_BUDGET,
       `${REORDER.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sum} bytes of bytecode; budget ${REORDER_BUDGET}`,
     );
-  }));
+  }, strides));
 
 test("write and mark leave room for a demand in the same step", () =>
   traced((_run, size) => {
