@@ -461,6 +461,17 @@ function due(n: Node, f: Flags): boolean {
   return (c.pos & Bit.Changed) !== 0 && !unsettled(c.from);
 }
 
+/** Is there nothing to look for below `s`? It runs if that is clear already. */
+function ran(s: Node, f: Flags): boolean {
+  if ((f & Flag.Active) !== 0) {
+    if (__DEV__) throw new Error("Cycle detected");
+    return true;
+  }
+  if (!due(s, f)) return false;
+  exec(s);
+  return true;
+}
+
 /** The causes of `root` in read order, each settled before the next; the first that has changed decides (D1). */
 function verify(root: Node): void {
   const base = top;
@@ -479,20 +490,21 @@ function verify(root: Node): void {
             const f = s.flags;
 
             if ((f & Flag.Pull) !== 0) {
-              if ((f & Flag.Active) !== 0) {
-                if (__DEV__) throw new Error("Cycle detected");
-              } else if (due(s, f)) exec(s);
-              else {
+              if (
+                f < Flag.Dirty &&
+                ((s.cause as Edge).pos & (Bit.News | Bit.Changed)) === Bit.News
+              ) {
+                // One cause, and only its source can tell: `begin`, spelled out.
                 stack[top++] = e;
                 n = s;
-                if (
-                  f < Flag.Dirty &&
-                  ((s.cause as Edge).pos & Bit.News) !== 0
-                ) {
-                  // One cause: `begin`, spelled out.
-                  s.flags = f ^ (Flag.Stale | Flag.Asked);
-                  e = s.cause as Edge;
-                } else e = begin(s);
+                s.flags = f ^ (Flag.Stale | Flag.Asked);
+                e = s.cause as Edge;
+                continue;
+              }
+              if (!ran(s, f)) {
+                stack[top++] = e;
+                n = s;
+                e = begin(s);
                 continue;
               }
             }
@@ -511,15 +523,14 @@ function verify(root: Node): void {
         if (top === base) return trim();
         e = stack[--top] as Edge;
         stack[top] = null;
+
+        const s: Node = n;
+
         n = e.to;
-
-        const p: number = e.pos;
-
-        if ((p & Bit.Changed) !== 0) decided(n, e);
+        if ((e.pos & Bit.Changed) !== 0) decided(n, e);
         else if (
-          (n.flags & ~Flag.Kind) === Flag.Asked &&
-          !unsettled(e.from) &&
-          n.fn !== null
+          s.flags < Flag.Stale &&
+          (n.flags & ~Flag.Kind) === Flag.Asked
         ) {
           // That was its one cause, and nothing has come meanwhile: `answer` and `settle`, spelled out.
           open(e);
@@ -861,6 +872,8 @@ export function dispose(n: Node): void {
     (f & (Flag.Watch | Flag.Asked)) === (Flag.Watch | Flag.Asked)
   )
     gone(n);
+  // The end of the question looks closer (`verify`, `exec`).
+  else n.flags = f | Flag.Stale;
 }
 
 /** Disposed, and no question to it is in progress. */
