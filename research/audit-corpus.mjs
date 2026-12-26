@@ -47,10 +47,10 @@ const verdicts = {
   "RQ6-stack-overflow-wedges": "outside",
 };
 const scripts = {
-  // RQ1 shape a: a failed watcher validation is a barrier (D7).
+  // RQ1 shape a: a failed watcher validation is a barrier, and a write to a
+  // source that had no part in the failure delivers nothing (D7). In the two
+  // other scripts of this shape the failure rests on what is written next.
   "ledger-a-failed-check-deaf.mjs": "boundary",
-  "neon-lost-delivery.mjs": "boundary",
-  "root-lost-delivery.mjs": "boundary",
   // Exit code is RQ1c's (fixed after the attach handoff), but the script
   // also prints Q3's single observation, now a P3/D6 boundary; the glitch
   // line keeps it at 1.

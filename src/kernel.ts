@@ -557,14 +557,26 @@ function settle(n: Node): void {
   if ((f & (Flag.Stale | Flag.Many)) !== 0) rest(n, f);
 }
 
+/**
+ * `s` has thrown. Has the error lost its ground already? Only a question that was asked can fail: where the stack was
+ * too short even for that, the news of `s` is from before, and to try again at once would go on forever.
+ */
+function outdated(s: Node): boolean {
+  const f = s.flags;
+
+  return (
+    s.fn === null ||
+    ((f & (Flag.Stale | Flag.Active)) === Flag.Stale &&
+      (f & (Flag.Halted | Flag.Fell)) !== 0)
+  );
+}
+
 /** The validation of `n` has failed at `e`, and stands there. If what it rests on has news by now, nobody waits. */
 function halt(n: Node, e: Edge): void {
   if (n.fn === null) return gone(n);
 
   let f = n.flags;
-  const s = e.from;
-  let over =
-    s.fn === null || (s.flags & (Flag.Stale | Flag.Active)) === Flag.Stale;
+  let over = outdated(e.from);
 
   if ((f & (Flag.Lost | Flag.Many)) === Flag.Many) {
     const names = n.cause as Edge[];
@@ -930,8 +942,7 @@ function lose(c: Node, s: Node): void {
     link(c, s, c.lastDep, null); // at the end, out of the way
 
   if (last !== null && e.pos <= last.pos) return;
-  if (s.fn === null || (s.flags & (Flag.Stale | Flag.Active)) === Flag.Stale) {
-    // The error has lost its ground already.
+  if (outdated(s)) {
     e.pos |= Bit.News;
     shut(e);
   } else open(e);
