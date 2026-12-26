@@ -463,8 +463,21 @@ function pull(n: Node): void {
     if (__DEV__) throw new Error("Cycle detected");
     return;
   }
-  if ((f & Flag.Owed) !== 0) exec(n);
-  else verify(n);
+  if ((f & Flag.Owed) === 0) {
+    if (f >= Flag.Dirty || (n.cause as Edge).from.flags >= Flag.Stale)
+      return verify(n);
+
+    // It has one cause, and that has settled: there is nothing to walk.
+    const c = n.cause as Edge;
+    const p = c.pos;
+
+    open(c);
+    if ((p & Bit.Changed) === 0) {
+      n.flags = f ^ Flag.Stale;
+      return;
+    }
+  }
+  exec(n);
 }
 
 /**

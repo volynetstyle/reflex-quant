@@ -46,6 +46,8 @@ export const mutants = [
     [K, "w.flags !== (before | Flag.Asked) || unsettled(s)", "unsettled(s)"]],
   ["one-cause-settles", "P4: also at news of the cause itself",
     [K, "w.flags !== (before | Flag.Asked) || unsettled(s)", "w.flags !== (before | Flag.Asked)"]],
+  ["settled-cause-unsaid", "P1: a cause that another question has settled may have changed",
+    [K, "    if ((p & Bit.Changed) === 0) {\n      n.flags = f ^ Flag.Stale;", "    if (true) {\n      n.flags = f ^ Flag.Stale;"]],
   ["decider-stays-shut", "D7: the source that decides is heard again, whether the run comes to read it or not",
     [K, "  answer(n, e);\n  exec(n);\n", "  exec(n);\n"]],
   ["decider-loses-news", "D7: the source that decides may have news again already, and then the way up from it is opened too",
