@@ -1202,12 +1202,11 @@ function attach(
  * usual read has room there then, however the first ones went (bench/inlining.test.mjs).
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
-  if ((c.flags & (Flag.Indexed | Flag.Mixed)) === 0) {
-    const first = s.firstSub;
+  const first = s.firstSub;
 
+  if (first !== null && (c.flags & (Flag.Indexed | Flag.Mixed)) === 0) {
     // No edge yet, or none to this source.
-    if (last === next || first === null || alien(first, c))
-      return attach(c, s, last, next);
+    if (last === next || alien(first, c)) return attach(c, s, last, next);
 
     let e: Edge | null = null;
 
@@ -1244,8 +1243,8 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
     if (e === null && p === null) return attach(c, s, last, next);
   }
 
-  // The source knows: its first readers, or its slot.
-  const found = locate(c, s, next);
+  // The source knows: it has no readers, or its first ones do, or its slot.
+  const found = first === null ? null : locate(c, s, next);
 
   if (found === null) {
     const value = attach(c, s, last, next);

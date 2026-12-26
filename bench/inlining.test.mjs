@@ -180,7 +180,7 @@ test("a read fits into the function that reads, the search for its edge does not
     const search = size("miss");
     t.diagnostic(`miss ${search}, more than ${LIMIT}`);
     assert.ok(search > LIMIT, `miss is ${search} bytes of bytecode: V8 may put it into the reader`);
-    assert.doesNotMatch(run(["--trace-turbo-inlining"]), /Inlining .*SharedFunctionInfo miss>/);
+    assert.doesNotMatch(run(["--trace-turbo-inlining"]), /Inlining [^<]*<SharedFunctionInfo miss>\} into/);
   }, strides));
 
 test("write and mark leave room for a demand in the same step", (t) =>
