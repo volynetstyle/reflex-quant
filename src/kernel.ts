@@ -13,7 +13,6 @@ import {
   TAIL,
   TRIM,
   Way,
-  behind,
   born,
   cutDeps,
   deferDep,
@@ -21,6 +20,7 @@ import {
   moveDep,
   number,
   order,
+  putSub,
   shut,
   takeDep,
   unlinkSub,
@@ -1035,6 +1035,9 @@ function gone(n: Node): void {
 }
 
 // --------------------------------------------------------------- reads
+//
+// The usual read is put into the function that reads, and what comes with it decides whether there is room for it. So each
+// outcome returns its own value, and nothing of a read is kept for after a call (LOG, R3): what is rare is a call at the end.
 
 export function read(n: Node): unknown {
   if (n.flags >= Flag.Stale) demand(n);
@@ -1049,23 +1052,18 @@ export function read(n: Node): unknown {
 
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
-    // Then the cursor: a read that could not finish has read nothing.
-    if ((next.pos & Bit.All) !== 0) accept(c, next);
+    if ((next.pos & Bit.All) !== 0) return accept(c, next);
     cursor = next;
     return n.value;
   }
-  if (last !== null) {
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else if (next !== null) miss(c, n, last, next);
-  else attach(c, n, null, null);
-  return n.value;
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
+    return n.value;
+  }
+  return miss(c, n, last, next);
 }
 
-/** `read` for a signal: its own copy, without a call that leads into user code (src/kernel.ts, `track`). */
+/** `read` for a signal: its own copy, without a call that leads into user code. */
 export function track(n: Node): unknown {
   const c = active;
 
@@ -1077,19 +1075,15 @@ export function track(n: Node): unknown {
 
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
-    if ((next.pos & Bit.All) !== 0) observe(c, next);
+    if ((next.pos & Bit.All) !== 0) return accept(c, next);
     cursor = next;
     return n.value;
   }
-  if (last !== null) {
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else if (next !== null) miss(c, n, last, next);
-  else attach(c, n, null, null);
-  return n.value;
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
+    return n.value;
+  }
+  return miss(c, n, last, next);
 }
 
 function demand(n: Node): void {
@@ -1112,8 +1106,10 @@ function lose(c: Node, s: Node): void {
   let e = locate(c, s, next);
 
   // A new edge goes to the end, out of the way.
-  if (e === null) e = link(c, s, c.lastDep, null);
-  else if (passed(c, e, last, next)) return;
+  if (e === null) {
+    e = link(c, s, c.lastDep, null);
+    if ((c.flags & Flag.Indexed) !== 0) claim(s, e);
+  } else if (passed(c, e, last, next)) return;
   if (outdated(s)) {
     e.pos |= Bit.News;
     shut(e);
@@ -1122,53 +1118,54 @@ function lose(c: Node, s: Node): void {
   c.flags |= Flag.Missed;
 }
 
-/** `e` has been read, and its bits say what was before. */
-function accept(c: Node, e: Edge): void {
-  const p = e.pos;
+/** The read of `e`, whose bits say what was before. */
+function accept(c: Node, e: Edge): unknown {
   const s = e.from;
+  const p = e.pos;
 
-  if (s.flags >= Flag.Stale && (s.flags & Flag.Active) === 0) {
-    // Its source has written above itself: news this read has not seen (P5).
-    e.pos = (p & (Bit.Place | Bit.Shut | born(c.flags))) | Bit.News;
-    shut(e);
-    arrive(c);
-  } else observe(c, e);
+  if (unsettled(s)) late(c, e);
+  else {
+    // The mark of an attempt stays until a run goes well.
+    e.pos =
+      p &
+      ((p & (Bit.Even | Bit.Odd)) === 0
+        ? Bit.Place
+        : Bit.Place | born(c.flags));
+    if ((p & Bit.Shut) !== 0 && s.bound !== null) hear(e);
+  }
+  // Last: a read that could not finish has read nothing.
+  cursor = e;
+  return s.value;
 }
 
-/** The value of a settled source has been read. */
-function observe(c: Node, e: Edge): void {
-  const p = e.pos;
-
-  // The mark of an attempt stays until a run goes well.
-  e.pos =
-    p &
-    ((p & (Bit.Even | Bit.Odd)) === 0 ? Bit.Place : Bit.Place | born(c.flags));
-  if ((p & Bit.Shut) !== 0 && e.from.bound !== null) hear(e);
+/** `e` is read, and its source has written above itself: news this read has not seen (P5). */
+function late(c: Node, e: Edge): void {
+  e.pos = (e.pos & (Bit.Place | Bit.Shut | born(c.flags))) | Bit.News;
+  shut(e);
+  arrive(c);
 }
 
 /** A new edge, not read yet. */
 function link(c: Node, s: Node, last: Edge | null, next: Edge | null): Edge {
   if (__STATS__) stats.links++;
 
-  let place = 0;
+  let place = last === null ? 0 : last.pos & Bit.Place;
 
-  if (next === null) place = behind(c, last);
+  if (next !== null) c.flags |= Flag.Loose;
   else {
-    if (last !== null) place = last.pos & Bit.Place;
-    c.flags |= Flag.Loose;
+    if (place >= Bit.Max) place = order(c);
+    place += Bit.Unit;
   }
   const first = s.firstSub;
-  const at = s.bound;
-  const before =
-    first === null ? null : at === null ? first.prevSub! : at.prevSub!;
+  const tail = first === null ? null : first.prevSub;
   const e: Edge = {
     from: s,
     pos: place | born(c.flags),
     nextDep: next,
     to: c,
-    nextSub: at,
+    nextSub: null,
     prevDep: last,
-    prevSub: before,
+    prevSub: tail,
   };
 
   if (last !== null) last.nextDep = e;
@@ -1179,97 +1176,95 @@ function link(c: Node, s: Node, last: Edge | null, next: Edge | null): Edge {
   if (first === null) {
     s.firstSub = e;
     e.prevSub = e;
-  } else {
-    if (at === null) first.prevSub = e;
-    else at.prevSub = e;
-    if (at === first) s.firstSub = e;
-    else before!.nextSub = e;
-  }
-  if ((c.flags & Flag.Indexed) !== 0) claim(s, e);
+  } else if (s.bound === null) {
+    tail!.nextSub = e;
+    first.prevSub = e;
+  } else putSub(s, e, s.bound);
   return e;
 }
 
-function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+/** The read of a source there is no edge to. */
+function attach(
+  c: Node,
+  s: Node,
+  last: Edge | null,
+  next: Edge | null,
+): unknown {
   const e = link(c, s, last, next);
 
-  if (s.flags >= Flag.Stale && (s.flags & Flag.Active) === 0) {
-    e.pos |= Bit.News;
-    shut(e);
-    arrive(c);
-  }
+  if (unsettled(s)) late(c, e);
   cursor = e;
+  return s.value;
 }
 
-// Which edge is it? Cheapest first.
+/**
+ * Which edge is it? Cheapest first. It is one function because that makes it too long to be put into the one that reads: the
+ * usual read has room there then, however the first ones went (bench/inlining.test.mjs).
+ */
+function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
+  if ((c.flags & (Flag.Indexed | Flag.Mixed)) === 0) {
+    const first = s.firstSub;
 
-function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
-  const first = s.firstSub;
+    // No edge yet, or none to this source.
+    if (last === next || first === null || alien(first, c))
+      return attach(c, s, last, next);
 
-  if (first === null) return attach(c, s, last, next);
-  if ((c.flags & (Flag.Indexed | Flag.Mixed)) !== 0)
-    return resolve(c, s, last, next);
-  if (alien(first, c)) return attach(c, s, last, next);
+    let e: Edge | null = null;
 
-  if (next !== null) {
-    let e = next.nextDep;
+    if (next !== null) {
+      e = next.nextDep;
+      if (e !== null && e.from === s) {
+        if (__STATS__) stats.scans++;
+        return skip(c, last, next, e);
+      }
+      let budget = TAIL;
 
-    if (e !== null && e.from === s) {
-      if (__STATS__) stats.scans++;
-      return skip(c, last, next, e);
+      e = c.lastDep!;
+      while (e !== next && e.from !== s && --budget !== 0) e = e.prevDep!;
+      if (e.from === s) {
+        if (__STATS__) stats.tails++;
+        return take(c, last, next, e);
+      }
+      budget = SCAN;
+      e = next.nextDep;
+      while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;
+      if (e !== null && e.from === s) {
+        if (__STATS__) stats.scans++;
+        return skip(c, last, next, e);
+      }
     }
-    let budget = TAIL;
-
-    e = c.lastDep!;
-    while (e !== next && e.from !== s && --budget !== 0) e = e.prevDep!;
-    if (e.from === s) {
-      if (__STATS__) stats.tails++;
-      return take(c, last, next, e);
-    }
-  }
-  near(c, s, last, next);
-}
-
-function near(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
-  let e: Edge | null = null;
-
-  if (next !== null) {
+    let p = last !== null ? last.prevDep : null;
     let budget = SCAN;
 
-    e = next.nextDep;
-    while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;
-    if (e !== null && e.from === s) {
-      if (__STATS__) stats.scans++;
-      return skip(c, last, next, e);
+    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;
+    if (p !== null && p.from === s) {
+      if (__STATS__) stats.dups++;
+      return s.value;
     }
+    if (e === null && p === null) return attach(c, s, last, next);
   }
-  let p = last !== null ? last.prevDep : null;
-  let budget = SCAN;
 
-  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;
-  if (p !== null && p.from === s) {
-    if (__STATS__) stats.dups++;
-    return;
-  }
-  if (e === null && p === null) return attach(c, s, last, next);
-  resolve(c, s, last, next);
-}
-
-/** The source knows: its first readers, or its slot. */
-function resolve(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+  // The source knows: its first readers, or its slot.
   const found = locate(c, s, next);
 
-  if (found === null) return attach(c, s, last, next);
+  if (found === null) {
+    const value = attach(c, s, last, next);
+
+    // An indexed run looks there if it reads `s` again.
+    if ((c.flags & Flag.Indexed) !== 0) claim(s, cursor as Edge);
+    return value;
+  }
   // An edge skipped before is unread, and no sign of another order: most reads still find theirs next.
   if ((found.pos & Bit.Skipped) === 0) {
     if ((c.flags & (Flag.Mixed | Flag.Indexed)) === 0)
       stray(c, found, last, next);
     if (last !== null && found.pos <= (last.pos | Bit.All)) {
       if (__STATS__) stats.dups++;
-      return;
+      return s.value;
     }
   }
   if (__STATS__) stats.moves++;
-  take(c, last, next!, found);
+  return take(c, last, next!, found);
 }
 
 /**
@@ -1338,22 +1333,21 @@ function alien(first: Edge, c: Node): boolean {
 }
 
 /** An unread edge behind `next` is read now. */
-function take(c: Node, last: Edge | null, next: Edge, e: Edge): void {
+function take(c: Node, last: Edge | null, next: Edge, e: Edge): unknown {
   if (e !== next) moveDep(c, e, last, next);
-  if ((e.pos & Bit.All) !== 0) accept(c, e);
-  cursor = e;
+  return accept(c, e);
 }
 
 /**
  * `next` is skipped. The first time it is most likely read next. The second time it is read much later or never, and goes to
  * the end; not in a run after a failed one, whose sources stay together (`fail`).
  */
-function skip(c: Node, last: Edge | null, next: Edge, e: Edge): void {
+function skip(c: Node, last: Edge | null, next: Edge, e: Edge): unknown {
   if ((next.pos & Bit.Skipped) !== 0 && (c.flags & Flag.Fell) === 0) {
     deferDep(c, next);
     next = last === null ? c.firstDep! : last.nextDep!;
   } else next.pos |= Bit.Skipped;
-  take(c, last, next, e);
+  return take(c, last, next, e);
 }
 
 /** Every edge of `c` into its source's slot. The unread ones, from `next` on, get places of their own on the way. */
