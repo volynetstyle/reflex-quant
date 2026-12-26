@@ -403,7 +403,7 @@ function answer(n: Node, e: Edge): Edge | null {
 function unsettled(s: Node): boolean {
   const f = s.flags;
 
-  return (f & Flag.Pending) !== 0 && (f & Flag.Active) === 0;
+  return f >= Flag.Stale && (f & Flag.Active) === 0;
 }
 
 /** The end of a question that went well. `f`: the flags of `n` in it. */
@@ -425,7 +425,7 @@ function rest(n: Node, f: Flags): void {
 // ---------------------------------------------------------- validation
 
 export function peek(n: Node): unknown {
-  if ((n.flags & Flag.Pull) !== 0) pull(n);
+  if (n.flags >= Flag.Stale) pull(n);
   return n.value;
 }
 
@@ -441,7 +441,7 @@ function pull(n: Node): void {
     if (f < Flag.Dirty) {
       const c = n.cause as Edge;
 
-      if ((c.pos & Bit.News) !== 0 && (c.from.flags & Flag.Pull) === 0) {
+      if ((c.pos & Bit.News) !== 0 && c.from.flags < Flag.Stale) {
         // Its one cause has settled unchanged: nothing to walk.
         n.flags = f ^ Flag.Stale;
         return open(c);
@@ -478,7 +478,7 @@ function verify(root: Node): void {
             const s: Node = e.from;
             const f = s.flags;
 
-            if ((f & Flag.Pull) !== 0) {
+            if (f >= Flag.Stale) {
               if ((f & Flag.Active) !== 0) {
                 if (__DEV__) throw new Error("Cycle detected");
               } else if (due(s, f)) exec(s);
@@ -632,7 +632,7 @@ export function check(w: Node, before: Flags): Flags {
         }
         const s: Node = e.from;
 
-        if ((s.flags & Flag.Pull) !== 0) {
+        if (s.flags >= Flag.Stale) {
           pull(s);
           if (w.fn === null) return 0;
         }
@@ -864,7 +864,7 @@ function gone(n: Node): void {
 // --------------------------------------------------------------- reads
 
 export function read(n: Node): unknown {
-  if ((n.flags & Flag.Pull) !== 0) demand(n);
+  if (n.flags >= Flag.Stale) demand(n);
 
   const c = active;
 
@@ -952,7 +952,7 @@ function accept(c: Node, e: Edge): void {
   const p = e.pos;
   const s = e.from;
 
-  if ((s.flags & Flag.Pending) !== 0 && (s.flags & Flag.Active) === 0) {
+  if (s.flags >= Flag.Stale && (s.flags & Flag.Active) === 0) {
     // Its source has written above itself: news this read has not seen (P5).
     e.pos = (p & (Bit.Place | Bit.Shut | born(c.flags))) | Bit.News;
     shut(e);
@@ -1011,7 +1011,7 @@ function link(c: Node, s: Node, last: Edge | null, next: Edge | null): Edge {
 function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   const e = link(c, s, last, next);
 
-  if ((s.flags & Flag.Pending) !== 0 && (s.flags & Flag.Active) === 0) {
+  if (s.flags >= Flag.Stale && (s.flags & Flag.Active) === 0) {
     e.pos |= Bit.News;
     shut(e);
     arrive(c);

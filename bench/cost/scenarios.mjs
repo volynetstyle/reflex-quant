@@ -240,13 +240,13 @@ const leaf = {
   },
   "read.B-flags": (q) => {
     const n = q.signal(3);
-    const M = q.PULL_FLAGS;
-    return loopRead(() => ((n.flags & M) !== 0 ? -1 : n.value));
+    const M = q.PULL_FROM;
+    return loopRead(() => (n.flags >= M ? -1 : n.value));
   },
   "read.C-active": (q) => {
     const n = q.signal(3);
-    const M = q.PULL_FLAGS;
-    return loopRead(() => ((n.flags & M) !== 0 || active !== null ? -1 : n.value));
+    const M = q.PULL_FROM;
+    return loopRead(() => (n.flags >= M || active !== null ? -1 : n.value));
   },
   "read.D-kernel": (q) => {
     const n = q.signal(3);

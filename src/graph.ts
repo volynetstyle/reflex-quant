@@ -79,7 +79,8 @@ export const enum Bit {
 }
 
 export const enum Flag {
-  // What a node at rest may have: `flags < Stale` says that nothing is to be done.
+  // What a node at rest may have. `flags < Stale` says that nothing is to be done: a higher flag never stands without one of `Pull`.
+  // One comparison with a small number, where the mask would not fit in a byte and `peek` would be too long to be inlined always.
   Watch = 1 << 0,
   Auto = 1 << 1,
   Queued = 1 << 2,
