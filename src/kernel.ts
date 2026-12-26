@@ -7,6 +7,7 @@
 // had read (FELL, Bit.Ground). This is all there is to P5, D6, D7 and D8.
 import {
   Bit,
+  Edge,
   Flag,
   KEEP,
   SCAN,
@@ -25,7 +26,7 @@ import {
   takeDep,
   unlinkSub,
 } from "./graph";
-import type { Edge, Flags, Node } from "./graph";
+import type { Flags, Node } from "./graph";
 import { stats } from "./instrumentation";
 
 export { createNode } from "./graph";
@@ -1158,15 +1159,7 @@ function link(c: Node, s: Node, last: Edge | null, next: Edge | null): Edge {
   }
   const first = s.firstSub;
   const tail = first === null ? null : first.prevSub;
-  const e: Edge = {
-    from: s,
-    pos: place | born(c.flags),
-    nextDep: next,
-    to: c,
-    nextSub: null,
-    prevDep: last,
-    prevSub: tail,
-  };
+  const e = new Edge(s, place | born(c.flags), next, c, null, last, tail);
 
   if (last !== null) last.nextDep = e;
   else c.firstDep = e;

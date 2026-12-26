@@ -8,8 +8,8 @@
 // Two processes of one build do the same up to the point where one of them goes
 // on, so the difference of their counts, address by address, is what the further
 // steps have executed. The bundles have the names of the sources and the code of
-// the timed ones. One file for every row and build; a table on the standard
-// output.
+// the timed ones. One file for every row and build, and one more with what the
+// engine says about its decisions (`TALK`); a table on the standard output.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { option } from "../protocol.mjs";
@@ -72,6 +72,14 @@ async function execute(file, suite, id, warm, steps, out) {
   return { code: printed(stdout), counts, sink: JSON.parse(stdout.trimEnd().split("\n").pop()).sink };
 }
 
+/** What it inlines and what is too large or too rare for that, the shapes it generalizes, the code it gives up. */
+const TALK = ["--trace-opt", "--trace-deopt", "--trace-generalization", "--trace-turbo-inlining"];
+
+async function told(file, suite, id, warm, steps, out) {
+  const { stdout } = await run(process.execPath, child(file, suite, id, warm, steps, TALK), { maxBuffer: 1 << 29 });
+  writeFileSync(out, stdout);
+}
+
 const KINDS = ["heap loads", "heap stores", "stack loads", "stack stores", "calls", "jumps"];
 
 /** What an instruction does to memory: how many of each of `KINDS`. */
@@ -109,9 +117,14 @@ for (const row of rows) {
   row.warm = await warmth(files[0], suite, row.id);
   row.steps = row.warm / 4;
 }
-await each(rows.flatMap((row, r) => files.flatMap((file, k) => [0, row.steps].map((steps, half) => async () => {
-  row.of[k][half] = await execute(file, suite, row.id, row.warm, steps, path.join(dir, `callgrind.${r}.${k}.${half}`));
-}))));
+const named = (id, name, rest) => path.join(dir, `${id.replaceAll(/[^\w.-]/g, "-")}.${name}${rest}`);
+
+await each(rows.flatMap((row, r) => files.flatMap((file, k) => [
+  ...[0, row.steps].map((steps, half) => async () => {
+    row.of[k][half] = await execute(file, suite, row.id, row.warm, steps, path.join(dir, `callgrind.${r}.${k}.${half}`));
+  }),
+  () => told(file, suite, row.id, row.warm, row.steps, named(row.id, refs[k][0], ".said.txt")),
+])));
 
 const show = (x) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 
@@ -152,7 +165,7 @@ function report({ id, steps }, name, [before, after]) {
     return `\n## ${piece.name} (${piece.kind}), ${show(piece.sum)} instructions a step\n\ninlined: ${piece.inlined.join(", ") || "nothing"}\n\n${lines.join("\n")}\n`;
   });
   const head = `# ${id}, ${name}: ${show(all)} instructions a step${same ? "" : "\n\nThe two processes have made different code: the counts are not exact."}`;
-  writeFileSync(path.join(dir, `${id.replaceAll(/[^\w.-]/g, "-")}.${name}.txt`), `${head}\n\n${table}\n${code.join("")}`);
+  writeFileSync(named(id, name, ".txt"), `${head}\n\n${table}\n${code.join("")}`);
   return `${head}\n\n${table}`;
 }
 
