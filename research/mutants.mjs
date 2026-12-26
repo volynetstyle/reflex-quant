@@ -74,7 +74,7 @@ export const mutants = [
   ["ask-bare-edge", "F3, L3: a source only failed runs have read is not asked for",
     [K, "        if ((e.pos & born(w.flags)) !== 0) {", "        if (false) {"]],
   ["bare-stays-bare", "F3: a run that goes well makes the marks of the next failed ones distinct",
-    [K, "    n.flags = (f & Flag.Kind) ^ Flag.Odd;", "    n.flags = f & Flag.Kind;"]],
+    [K, "n.flags = (f & Flag.Kind) ^ Flag.Odd;", "n.flags = f & Flag.Kind;", 2]],
   ["no-ask-after-failed-read", "P4: a committed source whose read threw is asked by the next validation",
     [K, "      (e.pos & Bit.Shut) !== 0 ||\n      ((was & Flag.Watch) !== 0 && (e.pos & bare) === 0)", "      (e.pos & Bit.Shut) !== 0"]],
   ["idle-after-failure", "F1, F4: a failed run is still owed",
@@ -232,7 +232,8 @@ function runSuite(dir, id, { mode, files = [] } = {}) {
       .map((f) => `${path.basename(f.name)}: ${f.message.split("\n")[0]}`);
     const error = result.error?.message ?? result.signal ?? (
       result.status === 0 || (result.status === 1 && failed.length > 0)
-        ? suiteErrors.join("\n") : `unexpected exit ${result.status}`
+        ? suiteErrors.join("\n")
+        : `unexpected exit ${result.status}: ${(result.stderr || result.stdout || "").trim().slice(0, 1500)}`
     );
     return { failed, total: report.numTotalTests, status: result.status, error };
   } catch {
