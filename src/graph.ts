@@ -64,6 +64,11 @@ export class Edge {
   }
 }
 
+/**
+ * News and Shut may be missing on the edge of a node with one cause (`Flag.Stale`): the node says it, and an edge need not
+ * be written for every news. Where they matter to somebody else they are there: in a list with a line, and as soon as the
+ * node has a second cause or is heard again (`spell`).
+ */
 export const enum Bit {
   /** The source has news, and the question about it has no answer yet. */
   News = 1,
@@ -109,22 +114,25 @@ export const enum Flag {
    * whose question has failed: news of what the failure rests on (D7, D8).
    */
   Stale = 1 << 5,
+  /**
+   * Every cause is a signal that was written: whichever is first in read order, it decides (D1). `Stale <= flags < Dirty`
+   * says that there is one cause and nothing else to be done. The cause is in `cause`, and its edge need not say so.
+   */
+  Due = 1 << 6,
   /** A run is owed, whatever the sources say (F1, F4). */
-  Dirty = 1 << 6,
+  Dirty = 1 << 7,
   /** A run is on the stack. */
-  Busy = 1 << 7,
+  Busy = 1 << 8,
   /** A validation is on the stack. */
-  Asked = 1 << 8,
+  Asked = 1 << 9,
   /** The last validation has failed, and stands where it did. */
-  Halted = 1 << 9,
+  Halted = 1 << 10,
   /** The last run has failed. */
-  Fell = 1 << 10,
+  Fell = 1 << 11,
   /** `cause` is an array. */
-  Many = 1 << 11,
+  Many = 1 << 12,
   /** The causes have no names: look through the sources. */
-  Lost = 1 << 12,
-  /** Every cause is a signal that was written: whichever is first in read order, it decides (D1). */
-  Due = 1 << 13,
+  Lost = 1 << 13,
   /** Everybody has heard, and causes get no names: more news changes nothing here. */
   Quiet = 1 << 14,
   // From here on they are for rare paths.
@@ -156,6 +164,15 @@ export const TRIM = 512;
 export const SCAN = 8;
 /** Budget of the search from the end of a reader's list. */
 export const TAIL = 2;
+/** What a push knows of the list it goes through. Less than these: so many shut edges passed by, and no line. */
+export const enum Way {
+  /** SCAN + 1: the line was drawn on the way, and open edges may still come. */
+  Drawn = 9,
+  /** The line was there: the first shut edge is the end. */
+  Lined = 10,
+  /** Here it is. */
+  End = 11,
+}
 
 /** The mark of an edge made now: with it, the edge is bare until a run of its reader goes well. */
 export function born(f: Flags): number {

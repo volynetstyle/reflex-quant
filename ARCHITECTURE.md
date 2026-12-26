@@ -72,6 +72,11 @@ field or flag (research/LOG.md, entry 43).
   readers (`Bit.Changed`), and an edge says that its source has news the reader
   has not asked about (`Bit.News`) and that it carries nothing more until then
   (`Bit.Shut`).
+- That a node has one cause is a fact about the node, and stays there: with
+  `Flag.Stale` and no higher flag `Node.cause` is all there is to ask about, and
+  its edge need not say so. The edge says it as soon as somebody else has to
+  know: when a second cause comes, when the node has to pass news on again, when
+  a validation has stopped there, and in a list whose shut edges stand apart.
 - What an older construction reads off versions is the place of an edge in its
   reader's list. A question to a node has come as far as its last source, and
   only news of sources up to there is for the readers of the node.
@@ -99,7 +104,7 @@ field or flag (research/LOG.md, entry 43).
   would find as well; without them the bounds fail and the answers do not.
 - The shared work stack stores an existing `Edge` for each place a push has to
   go on from and for each displaced slot. `edge.from` already identifies the
-  displaced source.
+  displaced source. Nulls on top of a place say what the push knew of that list.
 
 These are implementation lemmas of the current construction, not a proof that
 every correct runtime must use this representation.
