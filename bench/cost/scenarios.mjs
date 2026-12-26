@@ -116,15 +116,16 @@ const decompose = {
   /** N slot hits in read order, slots prepared once: load, compare, store. */
   lookup(q, n) {
     const { ps, orders, c } = rawShuffle(q, n);
+    const M = q.ACCEPT_MASK;
     q.index(c, null);
     return (i) => {
       const order = orders[i & 3];
       let t = 0;
       for (let k = 0; k < order.length; k++) {
         const s = ps[order[k]];
-        const cell = s.witness;
+        const cell = s.slot;
         if (cell.to === c) {
-          cell.ver = s.ver;
+          cell.pos &= M;
           t++;
         }
       }
@@ -153,15 +154,15 @@ const decompose = {
   /** Slot lookup and move together: the indexed branch of a miss, without the call. */
   "lookup-move"(q, n) {
     const { ps, orders, c } = rawShuffle(q, n);
-    const { move } = q;
+    const { move, ACCEPT_MASK: M } = q;
     q.index(c, null);
     return (i) => {
       const order = orders[i & 3];
       let last = null;
       for (let k = 0; k < order.length; k++) {
         const s = ps[order[k]];
-        const cell = s.witness;
-        cell.ver = s.ver;
+        const cell = s.slot;
+        cell.pos &= M;
         const next = last === null ? c.firstDep : last.nextDep;
         if (next !== cell) move(c, cell, last, next);
         last = cell;
@@ -169,20 +170,23 @@ const decompose = {
       return c.firstDep.from.value;
     };
   },
-  // The marked pass (LOG 28): no slots; a walk over edges marks them, and a
-  // read finds its pair as the source's first subscriber.
-  /** The mark walk alone: UNREAD on every edge, in list order (edges only). */
+  // A pass whose reads are out of order: no slots; a walk over edges gives the
+  // unread ones places far off, and a read finds its pair among the source's
+  // first subscribers.
+  /** The walk alone: a new place for every edge, in list order (edges only). */
   mark(q, n) {
     const { c } = rawShuffle(q, n);
-    const { UNREAD } = q;
+    const { UNIT } = q;
     return (i) => {
-      for (let e = c.firstDep; e !== null; e = e.nextDep) e.ver = UNREAD;
+      let place = 0;
+      for (let e = c.firstDep; e !== null; e = e.nextDep) e.pos = (place += 8 * UNIT) | (e.pos & (UNIT - 1));
       return i & 1;
     };
   },
   /** N lookups through the subscribers in read order: the first one is the pair. */
   subs(q, n) {
     const { ps, orders, c } = rawShuffle(q, n);
+    const M = q.ACCEPT_MASK;
     return (i) => {
       const order = orders[i & 3];
       let t = 0;
@@ -190,7 +194,7 @@ const decompose = {
         const s = ps[order[k]];
         const e = s.firstSub;
         if (e.to === c) {
-          e.ver = s.ver;
+          e.pos &= M;
           t++;
         }
       }
@@ -200,14 +204,14 @@ const decompose = {
   /** Subscriber lookup and move together: the marked branch of a miss, without the call. */
   "subs-move"(q, n) {
     const { ps, orders, c } = rawShuffle(q, n);
-    const { move } = q;
+    const { move, ACCEPT_MASK: M } = q;
     return (i) => {
       const order = orders[i & 3];
       let last = null;
       for (let k = 0; k < order.length; k++) {
         const s = ps[order[k]];
         const e = s.firstSub;
-        e.ver = s.ver;
+        e.pos &= M;
         const next = last === null ? c.firstDep : last.nextDep;
         if (next !== e) move(c, e, last, next);
         last = e;
@@ -276,30 +280,25 @@ const leaf = {
       return n.value;
     };
   },
+  /** A signal has no version here: the stage is a second A, and shows the noise of a cell. */
   "write.B-version": (q) => {
     const n = q.signal(0);
-    const M = q.VERSION_MASK;
     return (i) => {
       for (let k = 0; k < OPS; k++) {
         const v = (i & 0xffff) * OPS + k;
-        if (!Object.is(n.value, v)) {
-          n.value = v;
-          n.ver = (n.ver + 1) & M;
-        }
+        if (!Object.is(n.value, v)) n.value = v;
       }
       return n.value;
     };
   },
   "write.C-subs": (q) => {
     const n = q.signal(0);
-    const M = q.VERSION_MASK;
     return (i) => {
       let t = 0;
       for (let k = 0; k < OPS; k++) {
         const v = (i & 0xffff) * OPS + k;
         if (!Object.is(n.value, v)) {
           n.value = v;
-          n.ver = (n.ver + 1) & M;
           for (let e = n.firstSub; e !== null; e = e.nextSub) t++;
         }
       }

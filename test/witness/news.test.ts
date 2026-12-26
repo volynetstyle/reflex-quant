@@ -1,0 +1,69 @@
+// Witness layer (test/README.md): news during a question. While a computed or a
+// watcher is asked, news of its sources is only recorded, and the end of the
+// question looks at what is left (src/kernel.ts, `rest`, `answer`, `accept`).
+// In each history a source writes above itself on the way.
+import { describe, expect, it } from "vitest";
+import { batch, compute, computed, read, set, signal } from "../../src/index";
+
+/** Reads `s`; at 1 it writes 2 above itself, so what it answers is out of date (P5). */
+function writer(s: ReturnType<typeof signal<number>>, answer: (v: number) => number) {
+  return computed(() => {
+    const v = read(s);
+    if (v === 1) set(s, 2);
+    return answer(v);
+  });
+}
+
+describe("a source that writes above itself while it is asked", () => {
+  it("settles unchanged and stays a cause for the next demand (D6)", () => {
+    const s = signal(0);
+    const c = writer(s, (v) => (v === 2 ? 5 : 0));
+    let runs = 0;
+    const top = computed(() => (runs++, compute(c) + 1));
+    expect(compute(top)).toBe(1);
+    set(s, 1);
+    expect(compute(top)).toBe(1);
+    expect(runs).toBe(1);
+    expect(compute(top)).toBe(6);
+  });
+
+  it("answers a read, and the reader owes another run (P5)", () => {
+    const a = signal(0);
+    const s = signal(0);
+    const c = writer(s, (v) => v);
+    const top = computed(() => read(a) * 10 + compute(c));
+    expect(compute(top)).toBe(0);
+    // `a` decides, so the run asks c.
+    batch(() => {
+      set(a, 1);
+      set(s, 1);
+    });
+    expect(compute(top)).toBe(11);
+    expect(compute(top)).toBe(12);
+  });
+
+  it("answers the first read of a new source, and the reader owes another run (P5)", () => {
+    const s = signal(1);
+    const c = writer(s, (v) => v);
+    const top = computed(() => compute(c));
+    expect(compute(top)).toBe(1);
+    expect(compute(top)).toBe(2);
+  });
+});
+
+it("a source that has changed and has news again is asked before its change decides (D1)", () => {
+  const s = signal(0);
+  const c = computed(() => {
+    if (read(s) === 2) throw new Error("c");
+    return read(s);
+  });
+  let runs = 0;
+  const top = computed(() => (runs++, compute(c)));
+  expect(compute(top)).toBe(0);
+  set(s, 1);
+  // Another demand settles it: it has changed for `top`.
+  expect(compute(c)).toBe(1);
+  set(s, 2);
+  expect(() => compute(top)).toThrow("c");
+  expect(runs).toBe(1);
+});

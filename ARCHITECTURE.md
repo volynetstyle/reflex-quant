@@ -67,31 +67,36 @@ be reconstructed from graph topology, execution context or committed evidence
 within the structural bounds. A recoverable phase fact does not need a node
 field or flag (research/LOG.md, entry 43).
 
-- Nodes and edges retain graph relations, semantic state, observed versions
-  and committed/tentative evidence (`Node.gen`, `Edge.gen`, `SETTLE`).
+- Nodes and edges retain graph relations, semantic state and news. There are no
+  versions and no clock: a source that changes says so on the edges to its
+  readers (`Bit.Changed`), and an edge says that its source has news the reader
+  has not asked about (`Bit.News`) and that it carries nothing more until then
+  (`Bit.Shut`).
+- What an older construction reads off versions is the place of an edge in its
+  reader's list. A question to a node has come as far as its last source, and
+  only news of sources up to there is for the readers of the node.
 - `active` and `cursor` belong to one execution. Nested execution saves and
   restores both on success and failure; `untracked` suspends `active` while
   preserving the enclosing cursor.
-- An indexed pass owns its cursor's source slot:
-  `cursor !== null && cursor.from.slot === cursor`. The displaced-edge stack
-  restores this certificate before an enclosing execution resumes.
-- All remaining `UNREAD` edges form a continuous dependency suffix. Its head's
-  `ver === UNREAD` certifies that it is already marked. Consuming, moving or
-  inserting an edge preserves this shape; failure prunes tentative edges
-  without breaking it.
-- Once the live pair is identified, its `SKIPPED` tag certifies that it is
-  unread in the current execution, even after a failure or its source's
-  version wrap.
-  [Implementation lemma](CONTRACT.md#implementation-lemma-for-skipped)
+- A question that has failed keeps its place: a validation the edge it stands
+  at (`Halted`, `Node.cause`), a run the edges it had read (`Fell`,
+  `Bit.Ground`). D7 and D8 read it.
+- An edge read only by failed runs carries `Bit.Even` or `Bit.Odd`, whichever
+  agrees with its reader's `Flag.Odd`, and every successful run turns the flag
+  over. Such an edge wakes its reader, and its source is not demanded (F3, L3).
+- A live edge of a known pair is unread in the current execution exactly when
+  its place is behind the cursor's.
+  [Implementation lemma](CONTRACT.md#implementation-lemma-for-places)
+- An indexed pass owns the slots of its sources. The displaced edges on the
+  work stack restore the slots of an enclosing pass before it resumes.
+- `Node.cause`, `Node.bound` and `Node.slot` are means of access. They name the
+  causes, the first shut edge and a pair's edge, which a walk over the lists
+  would find as well; without them the bounds fail and the answers do not.
 - The shared work stack stores an existing `Edge` for each suspended walk or
   displaced slot. `edge.from` already identifies the displaced source.
 
-These are implementation lemmas of the current generation-based construction,
-not a proof that every correct runtime must use this representation. In
-particular, overloading `Edge.ver` with tentative state would require a new
-proof of the unread-suffix certificate and S3. Watcher delivery remains a
-separate kernel/host protocol: `Woken` and `Queued` are not merged by these
-tracking lemmas.
+These are implementation lemmas of the current construction, not a proof that
+every correct runtime must use this representation.
 
 ### 2. Reference host policy
 
@@ -109,7 +114,7 @@ It does **not** mean ownership of multiple effects, cleanups, resources, compone
 
 The host may decide **when** eligible watcher work runs. The kernel decides only **what reactive evidence exists** and when the host must be notified.
 
-**Host precondition: the wake hook is not reentrant.** The kernel calls the hook installed with `onWake` from inside `write` and `mark`, in the middle of a propagation whose flags, witnesses and work stack are not yet consistent. The hook must run no user code and call no kernel operation (read, write, validation, execution, disposal) synchronously; it may only record the watcher for later delivery, as `host.ts` `wake` does. Every soundness argument for the certificate and every tracking bound treats `mark` as one step that user code cannot interleave. The public API installs only the reference host, so no program can break this; a different host must keep it. The development build does not diagnose it.
+**Host precondition: the wake hook is not reentrant.** The kernel calls the hook installed with `onWake` from inside `write` and `mark`, in the middle of a propagation whose flags, causes and work stack are not yet consistent. The hook must run no user code and call no kernel operation (read, write, validation, execution, disposal) synchronously; it may only record the watcher for later delivery, as `host.ts` `wake` does. Every soundness argument for the certificate and every tracking bound treats `mark` as one step that user code cannot interleave. The public API installs only the reference host, so no program can break this; a different host must keep it. The development build does not diagnose it.
 
 Do not move scheduling, ownership, or lifecycle policy into the kernel merely because another runtime does so.
 

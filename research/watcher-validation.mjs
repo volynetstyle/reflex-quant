@@ -167,14 +167,10 @@ for (const mode of options.mode === undefined ? modes : [options.mode]) {
                   [1, 1],
                 ]
               : [[0, 0]];
-          // A failed check before B was visited consumed this delivery.
-          // Another write into B's already-pending path coalesces (D7).
-          const coalesced =
-            phase === "validation" &&
-            firstRead === "A" &&
-            !secondWatcher &&
-            writeTo === "B";
-          const afterNext = coalesced
+          // The validation failed at A's branch and rests on that alone: a
+          // write into B's branch stays pending and delivers nothing (D7).
+          const elsewhere = phase === "validation" && writeTo === "B";
+          const afterNext = elsewhere
             ? afterBatch
             : [...afterBatch, writeTo === "A" ? [2, 1] : [1, 2]];
           report(

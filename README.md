@@ -242,11 +242,13 @@ runtime. Use `read` or `compute` for computeds.
 
 A failing computed commits no value and, unless disposed, runs again on its
 next demand; its previous successful value remains available as `prev`. If an
-established effect fails, it can be reached again through its committed
-dependencies and the dependencies read during the failed attempt. External side
-effects are not rolled back.
+established effect fails, it runs again once something the failure rests on
+changes: a dependency the failed attempt had read, or one whose read threw. If
+the attempt failed before it read anything, these are the dependencies of the
+last successful run. External side effects are not rolled back.
 
-A read that throws is not a dependency, even when the caller catches the error.
+A read that throws is not a dependency when the caller catches the error and
+succeeds.
 A computed or an effect that falls back in a `catch` therefore does not learn
 that the failing computed has recovered; it runs again when something it did
 read changes:
@@ -268,8 +270,9 @@ is the result, and the callback does not run, even if it would have caught it.
 
 If a computed throws while an effect is validating its dependencies, that
 delivery stops before the effect's cleanup or rerun. The failure alone does
-not schedule a retry. A later delivered invalidation can retry validation;
-changes already coalesced into the failed delivery do not independently do so.
+not schedule a retry. The effect is validated again once something under the
+computed that threw changes, or that computed is disposed. A change of any other
+dependency causes no retry by itself, and the next validation finds it.
 
 If `effect()` throws before returning a handle, it rolls back the new effect.
 At top level, already scheduled work in the same drain can still run before

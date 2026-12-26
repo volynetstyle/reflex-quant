@@ -54,8 +54,8 @@ exception a callback throws, including a user-thrown `RangeError`, remains
 subject to F1–F5.
 
 - **F1 failed computed.** A failed computed commits nothing and executes on its next demand.
-- **F2 failed read.** A read that threw is not an observation.
-- **F3 failed watcher.** An established watcher (W5) whose run fails is cold and wakes on committed sources ∪ last-attempt reads.
+- **F2 failed read.** A read that threw is not an observation. It can still be part of what a failure rests on (D7).
+- **F3 failed watcher.** An established watcher (W5) whose run fails is cold and wakes when what the failure rests on changes (D7). Its next delivery validates the committed sources first (P4).
 - **F4 established obligation survives.** Once execution is owed, a failure does not discharge that obligation. Validation interrupted before a change is established creates no execution obligation for the validator or any ancestor solely because of the interruption. Retaining an obligation does not independently schedule delivery (D7).
 - **F5 first error.** An operation that fails rethrows the first error raised in it. Obligations it still discharges afterwards run, and their errors do not replace that first error. Those obligations are the later watchers of the same drain, the watchers a failing batch body deferred, and the rollback of a failed `effect()` call (W5).
 
@@ -84,56 +84,49 @@ A program that breaks a precondition is erroneous, and no invariant covers it. T
 - **D1 existential validation.** Computed validation stops at the first changed committed source, in read order, and executes: if an earlier source changed and a later one now throws, the computed executes rather than throwing from validation. The order holds for every source, however it changed and whatever the runtime already knows about it: a later change, a direct write included, decides only once every source read before it has resolved unchanged. If one of those throws first, its error answers the demand and the computed does not execute; the change stays owed (P5, F4) and decides on a demand that reaches it. Only a first run and the run after a failed one skip the validation (F1, D2). The provenance spec validates the whole frontier and throws (research/REPORT.md).
 - **D2 failed computed re-entry.** A failed computed executes on its next demand without validating its old frontier first, even if that frontier now throws (F1). The provenance spec validates the old frontier first (research/REPORT.md).
 - **D6 in-pass invalidation.** A relation keeps the version of its source's first successful observation in an execution, and an execution is validated as of its start (P5). A validation follows the same rule in D1 order: each committed source is judged when the walk reaches it. A write a callback makes during the validation does not reopen a source the walk has already passed; the next demand observes that change (P3). A source the walk reaches after the write is judged at its version then, so the write can make the demand in progress execute. `test/contract/semantics.test.ts` ("a write during validation is a new change") executes the first case and `test/witness/evidence-lifetime.test.ts` ("a write during the resolution of a cause outlives the cause's proof") the second. The provenance spec refreshes the version on every reread and stamps its validation after the execution, so a change an execution makes to a source it already observed is never seen (research/REPORT.md).
-- **D7 failed watcher validation is a barrier.** Failed validation aborts that delivery before rerun lifecycle begins (P4). Invalidations already coalesced into it remain pending and create no independent retry obligation. A later delivered invalidation of a live watcher retries the full committed source set, using the latest states of pending branches and preserving any established execution obligation (F4). The barrier alone schedules no further attempt. F1 continues to require execution of a failed computed on its next demand.
-- **D8 interrupted computed validation.** When validation is interrupted before a change is established, the computed validates its committed dependencies on its next demand in D1 order. If their versions are unchanged, cutoff is preserved (P2). An execution owed on independent evidence still runs (F1, F4). A later invalidation that would reach the consumer through the interrupted validation path must still be able to reach it. D7 governs branches already coalesced outside that path.
+- **D7 what a failed delivery rests on.** A failed validation is a barrier: it aborts that delivery before the rerun lifecycle begins (P4). A failed delivery schedules no further attempt by itself, and an established execution obligation survives it (F4). The watcher is delivered again when the ground of the failure changes:
 
-### Implementation lemma for SKIPPED
+  | the delivery failed | its ground |
+  |---|---|
+  | in the validation | the source whose demand threw |
+  | in the run, after it had asked for a source | the sources it had read, and those whose read threw |
+  | in the run before that, or in the cleanup | the sources of the last run that succeeded |
+  | before the watcher was established | none: W5 applies |
 
-Before the version-tagged tracker resolves a read in an active execution
-of `c`, its accepted prefix records the first observations of this
-attempt. It runs from `c.firstDep` through `cursor` and is empty when
-`cursor` is null.
+  The ground changes when a signal in it is written, or when a computed in it has news: a change of what that computed last rested on, and for a failed one its disposal as well (W3). A computed that failed in its validation rests on the sources it had asked, the one that threw included (D8). News of the ground that came before the delivery had failed makes it stale already, so the watcher is delivered again in the same drain. The third row is a policy of recovery and no evidence about the error: it counts news from the end of the failure on, and an empty set wakes nobody. News of any other committed source causes no delivery, and stays a cause: the next validation asks that source in its latest state. F1 continues to require execution of a failed computed on its next demand.
+- **D8 interrupted computed validation.** When validation is interrupted before a change is established, the computed validates its committed dependencies on its next demand in D1 order. If their versions are unchanged, cutoff is preserved (P2). An execution owed on independent evidence still runs (F1, F4). The failure rests on the sources asked up to the one that threw, that one included: their news reaches the readers of the computed, and news of a later source, which had no part in it, waits for the next demand.
 
-The lemma relies on five premises.
+### Implementation lemma for places
 
-1. **Exact pair identity.** Establish `e.from === s` and `e.to === c`
-   independently of the `SKIPPED` tag.
-2. **Liveness.** At the point of use, `e` is still linked in both the
-   subscriber list of `s` and the dependency list of `c`.
-3. **First acceptance.** Every path that first accepts an edge in this
-   execution stores the version observed at that read. Writing the
-   nonnegative `s.ver` replaces any `SKIPPED` tag on that edge.
-4. **Repeats.** A reread preserves the version of the first observation,
-   including when `s.ver` has since changed (D6 and P5).
-5. **Expiry.** The only other write that can reach an accepted edge is the
-   version wrap of its source (RQ5). It turns a nonnegative version into
-   `EXPIRED` and leaves every negative tag in place.
+Every edge has a place: a number in `Edge.pos` that grows strictly along the
+dependency list of its reader. The tracker resolves a read of `s` in an active
+execution of `c`. The accepted prefix of that execution runs from `c.firstDep`
+through `cursor`, and is empty when `cursor` is null.
 
-Let `exactPair(e, s, c)` denote the first two premises.
+The lemma relies on three premises.
+
+1. **Exact pair identity.** `e.from === s` and `e.to === c`.
+2. **Liveness.** `e` is linked in the dependency list of `c`.
+3. **Growth.** Every operation on the list keeps the places strictly growing.
+   An edge linked or moved between two others gets a place between them. Where
+   there is none, the list or a part of it is numbered again in the same order.
 
 ```text
-exactPair(e, s, c) and e.ver == SKIPPED  ⇒  e is in c's unread suffix
+exactPair(e, s, c) and live(e)  ⇒
+  (e is in c's unread suffix  ⇔  cursor == null or place(e) > place(cursor))
 ```
 
-**Proof.** The invariant is that no edge of the accepted prefix carries
-`SKIPPED`. The prefix starts empty. A first acceptance writes a
-nonnegative version, a repeat writes nothing, and expiry writes `EXPIRED`,
-never `SKIPPED`. `skip` assigns `SKIPPED` only to the first unread edge.
-The other sentinel writes (`UNREAD` in a mark, an index or a deferral)
-also stay in the unread suffix, and nested passes preserve the enclosing
-prefix (T3). So an exact live edge tagged `SKIPPED` lies outside the
-prefix. A tag that survived a failed execution gives the same evidence in
-the new attempt, whose prefix starts empty again, and so does a tag that
-survived its source's wrap. The implication is one-way: unread edges can
-also carry versions from earlier executions, `UNREAD` or `EXPIRED`.
+**Proof.** The accepted prefix is an initial segment of the list and `cursor`
+is its last edge. The places grow strictly, so the edges behind `cursor` are
+those with a larger place. Nested executions of other nodes change other
+lists, and the enclosing cursor is restored on success and failure (T3).
 
 **Consequence.** Once `s` has been read successfully and the pair is known,
-the tracker can accept `e` directly. If `e` is the first unread edge
-(`next`), advance the cursor. If it lies strictly after `next`, splice it
-before `next` and advance the cursor. Record the observed version in
-both cases. This preserves first-read order for D1 and the first version
-for P5. Given the exact pair, acceptance costs O(1) and needs no
-Θ(u) marking pass over the unread suffix.
+one comparison tells a repeat from a source not read yet. An unread `e` is
+accepted directly: if it is not the first unread edge, it is spliced before
+that one, and the cursor advances. This preserves first-read order for D1. The
+places are bounded integers, so numbering again is a part of the tracking work
+that S3 bounds.
 
 ### Structural bounds
 

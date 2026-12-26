@@ -1,13 +1,10 @@
-﻿// Mechanism ablation: remove one mechanism of the quant runtime at a time and
+// Mechanism ablation: remove one mechanism of the quant runtime at a time and
 // record which tests fail. A mechanism no test needs is a candidate for
 // deletion; the failing test is its smallest known counterexample.
 //
 //   node research/mutants.mjs [id ...]      results -> research/mutants.json
 //   node research/mutants.mjs --validation [--mode production]
 //        requires each validation mutant to fail its named public witness
-//   node research/mutants.mjs --emulate-reflex
-//        builds quant with Reflex's failure choices (D3, D4, D5) and prints
-//        the directory, for QUANT_SRC=<dir> (test/tools/attribution.test.ts)
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -15,222 +12,125 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const cache = path.join(root, ".cache/mutants");
 const K = "kernel.ts";
-const T = "kernel.ts";
 const H = "host.ts";
 const I = "index.ts";
 const G = "graph.ts";
 
-// Causal certificate (Node.witness with witness.to === node): the edge whose mark alone made a node
-// STALE. Ablations below remove one condition that keeps it a proof; the
-// additive mutants here build a push-side use of it (retract, confirm) that
-// is missing one condition, so the pins in test/witness/evidence-lifetime.test.ts
-// stay the gate for any future one.
-const commit = "  if ((n.gen & SETTLE) === 0) settleDeps(n);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}";
-/** A node proved unchanged (clean walk or cutoff) clears the STALE it alone caused below. */
-const retract = (cond) => [
-  [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n      }",
-    "        if (__DEV__) n.flags &= ~Flag.Checking;\n        if ((n.flags & Flag.Pending) === 0 && n.firstSub !== null) retract(n.firstSub);\n      }"],
-  [K, commit, `${commit.slice(0, -2)} else if ((n.flags & (Flag.Pending | Flag.Watch)) === 0 && n.firstSub !== null) retract(n.firstSub);
-}
-function retract(first: Edge): void {
-  const base = top;
-  let e: Edge | null = first;
-  for (;;) {
-    while (e !== null) {
-      const m: Node = e.to;
-      const f = m.flags;
-      if ((f & Flag.Stale) !== 0 && ${cond} && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Uncertified)) === 0) {
-        m.flags = f & ~Flag.Stale;
-        const subs = m.firstSub;
-        if (subs !== null) {
-          const next = e.nextSub;
-          if (next !== null) stack[top++] = next;
-          e = subs;
-          continue;
-        }
-      }
-      e = e.nextSub;
-    }
-    if (top === base) return;
-    e = stack[--top] as Edge;
-    stack[top] = null;
-  }
-}`],
-];
-/** A changed node turns the subscribers it alone made STALE DIRTY: a durable obligation. */
-const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Flag.Pending | Flag.Watch)) === 0) {
-      for (let e = n.firstSub; e !== null; e = e.nextSub) {
-        const m = e.to;
-        const f = m.flags;
-        if ((f & Flag.Stale) !== 0 && m.witness === e && (f & (Flag.Watch | Flag.Dirty | Flag.Unverified | Flag.Busy | Flag.Uncertified)) === 0) m.flags = f | Flag.Dirty;
-      }
-    }
-  }
-}`];
-
 /** id, mechanism removed, then [file, find, replace] edits (each find unique). */
 export const mutants = [
-  ["retract-foreign-cause", "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
-    ...retract("e.ver === e.from.ver")],
-  ["retract-same-cause-moved", "evidence lifetime: a retract needs an observation of the cause's current version, not only the cause's identity (P1)",
-    ...retract("m.witness === e")],
-  ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
-    confirmAsDirty],
-  ["busy-write-keeps-cause", "causal certificate: a direct write to a running computed is an obligation of its own (P5), so no certificate survives it",
-    [K, "            ? f | Flag.Unproved\n", "            ? f | ((f & Flag.Busy) !== 0 ? Flag.Stale : Flag.Unproved)\n"]],
-  ["second-cause-keeps-certificate", "causal certificate: a mark through a second edge leaves no single cause",
-    [K, "          if (n.witness !== e) n.flags = f | Flag.Uncertified;\n", ""]],
-  ["exit-ignores-mark", "causal certificate: a cause resolved unchanged ends a validation only if the resolution marked nothing on the node (P5)",
-    [K, "    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0\n  ) {", "    (n.flags & Flag.Uncertified) === 0\n  ) {"]],
-  ["exit-keeps-old-cause", "causal certificate: a walk without one does not end at a cause edge left from an earlier mark (D8)",
-    [K, "  if (w !== null && w.to === n) n.witness = null;\n  const flags", "  const flags"]],
-  ["cause-displaces-slot", "witness: a first mark leaves an indexing reader's slot in place (tracking needs it; the cause is an optimization)",
-    [K, "            (f & Flag.Unverified) === 0 &&\n            (w === null || w.to === n)\n", "            (f & Flag.Unverified) === 0\n"]],
-  ["start-takes-slot", "witness: only an inward edge certifies a validation start; a slot is another reader's",
-    [K, "    w !== null &&\n    w.to === n &&\n", "    w !== null &&\n"]],
-  ["settled-cause-unversioned", "causal certificate: a settled cause ends a validation only at its observed version (P1)",
-    [K, "    if (!settled(w)) return w;", "    if ((w.from.flags & Flag.Pending) !== 0) return w;"]],
-  ["interrupted-mark-keeps-cause", "causal certificate: a mark of an interrupted node is not its only open question (D8)",
-    [K, "            (f & Flag.Unverified) === 0 &&\n", ""]],
-  ["unlink-keeps-cause", "causal certificate: an unlinked edge takes its cause along, so a cause is always a dependency (T1, D1)",
-    [G, "  if (e.to.witness === e) e.to.witness = null;\n", ""]],
-  ["claim-keeps-cause", "witness: a slot displaces a cause for good; giving it back would make it some source's slot",
-    [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", "  if (cell !== null) stack[top++] = cell;"]],
-  ["direct-dirty-running", "a running direct subscriber is left to versions (no DIRTY)",
-    [K, "so versions decide.\n        n.flags = f | Flag.Stale;", "so versions decide.\n        n.flags = f | Flag.Stale | Flag.Dirty;"],
-    [K, "            ? f | Flag.Unproved\n", "            ? f | ((f & Flag.Busy) !== 0 ? Flag.Stale | Flag.Dirty : Flag.Unproved)\n"]],
-  ["no-direct-dirty", "O2: a write that is the only cause marks the computed DIRTY, and the walk is skipped (optimization)",
-    [K, "          ? f | Flag.Written\n", "          ? f | Flag.Unproved\n"]],
-  ["write-beside-mark", "D1: beside a marked source a write does not decide; the read order does",
-    [K, "        (f & (Flag.Pending | Flag.Busy)) === 0\n", "        (f & ((Flag.Pending & ~Flag.Stale) | Flag.Busy)) === 0\n"]],
-  ["mark-beside-write", "D1: a marked source takes back the DIRTY of a write that came first",
-    [K, "          n.flags = f & ~Flag.Dirty;\n", ""]],
-  ["write-after-interrupt", "D1, D8: behind an interrupted validation a write does not decide",
-    [K, "        (f & (Flag.Pending | Flag.Busy)) === 0\n", "        (f & ((Flag.Pending & ~Flag.Unverified) | Flag.Busy)) === 0\n"]],
-  ["write-in-interrupt", "D1, D8: a write during a validation that is then interrupted owes no run",
-    [K, "    (flags & Flag.ByWrite) === Flag.Dirty\n", "    (flags & Flag.Dirty) !== 0\n"]],
-  ["failure-as-write", "F1, D2: a run a failure owes is not taken back by a later mark, as a write's DIRTY is",
-    [K, "  if ((n.flags & Flag.Watch) === 0) n.flags &= ~Flag.Uncertified;\n", ""]],
-  ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
-    [K, "        n.flags = f | Flag.Dirty | Flag.Woken;\n        wake(n);", "        n.flags = f | Flag.Dirty | Flag.Stale;\n        wake(n);"]],
-  ["woken-when-running", "a running watcher gets STALE (versions decide), not WOKEN|DIRTY",
-    [K, "      if ((f & Flag.Busy) === 0) {\n        n.flags = f | Flag.Dirty | Flag.Woken;", "      if (n.fn !== null) {\n        n.flags = f | Flag.Dirty | Flag.Woken;"]],
-  ["no-fresh-source", "a source without subscribers is absent before any scan (optimization)",
-    [T, "  if (first === null || alien(first, c)) return attach(c, s, last, next);", "  if (first !== null && alien(first, c)) return attach(c, s, last, next);"]],
-  ["no-source-absence", "LOG 49: a source whose at most two subscribers are other readers is absent before any scan (optimization)",
-    [T, "  if (first === null || alien(first, c)) return attach(c, s, last, next);", "  if (first === null) return attach(c, s, last, next);"]],
-  ["no-suffix-scan", "O1: bounded scan of the unread suffix before indexing (optimization)",
-    [T, "    while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;\n    if (e !== null && e.from === s) {", "    while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;\n    if (false) {"]],
-  ["no-defer", "LOG 47: an edge a read skips twice goes to the end of the list (optimization)",
-    [T, "  if (next.ver === SKIPPED) return skipDep(c, last, next, e);\n", ""]],
-  ["no-skip-marker", "LOG 50: an edge a read skips once stays; only a second skip defers it (optimization)",
-    [T, "  if (next.ver === SKIPPED) return skipDep(c, last, next, e);", "  return skipDep(c, last, next, e);"]],
-  ["no-tail-scan", "LOG 47: bounded scan of the unread suffix from its end (optimization)",
-    [T, "    if (e.from === s) {\n      if (__STATS__) stats.tails++;", "    if (false) {\n      if (__STATS__) stats.tails++;"]],
-  ["no-absence-proof", "O1: a completely scanned reader list proves absence before the subscribers are asked (optimization)",
-    [T, "  if (e === null && p === null) return attach(c, s, last, next);\n", ""]],
-  ["no-skipped-accept", "SKIPPED lemma: an exact pair tagged SKIPPED is taken without marking the suffix (optimization)",
-    [T, "    if (found.ver === SKIPPED) {", "    if (false) {"]],
-  ["accept-any-found", "SKIPPED lemma: only the SKIPPED tag proves a found pair unread (a repeat must not move)",
-    [T, "    if (found.ver === SKIPPED) {", "    if (true) {"]],
-  ["index-always", "LOG 28: a pair found as the source's first subscriber marks the pass instead of indexing it (optimization)",
-    [T, "  if (e !== first) return index(c, next);", "  return index(c, next);"]],
-  ["no-mark", "LOG 28: a marked pass sets UNREAD on its unread suffix",
-    [T, "    if (__STATS__) stats.indexed++;\n    u.ver = UNREAD;", "    if (__STATS__) stats.indexed++;"]],
-  ["no-displaced", "save/restore of an enclosing run's slot cells",
-    [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""]],
-  ["no-unread", "UNREAD marking of the suffix while indexing",
-    [K, "    if (unread) e.ver = UNREAD;\n", ""]],
-  ["validate-tentative", "tentative edges excluded from watcher validation",
-    [K, "        (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||\n        e.gen === tentative", "        (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0"]],
-  ["keep-tentative", "removal of earlier failed runs' unread edges",
-    [K, "    if (e.gen === tentative) {\n      const before", "    if (false) {\n      const before"]],
-  ["cut-on-failure", "committed edges kept after a failure (wake set)",
-    [K, "  if (n.fn === null) return detach(n);\n  const tentative", "  if (n.fn === null) return detach(n);\n  cutDeps(n, last);\n  return;\n  const tentative"]],
-  ["clear-after", "STALE cleared before the run, so pushes during it survive",
-    [K, "n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;", "n.flags = (n.flags & ~(Flag.PendingMarked & ~Flag.Stale)) | Flag.Busy;"],
-    [K, "  n.flags = f & ~Flag.Busy;", "  n.flags = f & ~(Flag.Busy | Flag.Stale);"]],
-  ["validation-stale", "D8: retaining STALE after interruption blocks the next causal push",
-    [K, "      : (flags & ~Flag.Dirty) | Flag.Unverified;", "      : (flags & ~Flag.Dirty) | Flag.Stale;"]],
-  ["validation-dirty", "D8: fabricating DIRTY after interruption loses cutoff",
-    [K, "      : (flags & ~Flag.Dirty) | Flag.Unverified;", "      : (flags & ~Flag.Uncertified) | Flag.Dirty;"]],
-  ["validation-clean", "D8: clearing interrupted validation skips the next demand",
-    [K, "      : (flags & ~Flag.Dirty) | Flag.Unverified;", "      : flags & ~Flag.Dirty;"]],
-  ["no-check-restart", "P4: a fresh STALE mark requires validation before lifecycle",
-    [K, "    if ((flags & Flag.Stale) === 0) return flags;\n    w.flags = flags & ~Flag.Stale;", "    return flags;"]],
-  ["no-attachment-handoff", "P5: a new observer receives the invalidation that preceded its edge",
-    [K, "  if ((s.flags & Flag.Stale) !== 0) mark(e);\n", ""]],
-  ["no-version-expiry", "P1/P5: an observation survives its producer's version wrap",
-    [K, "  if (version === 0) expire(n);\n", ""]],
-  ["wake-guard", "the kernel wakes a watcher only when it is neither STALE nor WOKEN (re-delivery after a failed validation)",
-    [K, "        n.flags = f | Flag.Dirty | Flag.Woken;\n        wake(n);", "        n.flags = f | Flag.Dirty | Flag.Woken;\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
-    [K, "      if ((f & Flag.Watch) !== 0) {\n        n.flags = f | Flag.Stale;\n        wake(n);", "      if ((f & Flag.Watch) !== 0) {\n        n.flags = f | Flag.Stale;\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"]],
-  ["no-retry", "a watcher whose validation threw stays runnable by a plain run (V1)",
-    [H, "      w.flags |= Flag.Stale;\n      throw error;", "      throw error;"]],
-  ["idle-after-failure", "a failed watcher keeps its execution obligation (R2)",
-    [K, "(n.fn !== null ? Flag.Dirty : 0);", "(n.fn !== null && (n.flags & Flag.Watch) === 0 ? Flag.Dirty : 0);"]],
-  ["existential-watcher", "watcher validation covers every committed source (V3)",
-    [K, "    let e = w.firstDep;", "    if ((flags & Flag.Dirty) !== 0) return flags;\n    let e = w.firstDep;"],
-    [K, "        w.flags |= Flag.Dirty;\n        e = e.nextDep;\n        break;", "        w.flags |= Flag.Dirty;\n        return w.flags;"]],
-  ["watcher-detach-keeps-chain", "W3: a disposed watcher's teardown ends the dependency chain, so its validation pulls no further source",
-    [K, "  if ((n.flags & Flag.Watch) === 0) cutDeps(n, null);", "  if (true) cutDeps(n, null);"]],
-  ["eager-dispose", "disposal deferred to the end of the node's own run",
-    [K, "  n.fn = null;\n  if ((n.flags & Flag.Busy) === 0) detach(n);", "  n.fn = null;\n  detach(n);"]],
-  ["no-cursor-restore", "T3: nested execution restores the enclosing pass's cursor on success and failure",
-    [K, "    cursor = prevCursor;\n    // The activation has ended", "    // The activation has ended"],
-    [K, "  cursor = prevCursor;\n  const f = n.flags;", "  const f = n.flags;"]],
-  ["busy-in-fail", "convention (truthful state): a failed activation ends (BUSY off, a run owed) before the call to its cleanup",
-    [K, "    n.flags = (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty : 0);\n    fail(n, base, last);", "    fail(n, base, last);"],
-    [K, "  if (last !== null && last.from.witness === last) unindex(n, base);\n  if (n.fn === null) return detach(n);\n  const tentative",
-      "  if (last !== null && last.from.witness === last) unindex(n, base);\n  n.flags &= ~Flag.Busy;\n  if (n.fn === null) return detach(n);\n  n.flags |= Flag.Dirty;\n  const tentative"]],
+  // News, and the end of a question.
+  ["commit-says-nothing", "P1: a source that has changed says so on the edges to its readers",
+    [K, "      e.pos |= Bit.Changed;\n", ""]],
+  ["news-in-question-lost", "P5, D6: the end of a question looks at the news that came during it",
+    [K, "  if (left) onward(n);", ""]],
+  ["answer-forgets-news", "D6: a source that has news again when it is answered is a cause for the next question",
+    [K, "  if (unsettled(e.from)) {\n    shut(e);", "  if (false) {\n    shut(e);"]],
+  ["unseen-news-lost", "P5: a source that wrote above itself while it was read has news this read has not seen",
+    [K, "    shut(e);\n    arrive(c);\n  } else observe(c, e);", "  } else observe(c, e);"]],
+  ["no-attachment-handoff", "P5: a new observer receives the news that came before its edge",
+    [K, "    e.pos |= Bit.News;\n    shut(e);\n    arrive(c);\n  }\n}", "  }\n}"]],
+  ["repeat-refresh", "P5: a repeated read does not discharge what came after the first one",
+    [K, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      open(last);\n      return n.value;", 2],
+    [K, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n", "  if (p !== null && p.from === s) {\n    open(p);\n"],
+    [K, "  if (last !== null && found.pos <= last.pos) {\n    if (__STATS__) stats.dups++;\n", "  if (last !== null && found.pos <= last.pos) {\n    open(found);\n"]],
+  // Order.
+  ["changed-before-settled", "D1: a source that has changed and has news again is asked before its change decides",
+    [K, "  return (c.pos & Bit.Changed) !== 0 && !unsettled(c.from);", "  return (c.pos & Bit.Changed) !== 0;"],
+    [K, "          if ((e.pos & Bit.Changed) === 0 || unsettled(e.from)) {", "          if ((e.pos & Bit.Changed) === 0) {"]],
+  ["mark-keeps-due", "D1: news of a computed takes back what the write of a signal alone has decided",
+    [K, "    n.flags = f = f & ~Flag.Due;\n", ""]],
+  ["existential-watcher", "P4: the validation of a watcher asks every committed source",
+    [K, "        if ((e.pos & Bit.Changed) !== 0) w.flags |= Flag.Dirty;\n", "        if ((e.pos & Bit.Changed) !== 0) {\n          w.flags |= Flag.Dirty;\n          break;\n        }\n"]],
+  ["no-check-restart", "P4: news during the validation of a watcher is asked about before its lifecycle",
+    [K, "    if ((f & Flag.Stale) === 0) return w.flags;\n    w.flags |= Flag.Lost;\n", "    return w.flags;\n"]],
+  ["decider-loses-name", "D1: the source that decides stays a cause, for a run that fails before it reads it",
+    [K, "  if ((n.flags & Flag.Many) !== 0) (n.cause as Edge[]).push(e);\n", ""]],
+  // Failure: what it rests on.
+  ["halt-has-no-place", "D7, D8: a failed validation keeps the place it stands at",
+    [K, "    return e === at || ((f & Flag.Watch) === 0 && e.pos < at.pos);", "    return true;"]],
+  ["behind-is-before", "D8: news of a source behind the place of a failed validation is not news of the computed",
+    [K, "((f & Flag.Watch) === 0 && e.pos < at.pos)", "(f & Flag.Watch) === 0"]],
+  ["halt-is-fresh", "D7, D8: a validation whose ground had news before it failed is stale at once",
+    [K, "  if (over) {\n    shut(e);\n    onward(n);\n  } else if", "  if"]],
+  ["run-is-fresh", "D7: a run whose ground had news before it failed is stale at once",
+    [K, "  if (over) onward(n);\n", ""]],
+  ["all-is-ground", "D7: a failed run hears of what it had read, not of every source",
+    [K, "  return (f & Flag.Void) !== 0\n    ? (e.pos & born(f)) === 0\n    : (e.pos & Bit.Ground) !== 0;", "  return true;"]],
+  ["failed-read-no-ground", "D7: a source whose read threw is a part of the ground",
+    [K, "function lose(c: Node, s: Node): void {\n", "function lose(c: Node, s: Node): void {\n  if (c !== null) return;\n"]],
+  ["old-ground-stays", "D7: what the attempt before had read is no ground of this one",
+    [K, "    } else e.pos &= ~Bit.Ground;", "    }"]],
+  ["no-rearm", "D7: a run that failed before its first read hears of the sources of the last good run",
+    [K, "  if (last === null) rearm(n);\n", ""]],
+  ["rearm-first-level", "D7: and of everything those rest on",
+    [K, "  if (e.from.fn !== null && unsettled(e.from)) stack[top++] = e;\n", ""]],
+  ["reopened-unsaid", "D7: a computed whose reader hears again has to pass news on, though it had some",
+    [K, "    s.flags = (s.flags & ~(Flag.Quiet | Flag.Due)) | Flag.Ajar;", "    {\n    }"]],
+  ["reopened-due", "D7: also where only written signals had news",
+    [K, "    s.flags = (s.flags & ~(Flag.Quiet | Flag.Due)) | Flag.Ajar;", "    s.flags = (s.flags & ~Flag.Quiet) | Flag.Ajar;"]],
+  ["ask-bare-edge", "F3, L3: a source only failed runs have read is not asked for",
+    [K, "        if ((e.pos & born(w.flags)) !== 0) {", "        if (false) {"]],
+  ["bare-stays-bare", "F3: a run that goes well makes the marks of the next failed ones distinct",
+    [K, "    n.flags = (f & Flag.Kind) ^ Flag.Odd;", "    n.flags = f & Flag.Kind;"]],
+  ["no-ask-after-failed-read", "P4: a committed source whose read threw is asked by the next validation",
+    [K, "      (e.pos & Bit.Shut) !== 0 ||\n      ((was & Flag.Watch) !== 0 && (e.pos & bare) === 0)", "      (e.pos & Bit.Shut) !== 0"]],
+  ["idle-after-failure", "F1, F4: a failed run is still owed",
+    [K, "    Flag.Dirty |\n    Flag.Fell |", "    Flag.Fell |"]],
+  ["defer-after-failure", "D7: the sources of a failed run stay together in its reader's list",
+    [K, "(next.pos & Bit.Skipped) !== 0 && (c.flags & Flag.Fell) === 0", "(next.pos & Bit.Skipped) !== 0"]],
+  // Lifecycle.
+  ["quiet-disposal", "W3: the readers of a failed computed hear of its disposal",
+    [K, "    (f & (Flag.Halted | Flag.Fell)) !== 0\n  )\n    tell(n);", "    (f & (Flag.Halted | Flag.Fell)) !== 0\n  )\n    {\n    }"]],
+  ["eager-dispose", "W3: a node disposed inside its own question is detached at the end of it",
+    [K, "  if (\n    (f & Flag.Active) === 0 ||\n    (f & (Flag.Watch | Flag.Asked)) === (Flag.Watch | Flag.Asked)\n  )\n    gone(n);", "  gone(n);"]],
+  ["disposed-run", "W3: a node disposed during its validation is not run",
+    [K, "  if (n.fn === null) return gone(n);\n  if ((n.flags & Flag.Many) !== 0)", "  if ((n.flags & Flag.Many) !== 0)"]],
+  ["self-dispose-drops-value", "W3: a computed disposed in its own successful run commits that run's value",
+    [K, "(n.fn !== null || (f & Flag.Watch) === 0)", "n.fn !== null"]],
+  ["self-dispose-keeps-cleanup", "W3: a watcher disposed in its own run keeps no returned cleanup (retained memory)",
+    [K, " && (n.fn !== null || (f & Flag.Watch) === 0)", ""]],
+  ["no-cursor-restore", "T3: nested execution restores the enclosing pass's cursor",
+    [K, "  active = prev;\n  cursor = prevCursor;\n  const f = n.flags;", "  active = prev;\n  const f = n.flags;"]],
+  ["no-cycle-check", "C1 (development diagnostic): reject a demand on a node in progress",
+    [K, "if (__DEV__) throw new Error(\"Cycle detected\");", "", 2]],
+  // Bounds: means of access.
+  ["places-collide", "lemma for places: a list without room is numbered again",
+    [G, "  return respace(c, last, next, low);", "  return low + Bit.Unit;"]],
+  ["places-overflow", "lemma for places: places are bounded integers",
+    [G, "    return low <= Bit.Max - Bit.Step ? low + Bit.Step : compact(c, last);", "    return low + Bit.Step;"]],
+  ["no-line", "S3: the shut readers of a source are passed by once, not by every later news",
+    [K, "  if (passed === SCAN) s.bound = s.firstSub;\n  else if (passed < SCAN && s.bound !== null) return 0;\n", ""]],
+  ["no-names", "a validation goes to its causes, not through all sources",
+    [K, "  if ((f & Flag.Lost) !== 0) return;\n", "  n.flags = f | Flag.Lost;\n  return;\n"]],
+  ["no-index", "S3: a run whose reads are out of order indexes its sources",
+    [K, "      if (--budget === 0) {", "      if (false) {"]],
+  ["index-always", "a pair found among a source's first readers needs no index (optimization)",
+    [K, "    let budget = SCAN;\n    for (let e = s.firstSub;", "    let budget = 1;\n    for (let e = s.firstSub;"]],
+  ["no-displaced", "S6: save and restore of an enclosing run's slots",
+    [K, "    cell.from.slot = cell;\n", ""]],
+  ["no-far", "the first move of a run makes room before the unread edges at once (optimization)",
+    [K, "    farther(c, last, next!, last === null ? 0 : last.pos & Bit.Place, false);\n", ""]],
+  ["no-defer", "an edge a read skips twice goes to the end of the list (optimization)",
+    [K, "  if ((next.pos & Bit.Skipped) !== 0 && (c.flags & Flag.Fell) === 0) {", "  if (false) {"]],
+  ["no-fresh-source", "a source without readers is absent before any scan (optimization)",
+    [K, "  if (first === null) return attach(c, s, last, next);\n", ""],
+    [K, "  if (alien(first, c)) return", "  if (first !== null && alien(first, c)) return"]],
+  ["no-source-absence", "a source whose at most two readers are others is absent before any scan (optimization)",
+    [K, "  if (alien(first, c)) return attach(c, s, last, next);\n", ""]],
+  ["no-trim-mark", "a completed push releases capacity without waiting for a later demand",
+    [K, "    if (top === base) return trim();\n    e = stack[--top] as Edge | null;", "    if (top === base) return;\n    e = stack[--top] as Edge | null;"]],
+  ["no-trim-validation", "a successful validation releases its temporary capacity",
+    [K, "        if (top === base) return trim();\n        e = stack[--top] as Edge;", "        if (top === base) return;\n        e = stack[--top] as Edge;"]],
+  ["no-trim-failed-validation", "a throwing validation releases capacity after unwinding its entries",
+    [K, "    if (top === base) return trim();\n    e = stack[--top] as Edge;\n    stack[top] = null;\n    n = e.to;\n  }\n}", "    if (top === base) return;\n    e = stack[--top] as Edge;\n    stack[top] = null;\n    n = e.to;\n  }\n}"]],
+  ["no-trim-unindex", "indexed execution releases capacity on normal, throwing and disposed exits",
+    [K, "    cell.from.slot = cell;\n  }\n  trim();", "    cell.from.slot = cell;\n  }"]],
+  // Host and surface.
   ["queued-before-grow", "convention (truthful state): a woken watcher is QUEUED only once it holds its slot, after the ring grew",
     [H, "  if (size > mask) grow();\n  queue[(head + size++) & mask] = w;\n  w.flags = flags | Flag.Queued;",
       "  w.flags = flags | Flag.Queued;\n  if (size > mask) grow();\n  queue[(head + size++) & mask] = w;"]],
   ["queued-in-deliver", "convention (truthful state): a watcher taken off the ring loses QUEUED before the call that delivers it",
     [H, "    queuedWatcher.flags = flags;\n", ""]],
-  ["no-cycle-check", "C1 (development diagnostic): reject a read of a BUSY node",
-    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  const c = active;", "  if ((n.flags & (Flag.Pull & ~Flag.Busy)) !== 0) pull(n);\n  const c = active;"],
-    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Busy)) !== 0) pull(n);\n  return n.value;"]],
-  ["no-checking-read", "C1 (development diagnostic): CHECKING on read, so a node under validation is a cycle, not its previous value",
-    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  const c = active;", "  if ((n.flags & (Flag.Pull & ~Flag.Checking)) !== 0) pull(n);\n  const c = active;"],
-    [K, "  if ((n.flags & Flag.Pull) !== 0) pull(n);\n  return n.value;", "  if ((n.flags & (Flag.Pull & ~Flag.Checking)) !== 0) pull(n);\n  return n.value;"]],
-  ["no-checking-descent", "C1 (development diagnostic): CHECKING on every node a validation descends into, not only on its root",
-    [K, "                ? (sf & ~Flag.Validate) | Flag.Checking\n", "                ? sf & ~Flag.Validate\n"]],
-  ["checking-kept-when-clean", "C1 (development diagnostic): a node its validation finds clean leaves the walk (its one extra store)",
-    [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n", ""]],
-  ["checking-kept-on-run", "C1 (development diagnostic): a node on the walk that runs leaves it as the run starts (folded into exec's store)",
-    [K, "n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;", "const pending = __DEV__ && (n.flags & Flag.Watch) === 0 ? Flag.Pending : Flag.PendingMarked;\n  n.flags = (n.flags & ~pending) | Flag.Busy;"]],
-  ["checking-kept-on-failure", "C1 (development diagnostic): a failed validation clears CHECKING along its walk",
-    [K, "  const flags = n.flags & ~(Flag.Validate | Flag.Checking);", "  const flags = n.flags & ~Flag.Validate;"]],
-  ["verify-busy-blind", "C1 (development diagnostic): validation fails on a source on the stack even when no push marked it again",
-    [K, "          if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {", "          if ((sf & Flag.Pending) === 0) {"]],
-  ["check-busy-blind", "C1 (development diagnostic): watcher validation pulls a source on the stack, so it fails before the cleanup (P4)",
-    [K, "        if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {", "        if ((s.flags & Flag.Pending) === 0) {"],
-    [K, "        (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||", "        (s.flags & Flag.Pending) === 0 ||"]],
-  ["disposed-run", "W3: a node disposed during its validation is not run when its own source changed",
-    [K, "          if (n.fn !== null) exec(n);\n          break settled;", "          exec(n);\n          break settled;"]],
-  ["disposed-run-climb", "W3: a node disposed during its validation is not run when the climb reaches it",
-    [K, "        if (n.fn !== null) exec(n);\n      }", "        exec(n);\n      }"]],
-  ["disposed-left-dirty", "W3: a failed walk leaves a node disposed during it with no pending validation",
-    [K, "      if (n.fn !== null) reopen(n);", "      reopen(n);"]],
-  ["self-dispose-drops-value", "W3 (Q4): a computed disposed in its own successful run commits that run's value",
-    [K, "  if (n.fn === null) return disposed(n, value);", "  if (n.fn === null) return detach(n);"]],
-  ["self-dispose-keeps-cleanup", "W3 (Q4): a watcher disposed in its own run keeps no returned cleanup (retained memory)",
-    [K, "  detach(n);\n  if ((n.flags & Flag.Watch) !== 0) return;\n", "  detach(n);\n"]],
-  ["no-trim", "empty work stacks release oversized capacity after push, validation and indexed runs (retained memory)",
-    [K, "  if (stack.length > TRIM && top === 0) {", "  if (false) {"]],
-  ["no-trim-mark", "a completed push releases capacity without waiting for a later demand",
-    [K, "    if (top === base) {\n      trim();\n      return;\n    }", "    if (top === base) return;"]],
-  ["no-trim-validation", "a successful validation releases its temporary capacity",
-    [K, "        if (top === base) {\n          trim();\n          return;\n        }", "        if (top === base) return;"]],
-  ["no-trim-failed-validation", "a throwing validation releases capacity after unwinding its entries",
-    [K, "      stack[top] = null;\n    }\n    trim();\n    throw error;", "      stack[top] = null;\n    }\n    throw error;"]],
-  ["no-trim-unindex", "indexed execution releases capacity on normal, throwing and disposed exits, including direct watchers",
-    [K, "    cell.from.witness = cell;\n  }\n  trim();", "    cell.from.witness = cell;\n  }"]],
-  ["no-settle", "SETTLE: a commit restamps its edges twice a cycle, so a wrapped generation never reads a committed edge as tentative",
-    [K, "  if ((n.gen & SETTLE) === 0) settleDeps(n);", ""]],
-  ["settle-once-a-cycle", "SETTLE: the restamp comes twice a cycle; once leaves an edge 2^30 - 1 behind just before it",
-    [K, "  if ((n.gen & SETTLE) === 0) settleDeps(n);", "  if (n.gen === 0) settleDeps(n);"]],
   ["construction-commits", "W5: an effect() call that throws detaches its watcher",
     [I, "      stop(effectNode);\n    } catch {", "    } catch {"]],
   ["rollback-error-replaces", "F5: a throwing rollback cleanup does not replace the failed run's error",
@@ -241,13 +141,6 @@ export const mutants = [
     [H, "      if ((spare += taken) > mask) shrink(calm);\n", ""]],
   ["queue-shrink-eager", "LOG 50: the ring is given back once small drains have delivered a ring's worth, not at the first",
     [H, "      if ((spare += taken) > mask) shrink(calm);", "      shrink(calm);"]],
-  ["repeat-refresh", "P5: a repeated read keeps the first observation's version (immediate, prefix-scan and found repeats)",
-    // Both copies of the tracking body: kernel read and track (readSignal).
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
-    [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
-    [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"]],
-  ["no-repeat-check", "immediate repeat recognised before the scans",
-    [T, "    if (last.from === n) {\n      if (__STATS__) stats.repeats++;\n      return n.value;\n    }\n", "", 2]],
   ["run-direct", "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     [I, "  start(effectNode);", "  run(effectNode);"],
     [I, "import { drainNow, hold, size, start, stop, watcher } from \"./host\";", "import { drainNow, hold, size, run, stop, watcher } from \"./host\";"]],
@@ -257,23 +150,16 @@ export const mutants = [
     [H, "  if (hold === Hold.Drain) return exec(w);\n", ""]],
   ["construction-ignores-batch", "W4: an open batch defers a construction run, also inside a delivery",
     [H, "  if (hold === Hold.Drain) return exec(w);", "  if (hold !== 0) return exec(w);"]],
-  ["prepend-subs", "subscribers kept in birth order (append after the head's prevSub, the last subscriber)",
-    [K, "  if (first !== null) {\n    tail!.nextSub = e;\n    first.prevSub = e;\n  } else {",
-      "  if (first !== null) {\n    e.nextSub = first;\n    first.prevSub = e;\n    s.firstSub = e;\n  } else {"]],
-];
-
-/**
- * Reflex's D5 in full (INVARIANTS В§3: a failed watcher is "otherwise idle"):
- * the obligation and the evidence behind it are both gone. In quant the
- * evidence also lives in edge versions, so emulating idle means marking every
- * observed change consumed, after a cleanup or a callback failure.
- */
-const consumeEvidence = "for (let e = w.firstDep; e !== null; e = e.nextDep) e.ver = e.from.ver;";
-const reflexIdle = [
-  [H, "    untracked(cleanup as Cleanup);\n    if (w.fn === null) return;",
-    `    try {\n      untracked(cleanup as Cleanup);\n    } catch (error) {\n      w.flags &= ~Flag.Dirty;\n      ${consumeEvidence}\n      throw error;\n    }\n    if (w.fn === null) return;`],
-  [H, "  exec(w);\n}",
-    `  try {\n    exec(w);\n  } catch (error) {\n    w.flags &= ~Flag.Dirty;\n    ${consumeEvidence}\n    throw error;\n  }\n}`],
+  ["no-repeat-check", "immediate repeat recognised before the scans",
+    [K, "    if (last.from === n) {\n      if (__STATS__) stats.repeats++;\n      return n.value;\n    }\n", "", 2]],
+  ["no-tail-scan", "LOG 47: bounded scan of the unread suffix from its end (optimization)",
+    [K, "    if (e.from === s) {\n      if (__STATS__) stats.tails++;", "    if (false) {\n      if (__STATS__) stats.tails++;"]],
+  ["no-suffix-scan", "O1: bounded scan of the unread suffix before indexing (optimization)",
+    [K, "    while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;\n    if (e !== null && e.from === s) {", "    while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;\n    if (false) {"]],
+  ["no-absence-proof", "O1: a completely scanned reader list proves absence before the subscribers are asked (optimization)",
+    [K, "  if (e === null && p === null) return attach(c, s, last, next);\n", ""]],
+  ["no-trim", "empty work stacks release oversized capacity after push, validation and indexed runs (retained memory)",
+    [K, "  if (stack.length > TRIM && top === 0) {", "  if (false) {"]],
 ];
 
 function build(id, edits) {
@@ -336,41 +222,51 @@ if (process.argv.includes("--validation")) {
   mkdirSync(cache, { recursive: true });
   const interrupted = "test/witness/interrupted-validation.test.ts";
   const delivery = "test/witness/validation-delivery.test.ts";
-  const rollover = "test/witness/version-rollover.test.ts";
-  const evidence = "test/witness/evidence-lifetime.test.ts";
-  const witness = "test/witness/witness.test.ts";
+  const places = "test/witness/places.test.ts";
+  const news = "test/witness/news.test.ts";
+  const demand = "test/contract/demand.test.ts";
+  const failed = "test/contract/failed-delivery.test.ts";
+  const ground = "test/contract/ground.test.ts";
   const semantics = "test/contract/semantics.test.ts";
-  const retry = "retries an interrupted validation on demand and preserves cutoff (D8)";
   const witnesses = [
-    ["watcher-detach-keeps-chain", delivery, "ends a disposed watcher's validation after the current pull (Q1, changed)"],
-    ["no-version-expiry", rollover, "retains an in-pass obligation across a signal version wrap (RQ5, P5)"],
-    ["no-version-expiry", rollover, "expires an unvalidated computed observation when its source wraps (RQ5, P1)"],
-    ["validation-stale", interrupted, "delivers again through the interrupted path after a causal write (D8)"],
-    ["validation-dirty", interrupted, retry],
-    ["validation-clean", interrupted, retry],
-    ["no-check-restart", delivery, "rechecks a committed source made stale by a later source before cleanup (RQ3, P4)"],
+    ["commit-says-nothing", demand, "a computed demands nothing behind its first changed source (D1)"],
+    ["news-in-question-lost", semantics, "a computed that writes a source it already read converges on the next read (F1)"],
+    ["answer-forgets-news", news, "settles unchanged and stays a cause for the next demand (D6)"],
+    ["unseen-news-lost", news, "answers a read, and the reader owes another run (P5)"],
+    ["no-attachment-handoff", news, "answers the first read of a new source, and the reader owes another run (P5)"],
     ["no-attachment-handoff", delivery, "checks a pending source on demand after the first computed subscription (RQ1b)"],
-    ["retract-foreign-cause", evidence, "a mark made during a validation is not discharged by a source that validation proves unchanged (P5, D6)"],
-    ["retract-same-cause-moved", evidence, "a cause proved unchanged since its last change does not clear an observation from before that change (P1)"],
-    ["confirm-as-dirty", evidence, "an earlier source that now throws interrupts validation after a later one changed (D1)"],
-    ["busy-write-keeps-cause", evidence, "an in-pass obligation on a source read before the cause survives (P5)"],
-    ["exit-ignores-mark", evidence, "a source marked while the cause resolves does not become the walk's next cause (D6)"],
-    ["second-cause-keeps-certificate", evidence, "a second cause leaves no single cause to validate from (D1)"],
-    ["interrupted-mark-keeps-cause", evidence, "a mark after an interrupted validation does not cover what that one still owes (D8)"],
-    ["exit-keeps-old-cause", evidence, "a cause left from an interrupted validation does not certify a later one (D8)"],
-    ["settled-cause-unversioned", evidence, "a cause another demand resolved as changed still makes its node run (P1)"],
-    ["unlink-keeps-cause", evidence, "a cause its own run cuts does not certify a later validation (T1, D1)"],
-    ["unlink-keeps-cause", evidence, "a cause a run cut is not left for a later single-dependency mark (T1, D1)"],
-    ["cause-displaces-slot", witness, "a first mark during an indexed run leaves the reader's slot in place"],
-    ["start-takes-slot", witness, "a source holding its reader's slot is validated from its first dependency"],
-    ["claim-keeps-cause", witness, "an indexed run drops a cause it displaces instead of giving it back"],
-    ["write-beside-mark", semantics, "an earlier source that throws is the answer: x is a signal written after n's run"],
-    ["mark-beside-write", semantics, "an earlier source that throws is the answer: x is a signal written after n's run"],
-    ["write-after-interrupt", semantics, "a write after an interrupted validation does not decide either (D8)"],
-    ["write-in-interrupt", semantics, "a write during an interrupted validation does not owe a run (D8)"],
-    ["failure-as-write", semantics, "a run a failure owes needs no validation, whatever was written since (F1, D2)"],
+    ["repeat-refresh", semantics, "A→B→A after the first observation is a change (P1): the next demand executes again"],
+    ["changed-before-settled", news, "a source that has changed and has news again is asked before its change decides (D1)"],
+    ["mark-keeps-due", semantics, "an earlier source that throws is the answer: x is a signal written after n's run"],
+    ["existential-watcher", demand, "a watcher demands its whole committed set before it reruns (P4)"],
+    ["no-check-restart", delivery, "rechecks a committed source made stale by a later source before cleanup (RQ3, P4)"],
+    ["decider-loses-name", ground, "a computed too: with many sources, the one whose change started the run"],
+    ["halt-has-no-place", ground, "news of a source that had no part in the failure does not, and is asked about later"],
+    ["behind-is-before", interrupted, "consumes overlapping pending flags after a causal push (direct true)"],
+    ["halt-is-fresh", interrupted, "validates again after a write during the interrupted validation"],
+    ["run-is-fresh", ground, "news of what it had read, before the failure ended, delivers it again in the same drain"],
+    ["all-is-ground", ground, "rests on what it had read"],
+    ["failed-read-no-ground", ground, "rests on a read that threw, though it is no observation (F2)"],
+    ["old-ground-stays", ground, "does not rest on what only the attempt before had read"],
+    ["defer-after-failure", ground, "nor when this attempt has passed that source by twice"],
+    ["no-rearm", ground, "rests on the sources of the last run that went well: the one that woke it"],
+    ["rearm-first-level", ground, "also one that has had news since: a computed over a written signal"],
+    ["reopened-unsaid", ground, "also one that has had news since: a computed over another one"],
+    ["reopened-due", ground, "also one that has had news since: a computed over a written signal"],
+    ["ask-bare-edge", ground, "a source only the failed run has read wakes the watcher and is not demanded (F3, L3)"],
+    ["bare-stays-bare", demand, "a live watcher demands; a disposed one does not"],
+    ["no-ask-after-failed-read", failed, "the whole committed set is validated before the body runs (P4)"],
+    ["idle-after-failure", ground, "rests on a read that threw, though it is no observation (F2)"],
+    ["quiet-disposal", ground, "the disposal of the failed computed is news: its last value answers again (W3)"],
+    ["disposed-run", semantics, "a computed disposed while it is validated is not run again; its value freezes"],
+    ["eager-dispose", semantics, "dispose inside the callback, then more reads: no ghost relation"],
+    ["self-dispose-drops-value", semantics, "commits the value of a first run that disposes itself"],
+    ["self-dispose-keeps-cleanup", semantics, "a watcher disposing itself keeps no cleanup from that run"],
+    ["construction-commits", semantics, "a failed first run leaves no live watcher and no relation"],
+    ["places-collide", places, "a new source between two old ones"],
+    ["places-overflow", places, "a new source after the last one (gap 128)"],
   ];
-  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, rollover, evidence, witness, semantics] });
+  const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, places, news, demand, failed, ground, semantics] });
   if (baseline.status !== 0 || baseline.total === 0 || baseline.failed.length || baseline.error) {
     throw new Error(`validation baseline failed in ${mode}: ${JSON.stringify(baseline)}`);
   }
@@ -392,15 +288,7 @@ if (process.argv.includes("--validation")) {
 
 if (process.argv.includes("--validate-anchors")) {
   for (const [id, , ...edits] of mutants) build(id, edits);
-  build("reflex-idle-anchors", reflexIdle);
-  console.log(`validated anchors for ${mutants.length} mutants and Reflex idle`);
-  process.exit();
-}
-
-if (process.argv.includes("--emulate-reflex")) {
-  const pick = (id) => mutants.find((m) => m[0] === id).slice(2);
-  const edits = ["validate-tentative", "keep-tentative"].flatMap(pick);
-  console.log(build("emulate-reflex", [...edits, ...reflexIdle]));
+  console.log(`validated anchors for ${mutants.length} mutants`);
   process.exit();
 }
 

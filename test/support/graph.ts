@@ -1,16 +1,13 @@
-import { Flag } from "../../src/graph";
+import { Bit, Flag } from "../../src/graph";
 // Structural checks over the quant graph. Failures throw plain Errors with
 // indices and counts only: never hand a node or edge to an assertion library
 // (inspecting one walks the whole cyclic graph).
 import { index, stats } from "../../src/kernel";
 import type { Edge, Node } from "../../src/graph";
 
-/** The node's slot: its witness when that is an outward edge. */
+/** The node's slot: its edge to the reader that has indexed its sources. */
 export function slotOf(n: Node): Edge | null {
-  // Main's separate field, for running these tests against QUANT_SRC=main.
-  if ("slot" in n) return (n as unknown as { slot: Edge | null }).slot;
-  const w = n.witness;
-  return w !== null && w.from === n ? w : null;
+  return n.slot;
 }
 
 export function check(condition: boolean, message: string): void {
@@ -60,9 +57,11 @@ export function edgeCount(nodes: readonly Node[]): number {
  * - every edge is in exactly one deps list and one subs list, of its own ends;
  * - one relation per (source, consumer) pair;
  * - no pass is running, no slot cell is left behind;
+ * - places grow along the list of sources, and the shut edges of a list of
+ *   subscribers with a line stand behind it;
  * - freshness: a live node that is neither STALE nor DIRTY has only clean
- *   sources, and every relation carries its source's current version, so a
- *   read at rest cannot return a value its sources have moved past (P3).
+ *   sources, and no relation says that its source has news or has changed, so
+ *   a read at rest cannot return a value its sources have moved past (P3).
  *   It holds for a program that keeps the preconditions (C1, SPEC).
  */
 export function checkGraph(nodes: readonly Node[], label = "graph"): void {
@@ -100,6 +99,10 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
         `${label}: duplicate relation ${id(e.from)} -> ${id(n)}`,
       );
       check(!inDeps.has(e), `${label}: edge in two deps lists`);
+      check(
+        prev === null || (prev.pos & Bit.Place) < (e.pos & Bit.Place),
+        `${label}: places of ${id(n)} do not grow`,
+      );
       seen.add(e.from);
       inDeps.add(e);
       prev = e;
@@ -109,7 +112,14 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       `${label}: lastDep of ${id(n)} is not its last edge`,
     );
     prev = null;
+    let shut = false;
     for (let e = n.firstSub; e !== null; e = e.nextSub) {
+      if (e === n.bound) shut = true;
+      if (n.bound !== null)
+        check(
+          ((e.pos & Bit.Shut) !== 0) === shut,
+          `${label}: the line of ${id(n)} is not where its shut edges begin`,
+        );
       check(
         e.from === n,
         `${label}: subs edge of ${id(n)} comes from ${id(e.from)}`,
@@ -124,6 +134,10 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       n.firstSub === null || n.firstSub.prevSub === prev,
       `${label}: first subscriber of ${id(n)} does not point at its last one`,
     );
+    check(
+      n.bound === null || shut,
+      `${label}: the line of ${id(n)} is not in its list`,
+    );
     if (n.fn !== null && (n.flags & Flag.Pending) === 0) {
       for (let e = n.firstDep; e !== null; e = e.nextDep) {
         const f = e.from.flags;
@@ -132,8 +146,8 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
           `${label}: clean node ${id(n)} has an invalidated source ${id(e.from)}`,
         );
         check(
-          e.ver === e.from.ver,
-          `${label}: clean node ${id(n)} holds a stale version of source ${id(e.from)}`,
+          (e.pos & Bit.Live) === 0,
+          `${label}: clean node ${id(n)} has news of source ${id(e.from)}`,
         );
       }
     }

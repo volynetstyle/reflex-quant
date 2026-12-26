@@ -3697,3 +3697,75 @@ resolved first?
 - **One witness moved.** `exit-ignores-mark` had two witnesses with a direct
   write during the walk. UNCERTIFIED now covers that case as well, so the
   mutant has a new one: a mark through a computed the walk has passed (D6).
+
+## P4 after a failed run: a known defect, not repaired (2026-12-26)
+
+**Classification:** a violation of the present contract (P4). No runtime
+change: the kernel stays as it is, as the baseline of a comparison in
+progress. A repair can ship on its own if a release needs it.
+
+- **Two histories.** A watcher has committed a signal `a` and a computed `c`.
+  Its delivery validates both, and the cleanup then writes a source of `c`.
+  (1) The body fails before it reads `c`. (2) The body reads `c` and gets its
+  error. Next `a` is written. P4 wants the committed set validated before
+  anything runs, so `c` is asked and its error ends the delivery. The kernel
+  starts the body, which asks `c` itself. In development and production builds.
+- **What a program sees.** Everything the body does before it reads `c`
+  happens once more. If `a` and the source of `c` are written in one batch, the
+  kernel validates `c` first, as it should: the outcome depends on which write
+  came with the wake.
+- **Cause.** `write` wakes a watcher with DIRTY and WOKEN and without STALE,
+  and `deliver` then skips `check`: only signals woke it, so every computed
+  source is taken to be settled. After a failed run that does not follow. In
+  (1) `exec` clears the STALE the cleanup left, on purpose (F3, no hot retry),
+  and with it the only record that `c` is pending. In (2) `c` itself failed and
+  is DIRTY; its reader has no mark for that.
+- **Why the suite missed it.** The generated programs have no body that fails
+  right after its cleanup wrote a source of a committed computed.
+- **Evidence.** `test/contract/failed-delivery.test.ts`. The kernel of the next
+  entry passes it.
+- **Not a matter of** when a failed watcher is retried (D7): in both histories
+  the wake itself is right, and only what it does first is wrong.
+
+## A kernel without versions (2026-12-26, branch `research/noesis`)
+
+**Classification:** contract change (D7, F3; REPORT "What a failure rests on")
+and a new construction of the kernel. A candidate next to the kernel of `main`,
+which stays as the baseline.
+
+- **Idea.** Every question to a node, a run or a validation, has a place: the
+  last source it has read or asked. News of a source matters to the readers of
+  the node if that source stands up to the place. P5, D6, D7 and D8 are this one
+  rule for a question in progress, a finished one and a failed one.
+- **State.** Nine fields a node, as before, and seven an edge instead of eight.
+  `gen`, `ver` and the clock are gone. A commit tells the edges to its readers
+  that the source has changed, news is a bit of an edge, and the order of
+  sources is a number on the edge that grows along its reader's list
+  (CONTRACT.md, "Implementation lemma for places").
+- **News during a question** is only recorded. Its end looks at what is left.
+  This replaces the handling of a write in the middle of a run, of a mark behind
+  the walk and of a second interruption, which were rules of their own.
+- **Repairs** the P4 defect of the entry above without a rule for it.
+- **Bounds.** A source keeps its open edges before the shut ones, so later news
+  does not pass by readers that have heard. A validation goes to its causes by
+  name while they are few for the number of sources.
+- **Checks.** 6 historical, 27,061 bounded, 18,660 recovery and 4,000 generated
+  programs: the kernel and the contract give the same answers. Ablation found
+  fourteen rules that no test of the quick layers saw; `ground`, `news` and two
+  structural tests cover them now, and one line nobody needed is gone. It also
+  found that `dispose` did not deliver a watcher whose failure rested on the
+  disposed computed.
+- **Costs.** The bundle is 4,996 bytes gzipped against 2,975. On a laptop,
+  pinned, few rounds, against main: the scenarios have a geometric mean of 1.16,
+  from 0.95 (value-sort) to 1.5 (diamond.8x8, shared-chaotic); the mechanisms
+  0.99. The application topologies had 0.77 before the last changes: families
+  that grow with the graph win 3 to 30 times, and ordinary rows lose 5 to 50 %.
+  A mean over the catalogue hides both.
+- **Inlining budgets.** `verify` is 409 bytes of bytecode (budget 420). `write`
+  and `mark` are 704 together, and their budget is 720 now: they handle shut
+  edges, and splitting them further moved no timing.
+- **Not checked.** The site explains the kernel it ships. Three of its checks
+  predict that kernel's counters from its graph fields, and they say SKIPPED on
+  this branch. Memory and allocation are not measured yet.
+- **Mutants.** `research/mutants.mjs` lists the rules of this kernel. The edits
+  for the kernel with versions stay with `main`.

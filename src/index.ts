@@ -170,6 +170,9 @@ export function update<T>(source: Signal<T>, fn: (value: T) => T): void {
 export function dispose(target: Computed<unknown> | Effect): void {
   const targetNode = target as unknown as Node;
 
-  if ((targetNode.flags & Flag.Watch) !== 0) stop(targetNode);
-  else detach(targetNode);
+  if ((targetNode.flags & Flag.Watch) !== 0) return stop(targetNode);
+
+  detach(targetNode);
+  // A watcher whose delivery failed because of it is delivered again (D7).
+  if (size !== 0 && hold === 0) drainNow();
 }

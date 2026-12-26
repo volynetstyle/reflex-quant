@@ -126,8 +126,8 @@ it("hands off pending validation for an edge added during indexed tracking (RQ1b
   const reorder = signal(false);
   const inputs = Array.from({ length: 24 }, () => signal(0));
   const pivot = inputs[12]!;
-  const firstReader = computed(() => read(pivot));
-  compute(firstReader);
+  // More readers than a lookup through the source looks at: the pass indexes.
+  for (let i = 0; i < 10; i++) compute(computed(() => read(pivot)));
 
   const input = signal(0);
   const source = computed(() => {

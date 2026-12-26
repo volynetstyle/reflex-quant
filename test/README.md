@@ -6,8 +6,8 @@ against the machine the release ships.
 
 | layer | question it answers | files |
 |---|---|---|
-| `contract/` | What must a user of the public API observe? Minimal canonical cases of the invariants in [CONTRACT.md](../CONTRACT.md); `demand` also runs generated programs against a model of L1–L3. | `semantics`, `surface`, `demand` |
-| `witness/` | Does this one obligation hold? Minimal counterexamples: removing the mechanism behind an obligation fails the named test. Most are validation witnesses in `research/mutants.mjs --validation`. | `evidence-lifetime`, `interrupted-validation`, `validation-delivery`, `watcher-validation`, `version-rollover`, `generations`, `witness`, `failure-boundary` |
+| `contract/` | What must a user of the public API observe? Minimal canonical cases of the invariants in [CONTRACT.md](../CONTRACT.md); `demand` also runs generated programs against a model of L1–L3; `ground` has a history for each row of D7, and `failed-delivery` the two in which 1.5.1 breaks P4. | `semantics`, `surface`, `demand`, `ground`, `failed-delivery` |
+| `witness/` | Does this one obligation hold? Minimal counterexamples: removing the mechanism behind an obligation fails the named test. Most are validation witnesses in `research/mutants.mjs --validation`. | `evidence-lifetime`, `interrupted-validation`, `validation-delivery`, `watcher-validation`, `news`, `places`, `bare-edges`, `witness`, `failure-boundary` |
 | `structural/` | Does the representation keep its bounds? Allocation, passes, relation uniqueness, stack and trimming, retention, indexing. Values stay correct without the mechanism; the counters or the graph shape fail. | `structure`, `tracking`, `trim`, `work-stack`, `disposal-retention`, `arity-transitions` |
 | `adversarial/` | Does anything break at scale or under combinations? Generated programs, exhaustive languages, differential runs against the executable spec, torture cases. Not minimal by design. | `differential`, `read-order`, `disposal-differential`, `torture-lifecycle`, `torture-semantics`, `torture-structure` |
 | `build/` | Is the shipped bundle what the tests ran? Orthogonal to the layers above. | `build-mangling` |

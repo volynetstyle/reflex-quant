@@ -100,6 +100,36 @@ public API controls and concrete `DIRTY` assertions are in
 delivery with both release build settings. The separate stack and rollover
 candidates are retained in `research/fault-recovery-candidate`.
 
+**What a failure rests on, 2026-12-26 (D7, F3).** D7 so far said that the
+next delivered invalidation retries a failed watcher. Which news is delivered
+depends on which marks the kernel sends, so the clause made its marks
+observable: a kernel that sends fewer of them retries less often. It also left
+two histories with an unwelcome end. A watcher whose run failed at a source it
+had not read before slept on after that source was repaired. A watcher whose
+validation failed was retried on every write to an unrelated committed source,
+and failed again with the same error.
+
+- **The invariant.** A failed delivery rests on something: the source whose
+  demand threw in a validation, the sources a run had asked for, or, if it had
+  asked for none, those of the last run that succeeded. The watcher is
+  delivered again when that changes, and only then.
+- **Why it belongs here.** It is about causes and says nothing of marks. For
+  bodies that are functions of what they read, a retry over an unchanged ground
+  fails again, and a repaired ground has always scheduled one. The last row is a
+  policy: an error thrown before any read has no reactive cause.
+- **What a program sees.** Fewer retries after a failed validation, and one
+  retry more where a new source threw. A program that repairs a source through
+  hidden state waits for a write to the ground. Disposing a failed computed
+  delivers the watcher that failed at it, since its last value answers again
+  (W3).
+- **Unchanged.** The barrier, P4 at the next delivery, F1 and F4. F2 as well: a
+  run that catches the error and succeeds learns nothing of a repair.
+- **Executable.** `ContractSpec` has the rule as its option `d7`.
+  `test/contract/ground.test.ts` has a history for each row, and
+  `research/watcher-validation.mjs` the matrix of deliveries. D8 follows from
+  the same rule for a computed: it rests on the sources asked up to the one that
+  threw.
+
 ### Interrupted computed validation (D8 and S7)
 
 F4 applies to computed validators and their ancestors. Only a confirmed

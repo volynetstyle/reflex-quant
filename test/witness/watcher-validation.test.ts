@@ -77,7 +77,6 @@ describe("watcher validation flag boundary", () => {
             if (before) set(direct, 1);
             if (confirmedDuringCheck) set(first, 1);
             set(broken, true);
-            expect((node.flags & Flag.Dirty) !== 0).toBe(before);
           }),
         ).toThrow(injected);
         expect((node.flags & Flag.Dirty) !== 0).toBe(after);

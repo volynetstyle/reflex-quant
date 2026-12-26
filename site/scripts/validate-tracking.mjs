@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { describes } from "./kernel.mjs";
 import { record } from "../src/scripts/tracking.ts";
 import { SCENARIOS } from "../src/scripts/tracking-scenarios.ts";
 
@@ -26,6 +27,7 @@ await esbuild.build({
   define: { __STATS__: "true", __DEV__: "false" }, outfile: path.join(out, "quant-stats.mjs"), logLevel: "error",
 });
 const Q = await import(pathToFileURL(path.join(out, "quant-stats.mjs")).href);
+if (!describes(Q, "tracking lab")) process.exit(0);
 
 // The lab follows the kernel of the version the site ships.
 const shipped = JSON.parse(readFileSync(path.join(root, "site/node_modules/reflex-quant/package.json"), "utf8")).version;

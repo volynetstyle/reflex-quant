@@ -782,9 +782,8 @@ describe.runIf(dev)("C1 evaluation in progress (development build)", () => {
 
   it("a watcher's validation reaching a computed under validation fails before its cleanup (P4)", () => {
     const trig = signal(0);
-    const x = signal(0);
     const s = signal(0);
-    // Not reactive: strands the watcher STALE without another push.
+    // Not reactive: repaired without a change, so nothing wakes the watcher.
     let broken = false;
     const g = computed(() => {
       read(s);
@@ -793,7 +792,7 @@ describe.runIf(dev)("C1 evaluation in progress (development build)", () => {
     });
     const a = computed(() => {
       const t = read(trig);
-      if (t === 1) set(x, 1);
+      if (t === 1) set(s, 2);
       return t * 10;
     });
     const b = computed(() => compute(a) + 1);
@@ -803,7 +802,6 @@ describe.runIf(dev)("C1 evaluation in progress (development build)", () => {
       runs++;
       compute(g);
       compute(b);
-      read(x);
       return () => void cleanups++;
     });
     // The watcher's validation fails at g, before it reaches b: b stays STALE.
@@ -815,12 +813,13 @@ describe.runIf(dev)("C1 evaluation in progress (development build)", () => {
       }),
     ).toThrow("g");
     broken = false;
-    // b's validation runs a; a's write delivers the watcher, whose validation
-    // reaches b. Taken as clean, b would let the cleanup run first.
+    // b's validation runs a; a's write is news of g, on which the failure
+    // rests (D7), so it delivers the watcher, whose validation reaches b.
+    // Taken as clean, b would let the cleanup run first.
     expect(() => compute(b)).toThrow("Cycle");
     expect([runs, cleanups]).toEqual([1, 0]);
     // The next push re-delivers it.
-    set(x, 2);
+    set(trig, 2);
     expect([runs, cleanups]).toEqual([2, 1]);
     stop();
   });

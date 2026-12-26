@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { describes } from "./kernel.mjs";
 import { fan } from "../src/scripts/cause.ts";
 import { alienPass } from "../src/scripts/reorder.ts";
 import { alienBoard, climb, quantBoard, rebuilt } from "../src/scripts/standings.ts";
@@ -31,7 +32,7 @@ await esbuild.build({
 const Q = await import(pathToFileURL(path.join(out, "quant-stats.mjs")).href);
 
 let demands = 0, most = 0;
-for (const size of [2, 3, 8, 64, 256]) {
+for (const size of describes(Q, "certificate lab") ? [2, 3, 8, 64, 256] : []) {
   // The first peek of `move` reads signals; the demand on the alarm is its last call.
   let last = 0;
   const lab = fan({ ...Q, peek(x) { const b = Q.stats.checks; const v = Q.peek(x); last = Q.stats.checks - b; return v; } }, size);

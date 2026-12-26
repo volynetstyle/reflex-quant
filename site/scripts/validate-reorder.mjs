@@ -8,11 +8,13 @@
 // indexes, since no source has a second reader.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { describes } from "./kernel.mjs";
 import { alienPass, quantPass } from "../src/scripts/reorder.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const load = (n) => import(pathToFileURL(path.join(root, ".cache/bench", n, "index.mjs")).href);
 const Q = await load("quant-stats"), A = await load("alien-stats");
+if (!describes(Q, "reorder stand")) process.exit(0);
 
 let seed = 11;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

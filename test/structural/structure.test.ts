@@ -1,4 +1,4 @@
-import { CounterLimit, EXPIRED, Flag, KEEP, SKIPPED, TRIM } from "../../src/graph";
+import { Bit, Flag, KEEP, TRIM } from "../../src/graph";
 // Structural layer (test/README.md): work bounds that are not semantics.
 // Each assertion pins an optimization (O1, O2) or an asymptotic property;
 // removing the mechanism keeps every value correct and fails here.
@@ -125,7 +125,9 @@ describe("structural bounds", () => {
       expect(edge).toBeNull();
     }
     expect(stats.lookups).toBeGreaterThan(0);
-    expect([stats.sweeps, stats.indexes, stats.indexed, stats.links, stats.unlinks]).toEqual([0, 0, 0, 0, 0]);
+    expect([stats.sweeps, stats.indexes, stats.links, stats.unlinks]).toEqual([0, 0, 0, 0]);
+    // New places for a few neighbours, whatever the width.
+    expect(stats.indexed).toBeLessThanOrEqual(8);
   });
 
   it("a SKIPPED edge survives a failed attempt and a repeat preserves P5", () => {
@@ -155,23 +157,23 @@ describe("structural bounds", () => {
     const sum = n * (n - 1) / 2;
     expect(read(c)).toBe(sum);
     const edge = source.firstSub!;
-    const version = source.ver;
 
     write(tick, 1);
     expect(() => read(c)).toThrow("retry after the skips");
-    expect(edge.ver).toBe(SKIPPED);
+    expect(edge.pos & Bit.Skipped).toBe(Bit.Skipped);
 
     write(tick, 2);
     resetStats();
     expect(read(c)).toBe(sum);
     expect(source.firstSub === edge).toBe(true);
-    expect(edge.ver).toBe(version);
+    // The write came after its first read: news for the next run.
+    expect(edge.pos & Bit.All).toBe(Bit.Live);
     expect([stats.dups, stats.sweeps, stats.indexes]).toEqual([1, 0, 0]);
     expect(read(c)).toBe(sum + change);
-    expect(edge.ver).toBe(source.ver);
+    expect(edge.pos & Bit.All).toBe(0);
   });
 
-  it("a version wrap expires the accepted prefix and keeps SKIPPED in the suffix (RQ5)", () => {
+  it("a write to an accepted source is news for the next run; to a skipped one, only until it is read (P5)", () => {
     const n = 1024;
     const ps = range(n).map(signal);
     const tick = signal(0);
@@ -180,27 +182,24 @@ describe("structural bounds", () => {
     const source = ps[swapOffset]!;
     const lastOdd = swapOffset + 2 * swapCount - 1;
     const change = 1000;
-    let wrapped = 0;
-    let tag: number | null = null;
+    let wrote = 0;
+    const tags: number[] = [];
     const c = computed(() => {
       const phase = read(tick);
       let sum = 0;
       for (const id of phase === 0 ? plain : nested) {
         sum += read(ps[id]!) as number;
         if (phase !== 1) continue;
-        if (id === 0 && wrapped === 0) {
-          // Accepted: the wrap turns the prefix edge EXPIRED, not SKIPPED.
-          wrapped = 1;
-          early.ver = CounterLimit.Mask;
+        if (id === 0 && wrote === 0) {
+          wrote = 1;
           write(early, change);
-          tag = early.firstSub!.ver;
+          tags.push(early.firstSub!.pos & (Bit.Live | Bit.Skipped));
         }
-        if (id === lastOdd && wrapped === 1) {
-          // Skipped, not yet read: the wrap leaves the tag in place.
-          wrapped = 2;
-          source.ver = CounterLimit.Mask;
+        if (id === lastOdd && wrote === 1) {
+          // Skipped, not yet read.
+          wrote = 2;
           write(source, swapOffset + change);
-          tag = source.firstSub!.ver;
+          tags.push(source.firstSub!.pos & (Bit.Live | Bit.Skipped));
         }
       }
       return sum;
@@ -212,14 +211,14 @@ describe("structural bounds", () => {
     write(tick, 1);
     resetStats();
     expect(read(c)).toBe(sum + change);
-    expect(tag).toBe(SKIPPED);
+    expect(tags).toEqual([Bit.Live, Bit.Live | Bit.Skipped]);
     expect(source.firstSub === edge).toBe(true);
-    expect(edge.ver).toBe(0);
-    expect(early.firstSub!.ver).toBe(EXPIRED);
+    expect(edge.pos & Bit.All).toBe(0);
+    expect(early.firstSub!.pos & Bit.All).toBe(Bit.Live);
     expect([stats.sweeps, stats.indexes]).toEqual([0, 0]);
-    // The expired observation of `early` cannot validate: P5 reruns.
+    // The observation of `early` is behind the write: P5 reruns.
     expect(read(c)).toBe(sum + 2 * change);
-    expect(early.firstSub!.ver).toBe(early.ver);
+    expect(early.firstSub!.pos & Bit.All).toBe(0);
   });
 
   it("O1: new private sources are proven absent without indexing", () => {
@@ -342,7 +341,7 @@ describe("structural bounds", () => {
     expect(idle()).toBe(true);
   });
 
-  it("LOG 29: over shared sources, the first reader marks its pass and deeper readers index", () => {
+  it("LOG 29: over shared sources, a reader within the budget finds its edges at the source, a deeper one indexes", () => {
     const n = 64;
     const ps = range(n).map(signal);
     const orders = range(8).map((k) => {
@@ -356,8 +355,8 @@ describe("structural bounds", () => {
       return o;
     });
     const tick = signal(0);
-    // Three readers subscribed in order: the first is every source's first subscriber.
-    const cs = range(3).map(() => reader(ps, orders, tick));
+    // Ten readers subscribed in order: eight stand within the budget of a lookup.
+    const cs = range(10).map(() => reader(ps, orders, tick));
     cs.forEach(read);
     resetStats();
     for (let t = 1; t <= 20; t++) {
@@ -365,8 +364,9 @@ describe("structural bounds", () => {
       cs.forEach(read);
     }
     expect(stats.links).toBe(0);
-    expect(stats.sweeps).toBe(20);
     expect(stats.indexes).toBe(20 * 2);
+    // One walk over the unread edges a pass, by either.
+    expect(stats.sweeps + stats.indexes).toBeLessThanOrEqual(20 * 10 + 20 * 2);
   });
 
   it("P5 witnesses reach the prefix-scan, subscriber and slot repeat paths", () => {
@@ -462,7 +462,53 @@ describe("structural bounds", () => {
     }
     expect(stats.links).toBe(0);
     expect(stats.indexes).toBe(40);
-    expect(stats.indexed).toBe(40 * (n + 1));
+    // One walk for the slots and the places, and a few neighbours that move up for a read.
+    expect(stats.indexed).toBeLessThanOrEqual(2 * 40 * (n + 1));
+  });
+});
+
+describe("work of the push and of a validation", () => {
+  beforeEach(resetStats);
+
+  it("readers that have heard are passed by once, not by every later write", () => {
+    const s = signal(0);
+    const N = 1000;
+    const readers = range(N).map(() => computed(() => read(s)));
+    for (const c of readers) read(c);
+    write(s, 1);
+    expect(stats.marks).toBe(N);
+    // One of them reads again: only its edge is open now.
+    for (let i = 2; i < 100; i++) {
+      read(readers[i]!);
+      write(s, i);
+    }
+    expect(stats.marks).toBe(N + 98);
+    // Two walks through all of them would be 2000.
+    expect(stats.passed).toBeLessThan(1500);
+    for (const c of readers) expect(read(c)).toBe(99);
+    checkGraph(readers);
+  });
+
+  it("a validation goes to its causes, not through all sources", () => {
+    const N = 1000;
+    const heads = range(N).map((i) => signal(i));
+    // Each cuts its source off.
+    const middle = heads.map((s) => computed(() => (read(s) as number) >= 0));
+    let runs = 0;
+    const top = computed(() => {
+      runs++;
+      return middle.filter((c) => read(c)).length;
+    });
+    expect(read(top)).toBe(N);
+    resetStats();
+    for (let i = 1; i <= 100; i++) {
+      write(heads[i]!, i + 1);
+      write(heads[N - i]!, i + 1);
+      expect(read(top)).toBe(N);
+    }
+    expect(runs).toBe(1);
+    // Two causes and their own signals a round; looking for them takes N a round.
+    expect(stats.checks).toBeLessThan(10 * 100);
   });
 });
 

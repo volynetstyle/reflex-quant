@@ -1,6 +1,7 @@
 // Research tool (QUANT_TOOLS=1): attribute Reflex's own divergences. Run it
 // twice: against src (quant vs Reflex) and against the Reflex-emulation
-// mutant (research/mutants.mjs --emulate-reflex prints the directory):
+// mutant. That one edits the kernel with versions, so its directory comes
+// from version 1.5.1 (tag v1.5.1, research/mutants.mjs --emulate-reflex):
 //
 //   QUANT_TOOLS=1 npx vitest run --config vitest.config.ts test/tools/attribution
 //   QUANT_TOOLS=1 QUANT_SRC=<dir> npx vitest run --config vitest.config.ts test/tools/attribution

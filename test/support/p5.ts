@@ -28,8 +28,8 @@ export interface FoundRepeat {
 /**
  * Twenty-four sources read in order, then the middle one first and the rest
  * from both ends inward: no bounded scan of the reader's list finds the
- * middle one, so the pass marks its suffix (one reader) or indexes it
- * (another reader subscribed first), and its last read repeats the first one
+ * middle one, so the pass gives its suffix new places (one reader) or indexes
+ * it (more readers subscribed first than a lookup looks at), and its last read repeats the first one
  * after a write, a repeat found through the subscribers or the slot. The
  * values are 0..10 and 11 on the middle one (sum 66).
  */
@@ -38,7 +38,7 @@ export function foundRepeat(indexed: boolean): FoundRepeat {
   const mid = n / 2;
   const ps = Array.from({ length: n }, (_, i) => signal(i < 11 ? i : i === mid ? 11 : 0));
   const order = [mid, ...Array.from({ length: n - mid - 1 }, (_, i) => n - 1 - i), ...Array.from({ length: mid }, (_, i) => mid - 1 - i)];
-  if (indexed) compute(computed(() => ps.reduce((s, p) => s + read(p), 0)));
+  if (indexed) for (let i = 0; i < 10; i++) compute(computed(() => ps.reduce((s, p) => s + read(p), 0)));
   const tick = signal(0);
   let wrote = false;
   let runs = 0;

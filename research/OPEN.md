@@ -76,6 +76,7 @@ Subject: alien-signals `next` (branch `cursor/near-optimal-signal-redesign-6a0e`
 | Question | Status | Evidence | Open |
 | --- | --- | --- | --- |
 | Is a caught error an observation? A reader that catches a source's error depends on whether that source succeeded, not only on its value: `try { read(bad) } catch { "caught" }` | Existing behaviour, by contract: a failed read is no relation (F2), so the reader keeps "caught" after `bad` recovers, until something it did read changes. Documented in README | `test/contract/semantics.test.ts`, "F2 a failed read is not an observation" | Whether a relation should hold an outcome, a value or an error, with recovery as a change. That extends the contract. It touches F1 (is an error kept until its sources change?), F2, P3 (or `bad` runs twice in one demand), versions and marks for failures, and D7 and D8 (a source's error would no longer end a validation the reader could have survived). Not to be mixed with D1 |
+| P4 after a failed run: a watcher woken by a signal starts its body while a committed computed is still pending | Repaired on `research/noesis` by the new construction; `main` keeps the defect as the baseline | LOG "A kernel without versions"; `test/contract/failed-delivery.test.ts` | — |
 
 ## Engines and proofs
 

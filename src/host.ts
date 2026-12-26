@@ -72,35 +72,28 @@ export function watcher(fn: NodeFn, auto: boolean): Node {
 }
 
 /**
- * Check every committed source unless only signals woke it, then, if a run
- * is owed, consume the previous cleanup and run. A failed check leaves the
- * watcher STALE. A later delivered invalidation checks the committed sources
- * again. Already coalesced invalidations need not reschedule it (D7).
+ * Check every committed source that has news, then, if a run is owed, consume
+ * the previous cleanup and run. A failed check leaves the watcher STALE, for a
+ * run asked for by hand; news of what the failure rests on wakes it again (D7).
  * Precondition: its own run is not on the stack (flush is not reentrant).
  */
 export function run(w: Node): void {
   deliver(w, w.flags);
 }
 
-/**
- * `run` with the watcher's flags already loaded: the drain clears QUEUED in
- * the same store that clears WAKE. WOKEN without STALE means only signals
- * woke it, and they made it DIRTY: no check, no reload.
- */
+/** `run` with the watcher's flags already loaded: the drain clears QUEUED in the same store that clears STALE. */
 function deliver(w: Node, flags: Flags): void {
-  if (w.fn === null || (flags & Flag.Wake) === 0) {
+  if (w.fn === null || (flags & Flag.Stale) === 0) {
     w.flags = flags;
     return;
   }
-  w.flags = flags & ~Flag.Wake;
+  w.flags = flags & ~Flag.Stale;
 
-  if ((flags & Flag.Stale) !== 0) {
-    try {
-      if ((check(w, flags) & Flag.Dirty) === 0) return;
-    } catch (error) {
-      w.flags |= Flag.Stale;
-      throw error;
-    }
+  try {
+    if ((check(w) & Flag.Dirty) === 0) return;
+  } catch (error) {
+    w.flags |= Flag.Stale;
+    throw error;
   }
   const cleanup = w.value;
 

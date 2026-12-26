@@ -30,17 +30,17 @@ const I = "index.ts";
 const prefixScan =
   "  let p = last !== null ? last.prevDep : null;\n  let budget = SCAN;\n  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;\n  }\n";
 const displaced = [
-  [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""],
+  [K, "  if (cell !== null) stack[top++] = cell;", ""],
 ];
 const firstMiss = [
-  [T, "  const first = s.firstSub;\n  // Absent, whatever", "  index(c, next);\n  return slot(c, s, last, next);\n  const first = s.firstSub;\n  // Absent, whatever"],
+  [T, "  const first = s.firstSub;\n  if (first === null) return attach(c, s, last, next);", "  if ((c.flags & Flag.Indexed) === 0) index(c, next);\n  return resolve(c, s, last, next);\n  const first = s.firstSub;\n  if (first === null) return attach(c, s, last, next);"],
 ];
 
 /** variant -> [what it removes, ...edits] */
 export const variants = {
   identity: ["no edit: the same bytes as quant (control for the noise of one cell)"],
   "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "export const SCAN = 8;", "export const SCAN = 1;"]],
-  "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "  return null;\n}", "  return undefined;\n}"]],
+  "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "    if (budget !== 0) return null;\n", "    if (budget !== 0) index(c, next);\n"]],
   "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "  const p = last;\n"]],
   "index-first-miss": ["the first miss indexes at once: no fresh-source, scan or absence steps", ...firstMiss],
   "no-displaced": ["no save/restore of displaced slot cells (nesting unsupported)", ...displaced],
@@ -79,29 +79,18 @@ export const surfaceVariants = {
 };
 
 /**
- * Representation candidates for global reorders, against the release (LOG 28:
- * a pass whose first unresolved miss finds the pair among the source's first
- * subscribers marks its unread suffix and finds pairs through subscribers).
- * The release marks only when the pair is the source's first subscriber.
- * index-always and mark-any are the two earlier rules. Exact: the semantic
- * and differential suites pass on each copy; the structural tests that pin
- * LOG 28 and 29 fail on them by design.
+ * Candidates for global reorders: a pass whose reads turn out to be out of
+ * order asks the sources first which edge it is, and gives its unread edges
+ * places far off at once. Exact: none changes an answer.
  */
 export const reorderVariants = {
   "index-always": [
-    "release 59f7085: a pair found among the subscribers indexes the pass",
-    [T, "  if (e !== first) return index(c, next);", "  return index(c, next);"],
+    "a pair found among the subscribers indexes the pass",
+    [T, "    c.flags |= Flag.Mixed;\n    farther(", "    index(c, next);\n    if (false) farther("],
   ],
-  "refresh-repeats": [
-    "release dd13a76, before P5: a repeated read refreshes the observed version (fails the P5 semantic tests; kept to time the change)",
-    // Both copies of the tracking body: kernel read and track (readSignal).
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
-    [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
-    [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
-  ],
-  "mark-any": [
-    "release 7b14509: a pair found anywhere within the budget marks the pass (deeper pairs walk other readers' edges per read)",
-    [T, "  if (e !== first) return index(c, next);\n", ""],
+  "local-only": [
+    "no such mode: every miss looks around its place first",
+    [T, "    c.flags |= Flag.Mixed;\n    farther(", "    if (false) farther("],
   ],
 };
 

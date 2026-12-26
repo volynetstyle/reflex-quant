@@ -95,33 +95,33 @@ describe("Interrupted validation representation", () => {
     "consumes overlapping pending flags after a causal push (direct %s)",
     (direct) => {
       const chain = interruptedChain();
-      expect(chain.node.flags).toBe(Flag.Unverified);
+      expect(chain.node.flags & ~Flag.Kind).toBe(Flag.Halted);
       expect(() => compute(chain.root)).toThrow(chain.failure);
-      expect(chain.node.flags).toBe(Flag.Unverified);
+      expect(chain.node.flags & ~Flag.Kind).toBe(Flag.Halted);
       chain.repair();
       if (direct) set(chain.direct, 1);
       else set(chain.source, 2);
 
-      // Behind an interrupted validation a write owes no run of its own: it
-      // leaves the walk without a certificate, and D1's order decides.
-      const validation = Flag.Unverified | Flag.Stale;
-      expect(chain.node.flags).toBe(
-        direct ? validation | Flag.Uncertified : validation,
+      // The validation stands at the leaf. News of the leaf is news of what
+      // the failure rests on (D8). `direct` is read behind it: its write owes
+      // no run and stays one more cause, and D1's order decides.
+      expect(chain.node.flags & Flag.Pending).toBe(
+        direct ? Flag.Halted : Flag.Halted | Flag.Stale,
       );
       expect(compute(chain.root)).toBe(direct ? 1 : 0);
       expect(chain.counts()).toEqual([4, direct ? 2 : 1]);
-      expect(chain.node.flags & ~Flag.Uncertified).toBe(0);
+      expect(chain.node.flags & ~Flag.Kind).toBe(0);
     },
   );
 
   it("clears interrupted validation on disposal", () => {
     const chain = interruptedChain();
-    expect(chain.node.flags).toBe(Flag.Unverified);
+    expect(chain.node.flags & ~Flag.Kind).toBe(Flag.Halted);
     dispose(chain.root);
     set(chain.source, 2);
     expect(compute(chain.root)).toBe(0);
     expect(chain.counts()).toEqual([2, 1]);
-    expect(chain.node.flags).toBe(0);
+    expect(chain.node.flags & ~Flag.Kind).toBe(0);
   });
 
   it("validates again after a write during the interrupted validation", () => {
@@ -140,8 +140,9 @@ describe("Interrupted validation representation", () => {
     expect(compute(root)).toBe(0);
     set(source, true);
     expect(() => compute(root)).toThrow(failure);
-    // Not DIRTY: only the walk may decide that root runs (D1).
-    expect((root as unknown as Node).flags & Flag.Pending).toBe(Flag.Unverified);
+    // Not DIRTY: only the walk may decide that root runs (D1). STALE: the write
+    // came before the failure ended, to a source read before the leaf (D8).
+    expect((root as unknown as Node).flags & Flag.Pending).toBe(Flag.Halted | Flag.Stale);
     set(source, false);
     // The walk finds the write in its place.
     expect(compute(root)).toBe(1);
