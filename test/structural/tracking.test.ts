@@ -154,10 +154,7 @@ describe("tracking", () => {
     resetStats();
     read(c);
     expect(stats.reads - stats.hits).toBe(misses);
-    expect([stats.lookups, stats.indexes, stats.links]).toEqual([0, 0, 0]);
-    // New places for the unread edges, once, when there is no room before them.
-    expect(stats.sweeps).toBeLessThanOrEqual(1);
-    expect(stats.indexed).toBeLessThanOrEqual(n + 8);
+    expect([stats.lookups, stats.sweeps, stats.indexes, stats.links]).toEqual([0, 0, 0, 0]);
     expect(indices(deps(c), [tick, ...ps])).toEqual([0, ...(to as number[]).map((i) => i + 1)]);
     checkGraph([c]);
     expect(idle()).toBe(true);
@@ -183,9 +180,10 @@ describe("tracking", () => {
     }
     expect(stats.links).toBe(0);
     expect(stats.unlinks).toBe(0);
-    // Each pass walks its unread edges once, and a few neighbours move up for a read: O(d), not O(d^2).
-    expect(stats.sweeps + stats.indexes).toBe(39 * 3);
-    expect(stats.indexed).toBeLessThanOrEqual(2 * 39 * 3 * (n + 1));
+    // Each pass walks its list at most once, for new places or for the slots: O(d), not O(d^2).
+    expect(stats.indexes).toBe(39 * 2);
+    expect(stats.sweeps).toBeLessThanOrEqual(39);
+    expect(stats.indexed).toBeLessThanOrEqual(39 * 3 * (n + 1));
     cs.forEach((c, j) => expect(edges(c).every((e) => identity[j]!.has(e))).toBe(true));
     for (const p of ps) expect(subs(p).length).toBe(3);
     checkGraph(cs);
@@ -204,7 +202,7 @@ describe("tracking", () => {
     write(cond, true);
     read(c);
     write(b, 99);
-    expect(c.flags & 1).toBe(0); // b is no longer a dependency: no invalidation
+    expect(c.flags & Flag.Pending).toBe(0); // b is no longer a dependency: no invalidation
     checkGraph([c]);
   });
 
@@ -390,14 +388,14 @@ describe("tracking", () => {
     }
     const leaf = tip;
     let seen = -1;
-    const w = createNode(() => void (seen = read(leaf) as number), undefined, 16 | 1 | Flag.Dirty);
+    const w = createNode(() => void (seen = read(leaf) as number), undefined, Flag.Watch | Flag.Stale | Flag.Dirty);
     write(s, 5);
     expect(read(leaf)).toBe(depth + 5);
     write(s, 6);
     // A watcher's universal validation refreshes the same chain.
     expect(seen).toBe(-1);
     expect(read(leaf)).toBe(depth + 6);
-    expect(w.flags & 1).toBe(1);
+    expect(w.flags & Flag.Stale).toBe(Flag.Stale);
     expect(idle()).toBe(true);
   });
 

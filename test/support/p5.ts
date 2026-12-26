@@ -28,9 +28,9 @@ export interface FoundRepeat {
 /**
  * Twenty-four sources read in order, then the middle one first and the rest
  * from both ends inward: no bounded scan of the reader's list finds the
- * middle one, so the pass gives its suffix new places (one reader) or indexes
- * it (more readers subscribed first than a lookup looks at), and its last read repeats the first one
- * after a write, a repeat found through the subscribers or the slot. The
+ * middle one, so the pass asks the sources from then on (one reader) or
+ * indexes them (more readers subscribed first), and its last read repeats the
+ * first one after a write, a repeat found through the subscribers or the slot. The
  * values are 0..10 and 11 on the middle one (sum 66).
  */
 export function foundRepeat(indexed: boolean): FoundRepeat {

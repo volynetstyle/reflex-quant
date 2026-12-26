@@ -12,9 +12,9 @@ export const stats = {
   unlinks: 0,
   /** Walks that fill the slot index. */
   indexes: 0,
-  /** Walks that give a pass's unread edges new places. */
+  /** Walks that give edges new places: the unread ones of a run, or a whole list. */
   sweeps: 0,
-  /** Edges walked by either, or given a new place among a few neighbours. */
+  /** Edges walked by either. */
   indexed: 0,
   runs: 0,
   marks: 0,

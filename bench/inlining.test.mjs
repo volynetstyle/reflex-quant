@@ -14,6 +14,13 @@
 // The kernel without versions keeps the readers' shut edges in the push, so its
 // pair is larger (704 against 520 bytes): each stays under the limit for one
 // function, and the rest of the 920 still holds `pull` and `due`.
+//
+// A run whose reads are out of order goes the whole way from `track` to
+// `moveDep` for every read, and V8 puts all of it into the function that reads
+// while the sum stays under the same 920. With 1015 bytes it chose anew in every
+// process what to leave out: long-reorder was 1.2 in two processes of three and
+// 0.97 in the third, and 0.94 in all of them with a larger limit (CI run
+// 51985382498). What such a run does once belongs in a function of its own.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -35,6 +42,9 @@ const src = process.env.QUANT_SRC
 const BUDGET = 420;
 /** Bytecode bytes `write` and `mark` may use together. */
 const PUSH_BUDGET = 720;
+/** What a read out of order goes through, and the bytecode bytes of all of it. */
+const REORDER = ["track", "miss", "resolve", "locate", "take", "moveDep"];
+const REORDER_BUDGET = 880;
 
 // Pending validations on a cut-off chain: every step runs `verify`.
 const driver = (bundle) => `
@@ -52,8 +62,28 @@ for (let i = 0; i < 100000; i++) {
 }
 `;
 
-/** Builds the kernel and hands `use` a runner of the driver under V8 flags. */
-async function traced(use) {
+// Two readers of the same sources, in another order in every second run: neither
+// the next edges nor the last ones answer, and nothing proves the edge absent, so
+// the run goes to the sources.
+const strides = (bundle) => `
+import * as q from ${JSON.stringify(pathToFileURL(bundle).href)};
+const turn = q.signal(0);
+const sources = Array.from({ length: 64 }, (_, i) => q.signal(i));
+const sum = () => {
+  const stride = q.readSignal(turn) % 2 === 0 ? 1 : 37;
+  let total = 0;
+  for (let i = 0; i < 64; i++) total += q.readSignal(sources[(i * stride) % 64]);
+  return total;
+};
+const readers = [q.computed(sum), q.computed(sum)];
+for (let i = 0; i < 100; i++) {
+  q.set(turn, i);
+  for (const reader of readers) q.compute(reader);
+}
+`;
+
+/** Builds the kernel and hands `use` a runner of `program` under V8 flags. */
+async function traced(use, program = driver) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "quant-inlining-"));
   try {
     const bundle = path.join(dir, "quant.mjs");
@@ -71,7 +101,7 @@ async function traced(use) {
       logLevel: "warning",
     });
     const main = path.join(dir, "driver.mjs");
-    writeFileSync(main, driver(bundle));
+    writeFileSync(main, program(bundle));
     const run = (flags) => {
       const r = spawnSync(process.execPath, [...flags, main], {
         encoding: "utf8",
@@ -95,9 +125,10 @@ async function traced(use) {
   }
 }
 
-test("verify stays inside its bytecode budget and inlinable", () =>
+test("verify stays inside its bytecode budget and inlinable", (t) =>
   traced((run, size) => {
     const length = size("verify");
+    t.diagnostic(`verify ${length} of ${BUDGET}`);
     assert.ok(
       length <= BUDGET,
       `verify is ${length} bytes of bytecode; budget ${BUDGET}`,
@@ -115,10 +146,20 @@ test("verify stays inside its bytecode budget and inlinable", () =>
     );
   }));
 
-test("write and mark leave room for a demand in the same step", () =>
+test("a read out of order fits into the function that reads", (t) =>
+  traced((_run, size) => {
+    const sizes = REORDER.map(size);
+    const sum = sizes.reduce((a, b) => a + b, 0);
+    const said = `${REORDER.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sum} of ${REORDER_BUDGET}`;
+    t.diagnostic(said);
+    assert.ok(sum <= REORDER_BUDGET, `bytes of bytecode: ${said}`);
+  }, strides));
+
+test("write and mark leave room for a demand in the same step", (t) =>
   traced((_run, size) => {
     const write = size("write");
     const mark = size("mark");
+    t.diagnostic(`write ${write} + mark ${mark} of ${PUSH_BUDGET}`);
     assert.ok(
       write + mark <= PUSH_BUDGET,
       `write ${write} + mark ${mark} bytes of bytecode; budget ${PUSH_BUDGET}`,

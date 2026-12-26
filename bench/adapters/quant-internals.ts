@@ -16,7 +16,7 @@ export const name = "quant-internals";
 export const PULL_FROM: number = Flag.Stale;
 /** What an accepted read leaves of an edge's `pos`: its place and the parity mark. */
 export const ACCEPT_MASK: number = Bit.Place | Bit.Even | Bit.Odd;
-/** The least distance between two places. */
+/** One place. */
 export const UNIT: number = Bit.Unit;
 
 /**
@@ -30,6 +30,6 @@ export function clearIndex(c: Node): void {
   c.flags &= ~Flag.Indexed;
   for (let e = c.firstDep; e !== null; e = e.nextDep) {
     e.from.slot = null;
-    e.pos = (place += Bit.Step) | (e.pos & ~Bit.Place);
+    e.pos = (place += Bit.Unit) | (e.pos & ~Bit.Place);
   }
 }

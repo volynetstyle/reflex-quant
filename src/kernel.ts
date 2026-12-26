@@ -12,13 +12,14 @@ import {
   SCAN,
   TAIL,
   TRIM,
+  behind,
   born,
   cutDeps,
   deferDep,
-  farther,
   hear,
   moveDep,
-  placeAfter,
+  number,
+  order,
   shut,
   takeDep,
   unlinkSub,
@@ -283,16 +284,25 @@ interface Names extends Array<Edge> {
   waste?: number;
 }
 
-/** One more cause. Where they are many for so few sources they lose their names: the sources are looked through. */
+/**
+ * One more cause. Where they are many for so few sources they lose their names: the sources are looked through. The last place
+ * says how many sources there are if the list is in order, and a list with an array of names always is.
+ */
 function name(n: Node, e: Edge): void {
-  const f = n.flags;
+  let f = n.flags;
   const c = n.cause;
 
   if ((f & Flag.Lost) !== 0) return;
   if ((f & Flag.Many) === 0) {
-    if (c === null || c === e || ((c as Edge).pos & Bit.News) === 0)
+    if (c === null || c === e || ((c as Edge).pos & Bit.News) === 0) {
       n.cause = e;
-    else if (n.lastDep!.pos < 2 * Bit.Crowd) n.flags = f | Flag.Lost;
+      return;
+    }
+    if ((f & Flag.Loose) !== 0) {
+      order(n);
+      f ^= Flag.Loose;
+    }
+    if (n.lastDep!.pos < 2 * Bit.Crowd) n.flags = f | Flag.Lost;
     else {
       n.cause = [c as Edge, e];
       n.flags = f | Flag.Many;
@@ -599,6 +609,11 @@ function halt(n: Node, e: Edge): void {
   let f = n.flags;
   let over = outdated(e.from);
 
+  // News will ask which sources stand before `e` (`rests`).
+  if ((f & Flag.Loose) !== 0) {
+    order(n);
+    f ^= Flag.Loose;
+  }
   if ((f & (Flag.Lost | Flag.Many)) === Flag.Many) {
     const names = n.cause as Edge[];
 
@@ -755,19 +770,17 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
     return gone(n);
   }
   const was = n.flags;
+  const bare = born(was);
   let waste = 0;
   let over = false;
 
-  const bare = born(was);
-
   for (let i = mine; i < misses; i++) {
     const e = missed[i]!;
+    const next = last === null ? n.firstDep : last.nextDep;
 
-    if (last !== null && e.pos <= last.pos) continue; // read again, and well
-
-    const next = last === null ? n.firstDep! : last.nextDep!;
-
-    if (e !== next) moveDep(n, e, last, next);
+    if (passed(n, e, last, next)) continue; // read again, and well
+    if (e !== next) moveDep(n, e, last, next!);
+    e.pos &= ~Bit.Skipped;
     last = e;
     // It has news by now, or the next validation of a watcher has to ask for it (P4).
     if (
@@ -791,6 +804,7 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
       waste++;
       takeDep(n, e);
       unlinkSub(e);
+      e.pos = 0; // it may be among the names, and says nothing there
       e.prevDep = e.nextDep = null;
     } else e.pos &= ~Bit.Ground;
     e = after;
@@ -803,6 +817,8 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
       if (e === last) break;
     }
   }
+  if ((n.flags & Flag.Loose) !== 0) tidy(n, last, was);
+
   let f = n.flags;
 
   if ((f & Flag.Many) !== 0) {
@@ -818,6 +834,31 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
     (last === null ? Flag.Void : 0);
   if (last === null) rearm(n);
   if (over) onward(n);
+}
+
+/**
+ * After a failed run the list is in order. If the run before had failed too the unread edges are, and what has been read goes right
+ * before them. Else, or where there is no room left, all of them get new places, with as much room before them as they take. So a
+ * reader of many sources that fails early, again and again, does not walk through all of them every time.
+ */
+function tidy(n: Node, last: Edge | null, was: Flags): void {
+  const next = last === null ? n.firstDep : last.nextDep;
+
+  if (next !== null) {
+    let place = (was & Flag.Fell) === 0 ? 0 : next.pos & Bit.Place;
+
+    for (let e = last; e !== null && place > 0; e = e.prevDep) {
+      if (__STATS__) stats.indexed++;
+      place -= Bit.Unit;
+      e.pos = place | (e.pos & Bit.All);
+    }
+    if (place > 0) {
+      n.flags &= ~Flag.Loose;
+      return;
+    }
+    if (number(n.firstDep, order(n)) <= Bit.Max) return;
+  }
+  order(n);
 }
 
 /**
@@ -950,11 +991,12 @@ function demand(n: Node): void {
 /** The read of `s` threw. No observation (F2), but if the run fails, this is a part of what it rests on. */
 function lose(c: Node, s: Node): void {
   const last = cursor;
-  const e =
-    locate(c, s, last === null ? c.firstDep : last.nextDep) ??
-    link(c, s, c.lastDep, null); // at the end, out of the way
+  const next = last === null ? c.firstDep : last.nextDep;
+  let e = locate(c, s, next);
 
-  if (last !== null && e.pos <= last.pos) return;
+  // A new edge goes to the end, out of the way.
+  if (e === null) e = link(c, s, c.lastDep, null);
+  else if (passed(c, e, last, next)) return;
   if (outdated(s)) {
     e.pos |= Bit.News;
     shut(e);
@@ -990,14 +1032,20 @@ function observe(c: Node, e: Edge): void {
 function link(c: Node, s: Node, last: Edge | null, next: Edge | null): Edge {
   if (__STATS__) stats.links++;
 
-  const pos = placeAfter(c, last, next);
+  let place = 0;
+
+  if (next === null) place = behind(c, last);
+  else {
+    if (last !== null) place = last.pos & Bit.Place;
+    c.flags |= Flag.Loose;
+  }
   const first = s.firstSub;
   const at = s.bound;
   const before =
     first === null ? null : at === null ? first.prevSub! : at.prevSub!;
   const e: Edge = {
     from: s,
-    pos: pos | born(c.flags),
+    pos: place | born(c.flags),
     nextDep: next,
     to: c,
     nextSub: at,
@@ -1034,7 +1082,7 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   cursor = e;
 }
 
-// Which edge is it? Cheapest first: an edge is unread if its place is behind the cursor's.
+// Which edge is it? Cheapest first.
 
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   const first = s.firstSub;
@@ -1093,20 +1141,37 @@ function resolve(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   const found = locate(c, s, next);
 
   if (found === null) return attach(c, s, last, next);
-  if (last !== null && found.pos <= last.pos) {
-    if (__STATS__) stats.dups++;
-    return;
+  // An edge skipped before is unread, and no sign of another order: most reads still find theirs next.
+  if ((found.pos & Bit.Skipped) === 0) {
+    if ((c.flags & (Flag.Mixed | Flag.Indexed)) === 0)
+      stray(c, found, last, next);
+    if (last !== null && found.pos <= (last.pos | Bit.All)) {
+      if (__STATS__) stats.dups++;
+      return;
+    }
   }
   if (__STATS__) stats.moves++;
-  // An edge skipped before is no sign of another order: most reads still find theirs next.
-  if (
-    (found.pos & Bit.Skipped) === 0 &&
-    (c.flags & (Flag.Mixed | Flag.Indexed)) === 0
-  ) {
-    c.flags |= Flag.Mixed;
-    farther(c, last, next!, last === null ? 0 : last.pos & Bit.Place, false);
-  }
   take(c, last, next!, found);
+}
+
+/**
+ * The first read of a run that finds its edge only through the source. From here on the sources are asked first, and the unread
+ * edges have places of their own, so one comparison tells whether an edge has been read. Where other readers stand before this one
+ * the slots spare the reads to come the way past them, and the walk for the slots gives the places too (LOG 28, 29).
+ * After a failed run the list is in order (`tidy`), and this one may fail as early again: it walks through nothing.
+ */
+function stray(c: Node, e: Edge, last: Edge | null, next: Edge | null): void {
+  const f = c.flags;
+
+  if ((f & Flag.Fell) === 0 && e !== e.from.firstSub) return index(c, next);
+  c.flags = f | Flag.Mixed;
+  if ((f & Flag.Fell) === 0) spread(c, last, next);
+}
+
+/** The unread edges get places of their own, behind the cursor's. */
+function spread(c: Node, last: Edge | null, next: Edge | null): void {
+  if (number(next, last === null ? 0 : last.pos & Bit.Place) > Bit.Max)
+    order(c);
 }
 
 /** The edge of the pair, if there is one. Past the budget the run indexes its sources. */
@@ -1116,18 +1181,32 @@ function locate(c: Node, s: Node, next: Edge | null): Edge | null {
   if ((c.flags & Flag.Indexed) === 0) {
     let budget = SCAN;
 
-    for (let e = s.firstSub; e !== null; e = e.nextSub) {
-      if (e.to === c) return e;
-      if (--budget === 0) {
-        index(c, next);
-        break;
-      }
+    for (let e = s.firstSub; ; e = e.nextSub) {
+      if (e === null || e.to === c) return e;
+      if (--budget === 0) break;
     }
-    if (budget !== 0) return null;
+    index(c, next);
   }
   const cell = s.slot;
 
   return cell !== null && cell.to === c ? cell : null;
+}
+
+/**
+ * `e` belongs to a read that threw. Has the run read it as well? It has if its place is not behind the cursor's (CONTRACT.md,
+ * "Implementation lemma for places"). Mostly it is the next one, and then nothing has to be compared: a reader of many sources that
+ * fails early does not walk through the rest.
+ */
+function passed(
+  c: Node,
+  e: Edge,
+  last: Edge | null,
+  next: Edge | null,
+): boolean {
+  if (last === null || e === next || (e.pos & Bit.Skipped) !== 0) return false;
+  if (e === last || next === null) return true;
+  if (next.pos <= (last.pos | Bit.All)) spread(c, last, next);
+  return e.pos <= (last.pos | Bit.All);
 }
 
 function alien(first: Edge, c: Node): boolean {
@@ -1159,20 +1238,26 @@ function skip(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   take(c, last, next, e);
 }
 
-/** Every edge of `c` into its source's slot; `next` is the first unread one. */
+/** Every edge of `c` into its source's slot. The unread ones, from `next` on, get places of their own on the way. */
 export function index(c: Node, next: Edge | null): void {
   if (__STATS__) stats.indexes++;
   c.flags |= Flag.Indexed;
 
-  let last: Edge | null = null;
+  let place = 0;
+  let e = c.firstDep;
 
-  for (let e = c.firstDep; e !== next; e = e!.nextDep) {
+  for (; e !== next; e = e!.nextDep) {
     if (__STATS__) stats.indexed++;
+    place = e!.pos & Bit.Place;
     claim(e!.from, e!);
-    last = e;
   }
-  if (next !== null)
-    farther(c, last, next, last === null ? 0 : last.pos & Bit.Place, claim);
+  for (; e !== null; e = e.nextDep) {
+    if (__STATS__) stats.indexed++;
+    place += Bit.Unit;
+    e.pos = place | (e.pos & Bit.All);
+    claim(e.from, e);
+  }
+  if (place > Bit.Max) order(c);
 }
 
 function claim(s: Node, e: Edge): void {

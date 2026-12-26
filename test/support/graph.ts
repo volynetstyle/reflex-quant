@@ -58,8 +58,9 @@ export function edgeCount(nodes: readonly Node[]): number {
  * - one relation per (source, consumer) pair;
  * - no pass is running, no slot cell is left behind;
  * - `flags < Stale` is the same as having none of `Pull`;
- * - places grow along the list of sources, and the shut edges of a list of
- *   subscribers with a line stand behind it;
+ * - places never fall along the list of sources, and grow at every edge of a
+ *   list that is not loose, as one with an array of causes never is;
+ * - the shut edges of a list of subscribers with a line stand behind it;
  * - freshness: a live node that is neither STALE nor DIRTY has only clean
  *   sources, and no relation says that its source has news or has changed, so
  *   a read at rest cannot return a value its sources have moved past (P3).
@@ -91,6 +92,11 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       slotOf(n) === null,
       `${label}: node ${id(n)} has a slot cell at rest`,
     );
+    const loose = (n.flags & Flag.Loose) !== 0;
+    check(
+      !loose || (n.flags & Flag.Many) === 0,
+      `${label}: node ${id(n)} has an array of causes and a loose list`,
+    );
     const seen = new Set<Node>();
     let prev: Edge | null = null;
     for (let e = n.firstDep; e !== null; e = e.nextDep) {
@@ -105,8 +111,13 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       );
       check(!inDeps.has(e), `${label}: edge in two deps lists`);
       check(
-        prev === null || (prev.pos & Bit.Place) < (e.pos & Bit.Place),
-        `${label}: places of ${id(n)} do not grow`,
+        prev === null ||
+          (prev.pos & Bit.Place) < (e.pos & Bit.Place) + (loose ? Bit.Unit : 0),
+        `${label}: places of ${id(n)} ${loose ? "fall" : "do not grow"}`,
+      );
+      check(
+        e.pos >= 0 && (e.pos & Bit.Place) <= Bit.Max,
+        `${label}: a place of ${id(n)} is out of range`,
       );
       seen.add(e.from);
       inDeps.add(e);
