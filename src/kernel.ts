@@ -772,7 +772,7 @@ function fail(n: Node, base: number, mine: number, last: Edge | null): void {
     const e = missed[i]!;
     const next = last === null ? n.firstDep : last.nextDep;
 
-    if (e === last || passed(n, e, last, next, false)) continue; // read again, and well
+    if (passed(n, e, last, next)) continue; // read again, and well
     if (e !== next) moveDep(n, e, last, next!);
     e.pos &= ~Bit.Skipped;
     last = e;
@@ -990,7 +990,7 @@ function lose(c: Node, s: Node): void {
 
   // A new edge goes to the end, out of the way.
   if (e === null) e = link(c, s, c.lastDep, null);
-  else if (e === last || passed(c, e, last, next, false)) return;
+  else if (passed(c, e, last, next)) return;
   if (outdated(s)) {
     e.pos |= Bit.News;
     shut(e);
@@ -1082,12 +1082,9 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   const first = s.firstSub;
 
   if (first === null) return attach(c, s, last, next);
-
-  const f = c.flags;
-
-  if ((f & Flag.Indexed) !== 0) return resolve(c, s, last, next);
+  if ((c.flags & (Flag.Indexed | Flag.Mixed)) !== 0)
+    return resolve(c, s, last, next);
   if (alien(first, c)) return attach(c, s, last, next);
-  if ((f & Flag.Mixed) !== 0) return resolve(c, s, last, next);
 
   if (next !== null) {
     let e = next.nextDep;
@@ -1138,24 +1135,34 @@ function resolve(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   const found = locate(c, s, next);
 
   if (found === null) return attach(c, s, last, next);
-
-  // Behind other readers of its source: slots spare the reads to come the way past them (LOG 29).
-  const deep = found !== s.firstSub;
-
-  if (passed(c, found, last, next, deep)) {
-    if (__STATS__) stats.dups++;
-    return;
+  // An edge skipped before is unread, and no sign of another order: most reads still find theirs next.
+  if ((found.pos & Bit.Skipped) === 0) {
+    if ((c.flags & (Flag.Mixed | Flag.Indexed)) === 0)
+      stray(c, found, last, next);
+    if (last !== null && found.pos <= (last.pos | Bit.All)) {
+      if (__STATS__) stats.dups++;
+      return;
+    }
   }
   if (__STATS__) stats.moves++;
-  // An edge skipped before is no sign of another order: most reads still find theirs next.
-  if (
-    (found.pos & Bit.Skipped) === 0 &&
-    (c.flags & (Flag.Mixed | Flag.Indexed)) === 0
-  ) {
-    if (deep) index(c, next);
-    else c.flags |= Flag.Mixed;
-  }
   take(c, last, next!, found);
+}
+
+/**
+ * The first read of a run that finds its edge only through the source. From here on the sources are asked first, and the unread
+ * edges have places of their own, so one comparison tells whether an edge has been read. Where other readers stand before this one
+ * the slots spare the reads to come the way past them, and the walk for the slots gives the places too (LOG 28, 29).
+ */
+function stray(c: Node, e: Edge, last: Edge | null, next: Edge | null): void {
+  if (e !== e.from.firstSub) return index(c, next);
+  c.flags |= Flag.Mixed;
+  spread(c, last, next);
+}
+
+/** The unread edges get places of their own, behind the cursor's. */
+function spread(c: Node, last: Edge | null, next: Edge | null): void {
+  if (number(next, last === null ? 0 : last.pos & Bit.Place) > Bit.Max)
+    order(c);
 }
 
 /** The edge of the pair, if there is one. Past the budget the run indexes its sources. */
@@ -1177,23 +1184,19 @@ function locate(c: Node, s: Node, next: Edge | null): Edge | null {
 }
 
 /**
- * Has the run read `e`? It has if its place is not behind the cursor's (CONTRACT.md, "Implementation lemma for places"). If the
- * unread edges begin on the cursor's place they get new ones, on the way into the slots if the run needs those anyway (`deep`). That
- * is enough for the rest of the run.
+ * `e` belongs to a read that threw. Has the run read it as well? It has if its place is not behind the cursor's (CONTRACT.md,
+ * "Implementation lemma for places"). Mostly it is the next one, and then nothing has to be compared: a reader of many sources that
+ * fails early does not walk through the rest.
  */
 function passed(
   c: Node,
   e: Edge,
   last: Edge | null,
   next: Edge | null,
-  deep: boolean,
 ): boolean {
-  if (last === null || (e.pos & Bit.Skipped) !== 0) return false;
-  if (next === null) return true;
-  if (next.pos <= (last.pos | Bit.All)) {
-    if (deep) index(c, next);
-    else if (number(next, last.pos & Bit.Place) > Bit.Max) order(c);
-  }
+  if (last === null || e === next || (e.pos & Bit.Skipped) !== 0) return false;
+  if (e === last || next === null) return true;
+  if (next.pos <= (last.pos | Bit.All)) spread(c, last, next);
   return e.pos <= (last.pos | Bit.All);
 }
 

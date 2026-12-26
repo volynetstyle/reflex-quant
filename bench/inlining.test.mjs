@@ -14,6 +14,13 @@
 // The kernel without versions keeps the readers' shut edges in the push, so its
 // pair is larger (704 against 520 bytes): each stays under the limit for one
 // function, and the rest of the 920 still holds `pull` and `due`.
+//
+// A run whose reads are out of order goes the whole way from `track` to
+// `moveDep` for every read, and V8 puts all of it into the function that reads
+// while the sum stays under the same 920. With 1015 bytes it chose anew in every
+// process what to leave out: long-reorder was 1.2 in two processes of three and
+// 0.97 in the third, and 0.94 in all of them with a larger limit (CI run
+// 51985382498). What such a run does once belongs in a function of its own.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -35,6 +42,9 @@ const src = process.env.QUANT_SRC
 const BUDGET = 420;
 /** Bytecode bytes `write` and `mark` may use together. */
 const PUSH_BUDGET = 720;
+/** What a read out of order goes through, and the bytecode bytes of all of it. */
+const REORDER = ["track", "miss", "resolve", "locate", "take", "moveDep"];
+const REORDER_BUDGET = 880;
 
 // Pending validations on a cut-off chain: every step runs `verify`.
 const driver = (bundle) => `
@@ -112,6 +122,16 @@ test("verify stays inside its bytecode budget and inlinable", () =>
       trace,
       /Considering .*SharedFunctionInfo verify>/,
       "verify was never considered for inlining",
+    );
+  }));
+
+test("a read out of order fits into the function that reads", () =>
+  traced((_run, size) => {
+    const sizes = REORDER.map(size);
+    const sum = sizes.reduce((a, b) => a + b, 0);
+    assert.ok(
+      sum <= REORDER_BUDGET,
+      `${REORDER.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sum} bytes of bytecode; budget ${REORDER_BUDGET}`,
     );
   }));
 

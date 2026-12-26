@@ -159,6 +159,35 @@ describe("which of two sources comes first, after a run that has moved them", ()
     expect(compute(c)).toBe(4);
   });
 
+  it("a read that threw is a part of the failure, although its edge shares a place with the cursor's (D7)", () => {
+    const at = signal(0);
+    const [a, x, under] = [signal(1), signal(1), signal(0)];
+    const b = computed(() => {
+      if (read(under) < 0) throw new Error("b");
+      return read(under);
+    });
+    const reads = [() => read(a), () => compute(b), () => read(x)];
+    // The other way round x and b move behind `at` and take its place. Then b comes first, and the cursor stands on that place.
+    const orders = [[0, 1, 2], [2, 1, 0], [1]];
+    const c = computed(() => orders[read(at)]!.reduce((sum, i) => sum + reads[i]!(), 0));
+    let runs = 0;
+    effect(() => {
+      compute(c);
+      runs++;
+    });
+    set(at, 1);
+    expect(() =>
+      batch(() => {
+        set(under, -1);
+        set(at, 2);
+      }),
+    ).toThrow("b");
+    expect(runs).toBe(1);
+    set(under, 0);
+    expect(runs).toBe(2);
+    expect(compute(c)).toBe(0);
+  });
+
   it("the causes are asked in the order of the last run (D1)", () => {
     const n = 48;
     const under = Array.from({ length: n }, () => signal(0));

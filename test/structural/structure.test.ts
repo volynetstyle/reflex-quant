@@ -341,9 +341,9 @@ describe("structural bounds", () => {
       read(c);
     }
     expect(stats.links).toBe(0);
-    // New places for the unread edges where they begin on the cursor's place: once a pass, and not at all in the first.
-    expect(stats.sweeps).toBeLessThan(40);
-    expect(stats.indexed).toBeLessThanOrEqual(39 * (n + 1));
+    // New places for the unread edges, once a pass.
+    expect(stats.sweeps).toBe(40);
+    expect(stats.indexed).toBeLessThanOrEqual(40 * (n + 1));
     expect(stats.indexes).toBe(0);
   });
 
@@ -373,7 +373,7 @@ describe("structural bounds", () => {
     // Only the reordered old relations need pair lookups. The fresh read is
     // proven absent from its already loaded subscriber head.
     expect(stats.lookups).toBe(width - 1);
-    expect([stats.links, stats.sweeps, stats.indexes]).toEqual([1, 0, 0]);
+    expect([stats.links, stats.sweeps, stats.indexes]).toEqual([1, 1, 0]);
     expect(edgeCount([c])).toBe(width + 2);
     checkGraph([c]);
     expect(idle()).toBe(true);
@@ -421,7 +421,7 @@ describe("structural bounds", () => {
       publicSet(w.tick, 1);
       resetStats();
       publicCompute(w.c);
-      expect([stats.dups, stats.sweeps, stats.indexes]).toEqual(indexed ? [1, 0, 1] : [1, 0, 0]);
+      expect([stats.dups, stats.sweeps, stats.indexes]).toEqual(indexed ? [1, 0, 1] : [1, 1, 0]);
     }
   });
 

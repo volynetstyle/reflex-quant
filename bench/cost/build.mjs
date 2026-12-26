@@ -86,15 +86,15 @@ export const surfaceVariants = {
 export const reorderVariants = {
   "index-always": [
     "a pair found among the subscribers indexes the pass",
-    [T, "    if (deep) index(c, next);\n    else c.flags |= Flag.Mixed;\n", "    index(c, next);\n"],
+    [T, "  if (e !== e.from.firstSub) return index(c, next);\n", "  if (e !== null) return index(c, next);\n"],
   ],
   "mark-any": [
     "a pair found at any depth asks the sources from then on, without an index",
-    [T, "  const deep = found !== s.firstSub;\n", "  const deep = false;\n"],
+    [T, "  if (e !== e.from.firstSub) return index(c, next);\n", ""],
   ],
   "local-only": [
     "no such mode: every miss looks around its place first",
-    [T, "    if (deep) index(c, next);\n    else c.flags |= Flag.Mixed;\n", ""],
+    [T, "    if ((c.flags & (Flag.Mixed | Flag.Indexed)) === 0)\n      stray(c, found, last, next);\n", "    if (last !== null && next !== null && next.pos <= (last.pos | Bit.All))\n      spread(c, last, next);\n"],
   ],
 };
 

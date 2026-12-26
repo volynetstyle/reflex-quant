@@ -125,11 +125,13 @@ other nodes change other lists, and the enclosing cursor is restored on success
 and failure (T3).
 
 **The fourth premise** fails where edges moved by an earlier execution share a
-place. Then the unread edges are numbered again, from the cursor's place on.
-After that they grow strictly, and the premise holds until the execution ends: a
-read in order moves the cursor to a place below all the others, a linked or
-moved edge takes the cursor's own, and an edge that goes to the end gets a new
-one. So an execution numbers its unread edges again at most once.
+place. No read in order looks for that. When an execution first has to ask a
+source which edge it is, it numbers its unread edges again, from the cursor's
+place on. After that they grow strictly, and the premise holds until the
+execution ends: a read in order moves the cursor to a place below all the
+others, a linked or moved edge takes the cursor's own, and an edge that goes to
+the end gets a new one. So an execution does this at most once. For a read that
+threw the premise is tested, and the edges are numbered only where it fails.
 
 **Consequence.** Once `s` has been read successfully and the pair is known,
 one comparison tells a repeat from a source not read yet. An unread `e` is
