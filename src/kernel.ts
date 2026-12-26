@@ -12,6 +12,7 @@ import {
   SCAN,
   TAIL,
   TRIM,
+  Way,
   behind,
   born,
   cutDeps,
@@ -82,33 +83,24 @@ export function write(s: Node, value: unknown): boolean {
   let e = s.firstSub;
 
   if (e === null) return false;
-  if (s.bound !== null) {
-    if ((e.pos & Bit.Shut) !== 0) return true;
-    s.bound = e;
-  }
-  let passed = 0;
+
+  let way = s.bound === null ? 0 : line(s, e);
+
+  if (way < 0) return true;
 
   for (; e !== null; e = e.nextSub) {
-    const p = e.pos;
-
-    if ((p & Bit.Shut) !== 0) {
-      if ((passed = pass(s, passed)) === 0) break;
-      continue;
-    }
-    if (__STATS__) stats.marks++;
-    e.pos = p | Bit.Live;
-
     const n: Node = e.to;
     const f = n.flags;
 
     if (f < Flag.Stale) {
+      if (__STATS__) stats.marks++;
       n.flags = f | Flag.Stale | Flag.Due;
       if (n.cause !== e) n.cause = e;
-    } else if ((f & Flag.Due) !== 0) {
-      // One more signal: still the first of them decides, whichever it is.
-      if ((f & Flag.Quiet) === 0) n.flags = f | Flag.Lost | Flag.Quiet;
+      if (way >= Way.Drawn) e.pos |= Bit.Live;
+    } else if ((way = more(n, e, f, way, Bit.Live)) >= 0) {
+      if (way === Way.End) break;
       continue;
-    } else if ((f & Flag.Quiet) !== 0 || !heard(n, e, p, f)) continue;
+    } else way = ~way;
 
     if ((f & Flag.Watch) !== 0) wake(n);
     else tell(n);
@@ -117,102 +109,155 @@ export function write(s: Node, value: unknown): boolean {
 }
 
 /**
- * One more shut edge among the readers of `s` that news goes to. 0: there was a line, so the rest is shut too. Where they
- * are many the line is drawn, before the first: at the end all of them are shut.
+ * News through `e` to a node that has some already, or is asked. `news`: what an edge says that is shut, Bit.Live for a signal's.
+ * What the push knows of its list from here on, or the complement of that: then it is for the readers of `n` too.
  */
-function pass(s: Node, passed: number): number {
+function more(n: Node, e: Edge, f: Flags, way: number, news: number): number {
+  const p = e.pos;
+
+  if ((p & Bit.Shut) !== 0 || (f < Flag.Dirty && n.cause === e))
+    return pass(e, way, news);
+  if (__STATS__) stats.marks++;
+  e.pos = p | news;
+  return second(n, e, p, f, news) ? ~way : way;
+}
+
+/** Is it for the readers of `n` too? `p`: the bits of `e` before. */
+function second(n: Node, e: Edge, p: number, f: Flags, news: number): boolean {
+  if ((f & Flag.Quiet) !== 0 && ((f & Flag.Due) === 0 || news === Bit.Live))
+    return false;
+  if (f < Flag.Dirty) {
+    spell(n, f);
+    // The readers have heard of the first cause. Two signals: whichever comes first, it decides. Few sources (see `name`): they
+    // are looked through.
+    if (
+      (f & Flag.Due) !== 0
+        ? news === Bit.Live
+        : (f & ~Flag.Odd) === Flag.Stale && n.lastDep!.pos < 2 * Bit.Crowd
+    ) {
+      n.flags = f | Flag.Lost | Flag.Quiet;
+      return false;
+    }
+  }
+  return heard(n, e, p, f);
+}
+
+/** Until now only `n` knows its one cause. The edge says it too from here on. */
+function spell(n: Node, f: Flags): void {
+  (n.cause as Edge).pos |=
+    (f & Flag.Due) !== 0 ? Bit.Live : Bit.News | Bit.Shut;
+}
+
+/**
+ * A push passes `e` by, which is shut. Where they are many the line is drawn, before the first: at the end all of them are
+ * shut. The edges of a list with a line say so themselves.
+ */
+function pass(e: Edge, way: number, news: number): number {
   if (__STATS__) stats.passed++;
 
-  if (passed === SCAN) s.bound = s.firstSub;
-  else if (passed < SCAN && s.bound !== null) return 0;
-  return passed + 1;
+  if (way === Way.Lined) return Way.End;
+  if (way < SCAN) return way + 1;
+  if (way === SCAN) {
+    const s = e.from;
+
+    s.bound = s.firstSub;
+    for (let x = s.firstSub!; x !== e; x = x.nextSub!) x.pos |= news;
+  }
+  e.pos |= news;
+  return Way.Drawn;
 }
 
 /** `n` has news: its open edges carry it on, and are shut. */
 function tell(n: Node): void {
   const e = n.firstSub;
 
-  if (e !== null && line(n, e)) mark(e);
+  if (e === null) return;
+
+  const way = n.bound === null ? 0 : line(n, e);
+
+  if (way >= 0) mark(e, way);
 }
 
-/** Is there an open edge at all? Where the open ones stand first, all of them will be shut now. */
-function line(n: Node, first: Edge): boolean {
-  if (n.bound === null) return true;
-  if ((first.pos & Bit.Shut) !== 0) return false;
+/** There is a line, and the open edges stand before it: all of them will be shut now. Below zero: there are none. */
+function line(n: Node, first: Edge): number {
+  if ((first.pos & Bit.Shut) !== 0) return -1;
   n.bound = first;
-  return true;
+  return Way.Lined;
 }
 
 /**
  * News through the open edges from `first` on, and on from their readers, depth first. In a list without a line the shut
- * ones are passed by. Where they are many the line is drawn, before the first: at the end all of them are shut. A null on the
- * stack says that this has happened to the list of the next edge there.
+ * ones are passed by (`pass`). An edge to go on from waits on the stack.
  */
-function mark(first: Edge): void {
+function mark(first: Edge, way: number): void {
   const base = top;
   let e: Edge | null = first;
-  let passed = 0;
 
   for (;;) {
     while (e !== null) {
-      const p: number = e.pos;
-
-      if ((p & Bit.Shut) !== 0) {
-        if ((passed = pass(e.from, passed)) === 0) break;
-        e = e.nextSub;
-        continue;
-      }
-      if (__STATS__) stats.marks++;
-      e.pos = p | Bit.News | Bit.Shut;
-
       const n: Node = e.to;
       const f = n.flags;
-      const next: Edge | null = e.nextSub;
 
       if (f < Flag.Stale) {
+        // Its one cause: that is said here, and not on the edge.
+        if (__STATS__) stats.marks++;
         n.flags = f | Flag.Stale;
         if (n.cause !== e) n.cause = e;
-      } else if (
-        (f & (Flag.Quiet | Flag.Due)) === Flag.Quiet ||
-        !second(n, e, p, f)
-      ) {
-        e = next;
+        if (way >= Way.Drawn) e.pos |= Bit.News | Bit.Shut;
+      } else if ((way = more(n, e, f, way, Bit.News | Bit.Shut)) >= 0) {
+        if (way === Way.End) break;
+        e = e.nextSub;
         continue;
-      }
+      } else way = ~way;
+
       if ((f & Flag.Watch) !== 0) wake(n);
       else {
         const subs: Edge | null = n.firstSub;
 
-        if (subs !== null && line(n, subs)) {
-          if (next !== null) {
-            stack[top++] = next;
-            if (passed > SCAN) stack[top++] = null;
+        if (subs !== null) {
+          const below = n.bound === null ? 0 : line(n, subs);
+
+          if (below >= 0) {
+            const next: Edge | null = e.nextSub;
+
+            if (next !== null) {
+              stack[top++] = next;
+              if (way >= Way.Drawn) keep(way);
+            }
+            way = below;
+            e = subs;
+            continue;
           }
-          passed = 0;
-          e = subs;
-          continue;
         }
       }
-      e = next;
+      e = e.nextSub;
     }
 
     if (top === base) return trim();
     e = stack[--top] as Edge | null;
-    passed = 0;
+    way = 0;
     if (e === null) {
-      passed = SCAN + 1;
+      way = kept();
       e = stack[--top] as Edge;
     }
     stack[top] = null;
   }
 }
 
-/** `heard`, and before it the second cause of a computed with few sources (see `name`), whose readers have heard of the first. */
-function second(n: Node, e: Edge, p: number, f: Flags): boolean {
-  if ((f & ~Flag.Odd) !== Flag.Stale || n.lastDep!.pos >= 2 * Bit.Crowd)
-    return heard(n, e, p, f);
-  n.flags = f | Flag.Lost | Flag.Quiet;
-  return false;
+/**
+ * What the push knows of a list it leaves for a while: one null on top of the edge to go on from where the line was drawn on
+ * the way, two where it was there.
+ */
+function keep(way: number): void {
+  stack[top++] = null;
+  if (way === Way.Lined) stack[top++] = null;
+}
+
+/** One of them has been taken. */
+function kept(): number {
+  if (stack[top - 1] !== null) return Way.Drawn;
+  top--;
+  return Way.Lined;
 }
 
 /** News through `e` to a node that is not at rest. Is it for its readers too? `p`: the bits before. */
@@ -274,10 +319,12 @@ function onward(n: Node): void {
 /** `e` is heard again, and its source stays as unsettled as it is. */
 function reopen(e: Edge): void {
   const s = e.from;
+  const f = s.flags;
 
   if ((e.pos & Bit.Shut) !== 0) hear(e);
-  if (s.fn !== null && unsettled(s))
-    s.flags = (s.flags & ~(Flag.Quiet | Flag.Due)) | Flag.Ajar;
+  if (s.fn === null || !unsettled(s)) return;
+  if (f < Flag.Dirty) spell(s, f);
+  s.flags = (f & ~(Flag.Quiet | Flag.Due)) | Flag.Ajar;
 }
 
 // -------------------------------------------------------------- causes
@@ -419,12 +466,13 @@ function unbar(e: Edge): void {
   if ((p & Bit.Shut) !== 0) hear(e);
 }
 
-/** The source of `e` has settled unchanged, or it has written above itself on the way: news for the next question. */
+/**
+ * The source of `e` has settled unchanged, or it has written above itself on the way: news for the next question. Then it has
+ * told its readers at the end of its own, and `e` says so.
+ */
 function answer(n: Node, e: Edge): void {
-  if (unsettled(e.from)) {
-    shut(e);
-    n.flags |= Flag.Stale | Flag.Lost;
-  } else open(e);
+  if (unsettled(e.from)) n.flags |= Flag.Stale | Flag.Lost;
+  else if ((e.pos & Bit.Live) !== 0) open(e);
 }
 
 function unsettled(s: Node): boolean {
@@ -471,7 +519,7 @@ function pull(n: Node): void {
     const c = n.cause as Edge;
     const p = c.pos;
 
-    open(c);
+    if ((p & Bit.Live) !== 0) open(c);
     if ((p & Bit.Changed) === 0) {
       n.flags = f ^ Flag.Stale;
       return;
@@ -627,6 +675,8 @@ function halt(n: Node, e: Edge): void {
   let f = n.flags;
   let over = outdated(e.from);
 
+  e.pos |= Bit.News;
+
   // News will ask which sources stand before `e` (`rests`).
   if ((f & Flag.Loose) !== 0) {
     order(n);
@@ -655,7 +705,7 @@ function halt(n: Node, e: Edge): void {
 
 /** A watcher that has news is asked before it runs. `before`: its flags. */
 export function check(w: Node, before: Flags): Flags {
-  if ((before & ~(Flag.Kind | Flag.Due)) !== 0) return survey(w, begin(w));
+  if (before >= Flag.Dirty) return survey(w, begin(w));
 
   // One cause, and nothing else.
   const e = w.cause as Edge;
@@ -681,9 +731,10 @@ export function check(w: Node, before: Flags): Flags {
   }
   const p = e.pos;
 
-  open(e);
+  if ((p & Bit.Live) !== 0) open(e);
   return (w.flags =
-    (before & Flag.Kind) | ((p & Bit.Changed) !== 0 ? Flag.Dirty : 0));
+    (before & Flag.Kind) |
+    ((before & Flag.Due) !== 0 || (p & Bit.Changed) !== 0 ? Flag.Dirty : 0));
 }
 
 /** Every committed source of a watcher that has news is asked, whatever the others have said (P4). `e`: the first of them. */

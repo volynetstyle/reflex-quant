@@ -252,6 +252,15 @@ describe("D7: the run failed before it asked for any source", () => {
     dispose(w.stop);
   });
 
+  it("and that one still answers with its news (P1)", () => {
+    const a = signal(0);
+    const inner = computed(() => read(a));
+    const c = computed(() => compute(inner));
+    const w = watcher(() => compute(c), () => set(a, read(a) + 1));
+    expect(compute(c)).toBe(1);
+    dispose(w.stop);
+  });
+
   it("news from before the end of the failure is no reason to try again", () => {
     const a = signal(0);
     let runs = 0;
