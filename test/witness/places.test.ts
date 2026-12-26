@@ -129,13 +129,21 @@ function outside(n: number): number[] {
 }
 
 describe("which of two sources comes first, after a run that has moved them", () => {
-  it("news of one before the source that threw concerns the failure, news of one behind it does not (D8)", () => {
+  // The first news after a failure gives its cause a name, and puts the list in order for that. Where news has come during the
+  // question the causes have no names, and only the failure itself can see to the order.
+  it.each([
+    ["", false],
+    [", also when it got its news during the question", true],
+  ])("news of one before the source that threw concerns the failure, news of one behind it does not (D8)%s", (_, during) => {
     const names = ["a", "b", "c", "x"];
     const under = names.map(() => signal(0));
     const over = names.map((name, i) =>
       computed(() => {
-        if (read(under[i]!) < 0) throw new Error(name);
-        return read(under[i]!);
+        const value = read(under[i]!);
+        if (value < 0) throw new Error(name);
+        if (value !== 5) return value;
+        set(under[3]!, -1);
+        return 0;
       }),
     );
     const at = signal(0);
@@ -147,7 +155,7 @@ describe("which of two sources comes first, after a run that has moved them", ()
       runs++;
     });
     set(at, 1);
-    expect(() => set(under[3]!, -1)).toThrow("x");
+    expect(() => (during ? set(under[2]!, 5) : set(under[3]!, -1))).toThrow("x");
     // a and b stand behind x now.
     set(under[0]!, 1);
     set(under[1]!, 1);

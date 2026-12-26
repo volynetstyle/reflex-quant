@@ -290,7 +290,7 @@ if (process.argv.includes("--validation")) {
     ["places-overflow-in-run", places, "in a run that asks the sources which edge it is, with all of them on one place (0 other readers)"],
     ["places-overflow-in-index", places, "in a run that asks the sources which edge it is, with all of them on one place (10 other readers)"],
     ["loose-unsaid", places, "news of one before the source that threw concerns the failure, news of one behind it does not (D8)"],
-    ["halt-loose", places, "news of one before the source that threw concerns the failure, news of one behind it does not (D8)"],
+    ["halt-loose", places, "news of one before the source that threw concerns the failure, news of one behind it does not (D8), also when it got its news during the question"],
   ];
   const baseline = runSuite(null, `validation-baseline-${mode}`, { mode, files: [interrupted, delivery, places, news, demand, failed, ground, semantics] });
   if (baseline.status !== 0 || baseline.total === 0 || baseline.failed.length || baseline.error) {
