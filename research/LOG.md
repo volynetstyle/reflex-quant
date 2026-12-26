@@ -3755,12 +3755,20 @@ which stays as the baseline.
   structural tests cover them now, and one line nobody needed is gone. It also
   found that `dispose` did not deliver a watcher whose failure rested on the
   disposed computed.
-- **Costs.** The bundle is 4,996 bytes gzipped against 2,975. On a laptop,
-  pinned, few rounds, against main: the scenarios have a geometric mean of 1.16,
-  from 0.95 (value-sort) to 1.5 (diamond.8x8, shared-chaotic); the mechanisms
-  0.99. The application topologies had 0.77 before the last changes: families
-  that grow with the graph win 3 to 30 times, and ordinary rows lose 5 to 50 %.
-  A mean over the catalogue hides both.
+- **Costs.** The bundle is 4,996 bytes gzipped against 2,975. Time against main
+  (CI run 51969070252, commit a0fd417, 9 paired rounds):
+
+  | suite | rows | geometric mean | median | worst row |
+  |---|---:|---:|---:|---|
+  | scenarios | 18 | 1.163 | 1.183 | reorder.reverse-8 1.409 |
+  | mechanisms | 26 | 0.980 | 1.086 | push.chain-cutoff-100 1.372 |
+  | scaling | 100 | 0.928 | 1.180 | diamonds@16 1.765 |
+  | applications | 16 | 1.101 | 1.165 | viewport-resize 1.556 |
+  | causal axes | 11 | 0.409 | 0.924 | funnel-w64 1.748 |
+
+  Main against itself is 1.003 on the topologies. A few rows that grow with the
+  graph win by 3 to 300 times and pull the means down; the ordinary row is 9 to
+  18 % slower. Read the medians and the rows.
 - **Inlining budgets.** `verify` is 409 bytes of bytecode (budget 420). `write`
   and `mark` are 704 together, and their budget is 720 now: they handle shut
   edges, and splitting them further moved no timing.
