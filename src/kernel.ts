@@ -884,9 +884,19 @@ export function read(n: Node): unknown {
   const next = last === null ? c.firstDep : last.nextDep;
 
   if (next !== null && next.from === n) {
+    const p = next.pos;
+
     if (__STATS__) stats.hits++;
+    if ((p & Bit.All) !== 0) {
+      // `observe`, spelled out: without a call a loop of reads keeps its values in registers.
+      if (n.bound === null && n.flags < Flag.Stale)
+        next.pos =
+          (p & (Bit.Even | Bit.Odd)) === 0
+            ? p & Bit.Place
+            : p & (Bit.Place | born(c.flags));
+      else accept(c, next);
+    }
     // Then the cursor: a read that could not finish has read nothing.
-    if ((next.pos & Bit.All) !== 0) accept(c, next);
     cursor = next;
     return n.value;
   }
@@ -912,8 +922,17 @@ export function track(n: Node): unknown {
   const next = last === null ? c.firstDep : last.nextDep;
 
   if (next !== null && next.from === n) {
+    const p = next.pos;
+
     if (__STATS__) stats.hits++;
-    if ((next.pos & Bit.All) !== 0) observe(c, next);
+    if ((p & Bit.All) !== 0) {
+      if (n.bound === null)
+        next.pos =
+          (p & (Bit.Even | Bit.Odd)) === 0
+            ? p & Bit.Place
+            : p & (Bit.Place | born(c.flags));
+      else observe(c, next);
+    }
     cursor = next;
     return n.value;
   }
