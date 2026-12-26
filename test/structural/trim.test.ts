@@ -8,6 +8,7 @@ import {
   dispose,
   idle,
   createNode,
+  missedLength,
   read,
   stackHighWater,
   stackLength,
@@ -129,10 +130,12 @@ describe("work stack reclamation", () => {
 
   it("keeps the hysteresis boundary: TRIM stays, TRIM + 1 shrinks", () => {
     read(indexed(TRIM + 1).outer);
-    for (const width of [KEEP + 1, TRIM, TRIM + 1]) {
+    // One slot for every displaced edge, and one for each of the two runs.
+    for (const taken of [KEEP + 1, TRIM, TRIM + 1]) {
+      const width = taken - 2;
       const { outer } = indexed(width);
       expect(read(outer)).toBe(width * (width - 1));
-      expect(stackLength()).toBe(width > TRIM ? KEEP : width);
+      expect(stackLength()).toBe(taken > TRIM ? KEEP : taken);
       expect(idle()).toBe(true);
       checkGraph([outer]);
     }
@@ -225,6 +228,33 @@ describe("work stack reclamation", () => {
       checkGraph([...nodes, f.outer, f.inner]);
     },
   );
+
+  it("reads that threw take their room with them when the run ends", () => {
+    const wide = TRIM + 17;
+    const broken = Array.from({ length: wide }, () =>
+      computed(() => {
+        throw new Error("broken");
+      }),
+    );
+    let deepest = 0;
+    const c = computed(() => {
+      let caught = 0;
+      for (const s of broken) {
+        try {
+          read(s);
+        } catch {
+          caught++;
+        }
+      }
+      deepest = missedLength();
+      return caught;
+    });
+    expect(read(c)).toBe(wide);
+    expect(deepest).toBeGreaterThanOrEqual(wide);
+    expect(missedLength()).toBe(KEEP);
+    expect(idle()).toBe(true);
+    checkGraph([c]);
+  });
 
   it("an empty stack may be reclaimed inside untracked while a user callback is suspended", () => {
     const f = indexed(TRIM + 17);
