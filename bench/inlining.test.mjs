@@ -19,9 +19,14 @@
 // what it has put into them already, and the first runs of a reader, which make
 // its edges, decide about that. With the search for an edge in it `track` came to
 // 945 bytes: a loop of a thousand reads made a thousand calls, 1.44 of the
-// instructions of 1.5.1 (topo.sum-dashboard, CI run 51999014840). So the search is
-// one function (`miss`), longer than the limit for one, and there is a call to it
-// at most. What it needs in turn goes into it while the sum stays under the 920.
+// instructions of 1.5.1 (topo.sum-dashboard, CI run 51999014840). So what a first
+// run needs is one function (`search`), longer than the limit for one, and there is
+// a call to it at most. What it needs in turn goes into it while the sum stays
+// under the 920.
+//
+// A run whose reads are out of order comes through `miss` for every read, and all
+// of that has to fit into the reader. With a call to it reverse-8 was 1.18 and
+// shared-chaotic 1.16 of the kernel that had no such call (CI run 52003123780).
 // With 1015 bytes V8 chose anew in every process what to leave out: long-reorder
 // was 1.2 in two processes of three and 0.97 in the third, and 0.94 in all of them
 // with a larger limit (CI run 51985382498).
@@ -47,13 +52,16 @@ const BUDGET = 420;
 /** Bytecode bytes `write` and `mark` may use together. */
 const PUSH_BUDGET = 720;
 /** What a usual read may bring along, and the bytecode bytes of all of it. */
-const READ = ["track", "accept", "unsettled", "born"];
-const READ_BUDGET = 400;
-/** V8's limit for one function: `miss` stays above. */
+const READ = ["track", "accept", "unsettled", "born", "miss"];
+const READ_BUDGET = 500;
+/** What a read out of order goes through. */
+const REORDER = ["track", "miss", "resolve", "locate", "take", "moveDep", "accept", "unsettled", "born"];
+const REORDER_BUDGET = 880;
+/** V8's limit for one function: `search` stays above. */
 const LIMIT = 460;
-/** What `miss` needs for an edge it finds, and for one it makes. */
-const FOUND = ["locate", "take", "moveDep", "accept", "unsettled", "born"];
-const MADE = ["alien", "attach", "link", "unsettled", "born"];
+/** What `search` needs for an edge it finds, and for one it makes. */
+const FOUND = ["locate", "moveDep", "accept", "unsettled", "born"];
+const MADE = ["attach", "link", "unsettled", "born"];
 const SEARCH_BUDGET = 700;
 /** What a demand of a computed goes through, down to the run. */
 const DEMAND = ["demand", "pull", "verify", "ask", "after", "answer", "unsettled", "open", "decided", "exec"];
@@ -174,13 +182,14 @@ test("a read fits into the function that reads, the search for its edge does not
       assert.ok(sum <= budget, `bytes of bytecode: ${said}`);
     };
     within(READ, READ_BUDGET);
+    within(REORDER, REORDER_BUDGET);
     within(FOUND, SEARCH_BUDGET);
     within(MADE, SEARCH_BUDGET);
 
-    const search = size("miss");
-    t.diagnostic(`miss ${search}, more than ${LIMIT}`);
-    assert.ok(search > LIMIT, `miss is ${search} bytes of bytecode: V8 may put it into the reader`);
-    assert.doesNotMatch(run(["--trace-turbo-inlining"]), /Inlining [^<]*<SharedFunctionInfo miss>\} into/);
+    const search = size("search");
+    t.diagnostic(`search ${search}, more than ${LIMIT}`);
+    assert.ok(search > LIMIT, `search is ${search} bytes of bytecode: V8 may put it into the reader`);
+    assert.doesNotMatch(run(["--trace-turbo-inlining"]), /Inlining [^<]*<SharedFunctionInfo search>\} into/);
   }, strides));
 
 test("write and mark leave room for a demand in the same step", (t) =>

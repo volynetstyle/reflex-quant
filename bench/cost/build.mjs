@@ -28,12 +28,12 @@ const H = "host.ts";
 const I = "index.ts";
 
 const prefixScan =
-  "    let p = last !== null ? last.prevDep : null;\n    let budget = SCAN;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;\n    }\n";
+  "    let p = last !== null ? last.prevDep : null;\n    budget = SCAN;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;\n    }\n";
 const displaced = [
   [K, "function claim(s: Node, e: Edge): void {\n  if (s.slot !== null) displace(s);\n", "function claim(s: Node, e: Edge): void {\n"],
 ];
 const firstMiss = [
-  [T, "  if (first !== null && (c.flags & (Flag.Indexed | Flag.Mixed)) === 0) {\n", "  if ((c.flags & Flag.Indexed) === 0) index(c, next);\n  if (false) {\n"],
+  [T, "  if (next !== null && s.firstSub !== null) {\n", "  if (next !== null) {\n    if ((c.flags & Flag.Indexed) === 0) index(c, next);\n"],
 ];
 
 /** variant -> [what it removes, ...edits] */

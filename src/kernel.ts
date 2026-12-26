@@ -1185,39 +1185,84 @@ function attach(
 ): unknown {
   const e = link(c, s, last, next);
 
+  // An indexed run looks there if it reads `s` again.
+  if ((c.flags & Flag.Indexed) !== 0) claim(s, e);
   if (unsettled(s)) late(c, e);
   cursor = e;
   return s.value;
 }
 
-/**
- * Which edge is it? Cheapest first. It is one function because that makes it too long to be put into the one that reads: the
- * usual read has room there then, however the first ones went (bench/inlining.test.mjs).
- */
+/** Which edge is it? What a run whose reads have moved asks each time: the next but one, the last ones, or the source (LOG 29, 47). */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
+  if (next !== null && s.firstSub !== null) {
+    if ((c.flags & (Flag.Indexed | Flag.Mixed)) !== 0)
+      return resolve(c, s, last, next);
+
+    let e = next.nextDep;
+
+    if (e !== null && e.from === s) {
+      if (__STATS__) stats.scans++;
+      return skip(c, last, next, e);
+    }
+    let budget = TAIL;
+
+    e = c.lastDep!;
+    while (e !== next && e.from !== s && --budget !== 0) e = e.prevDep!;
+    if (e.from === s) {
+      if (__STATS__) stats.tails++;
+      return take(c, last, next, e);
+    }
+  }
+  return search(c, s, last, next);
+}
+
+/** The reads are out of order: the source knows its edge. */
+function resolve(c: Node, s: Node, last: Edge | null, next: Edge): unknown {
+  const found = locate(c, s, next);
+
+  if (found === null) return attach(c, s, last, next);
+  // An edge skipped before is unread.
+  if ((found.pos & Bit.Skipped) === 0) {
+    if (last !== null && found.pos <= (last.pos | Bit.All)) {
+      if (__STATS__) stats.dups++;
+      return s.value;
+    }
+  }
+  if (__STATS__) stats.moves++;
+  return take(c, last, next, found);
+}
+
+/**
+ * Is there an edge at all, and where? Cheapest first. It is one function because that makes it too long to be put into the one
+ * that reads. The first run of a reader comes here for every source, and so would leave no room there for the usual read
+ * (bench/inlining.test.mjs).
+ */
+function search(
+  c: Node,
+  s: Node,
+  last: Edge | null,
+  next: Edge | null,
+): unknown {
   const first = s.firstSub;
 
-  if (first !== null && (c.flags & (Flag.Indexed | Flag.Mixed)) === 0) {
-    // No edge yet, or none to this source.
-    if (last === next || alien(first, c)) return attach(c, s, last, next);
+  // Nobody reads this source, or this run has no edge yet.
+  if (first === null || last === next) return attach(c, s, last, next);
 
+  if ((c.flags & (Flag.Indexed | Flag.Mixed)) === 0) {
+    const tail = first.prevSub!;
+
+    // It has two readers at most, and they are others.
+    if (
+      first.to !== c &&
+      tail.to !== c &&
+      (tail === first || first.nextSub === tail)
+    )
+      return attach(c, s, last, next);
+
+    let budget = SCAN;
     let e: Edge | null = null;
 
     if (next !== null) {
-      e = next.nextDep;
-      if (e !== null && e.from === s) {
-        if (__STATS__) stats.scans++;
-        return skip(c, last, next, e);
-      }
-      let budget = TAIL;
-
-      e = c.lastDep!;
-      while (e !== next && e.from !== s && --budget !== 0) e = e.prevDep!;
-      if (e.from === s) {
-        if (__STATS__) stats.tails++;
-        return take(c, last, next, e);
-      }
-      budget = SCAN;
       e = next.nextDep;
       while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;
       if (e !== null && e.from === s) {
@@ -1226,8 +1271,8 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
       }
     }
     let p = last !== null ? last.prevDep : null;
-    let budget = SCAN;
 
+    budget = SCAN;
     while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;
     if (p !== null && p.from === s) {
       if (__STATS__) stats.dups++;
@@ -1236,16 +1281,10 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
     if (e === null && p === null) return attach(c, s, last, next);
   }
 
-  // The source knows: it has no readers, or its first ones do, or its slot.
-  const found = first === null ? null : locate(c, s, next);
+  // The source knows: its first readers, or its slot.
+  const found = locate(c, s, next);
 
-  if (found === null) {
-    const value = attach(c, s, last, next);
-
-    // An indexed run looks there if it reads `s` again.
-    if ((c.flags & Flag.Indexed) !== 0) claim(s, cursor as Edge);
-    return value;
-  }
+  if (found === null) return attach(c, s, last, next);
   // An edge skipped before is unread, and no sign of another order: most reads still find theirs next.
   if ((found.pos & Bit.Skipped) === 0) {
     if ((c.flags & (Flag.Mixed | Flag.Indexed)) === 0)
@@ -1256,7 +1295,8 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
     }
   }
   if (__STATS__) stats.moves++;
-  return take(c, last, next!, found);
+  if (found !== next) moveDep(c, found, last, next!);
+  return accept(c, found);
 }
 
 /**
@@ -1312,16 +1352,6 @@ function passed(
   if (e === last || next === null) return true;
   if (next.pos <= (last.pos | Bit.All)) spread(c, last, next);
   return e.pos <= (last.pos | Bit.All);
-}
-
-function alien(first: Edge, c: Node): boolean {
-  const tail = first.prevSub!;
-
-  return (
-    first.to !== c &&
-    tail.to !== c &&
-    (tail === first || first.nextSub === tail)
-  );
 }
 
 /** An unread edge behind `next` is read now. */
