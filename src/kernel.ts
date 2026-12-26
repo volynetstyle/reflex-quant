@@ -380,19 +380,20 @@ function few(n: Node, budget: number): boolean {
   return e === null;
 }
 
+/** The first source with news from `e` on. */
+function scan(e: Edge | null): Edge | null {
+  while (e !== null && (e.pos & Bit.News) === 0) {
+    if (__STATS__) stats.checks++;
+    e = e.nextDep;
+  }
+  return e;
+}
+
 /** The next cause after the place `e`. News that came during the validation is among them if it is behind the place (D6). */
 function proceed(n: Node, e: Edge | null): Edge | null {
   const f = n.flags;
 
-  if ((f & Flag.Lost) !== 0) {
-    let x = e === null ? n.firstDep : e.nextDep;
-
-    while (x !== null && (x.pos & Bit.News) === 0) {
-      if (__STATS__) stats.checks++;
-      x = x.nextDep;
-    }
-    return x;
-  }
+  if ((f & Flag.Lost) !== 0) return scan(e === null ? n.firstDep : e.nextDep);
   if ((f & Flag.Many) !== 0) {
     const names = n.cause as Edge[];
 
@@ -419,13 +420,11 @@ function unbar(e: Edge): void {
 }
 
 /** The source of `e` has settled unchanged, or it has written above itself on the way: news for the next question. */
-function answer(n: Node, e: Edge): Edge | null {
+function answer(n: Node, e: Edge): void {
   if (unsettled(e.from)) {
     shut(e);
     n.flags |= Flag.Stale | Flag.Lost;
   } else open(e);
-  // The one cause it had was this one.
-  return (n.flags & (Flag.Many | Flag.Lost)) === 0 ? null : proceed(n, e);
 }
 
 function unsettled(s: Node): boolean {
@@ -464,29 +463,8 @@ function pull(n: Node): void {
     if (__DEV__) throw new Error("Cycle detected");
     return;
   }
-  if (due(n, f)) exec(n);
-  else {
-    if (f < Flag.Dirty) {
-      const c = n.cause as Edge;
-
-      if ((c.pos & Bit.News) !== 0 && c.from.flags < Flag.Stale) {
-        // Its one cause has settled unchanged: nothing to walk.
-        n.flags = f ^ Flag.Stale;
-        return open(c);
-      }
-    }
-    verify(n);
-  }
-}
-
-/** It owes a run, or its only cause, or every one, is a source that has changed and is settled: the first of them decides (D1). */
-function due(n: Node, f: Flags): boolean {
-  if ((f & (Flag.Dirty | Flag.Due)) !== 0) return true;
-  if ((f & (Flag.Many | Flag.Lost)) !== 0) return false;
-
-  const c = n.cause as Edge;
-
-  return (c.pos & Bit.Changed) !== 0 && !unsettled(c.from);
+  if ((f & Flag.Owed) !== 0) exec(n);
+  else verify(n);
 }
 
 /**
@@ -497,76 +475,78 @@ function due(n: Node, f: Flags): boolean {
 function verify(root: Node): void {
   const base = top;
   let n = root;
-  let e = begin(n);
+  let e = ask(n);
 
   try {
     for (;;) {
-      walk: {
-        while (e !== null) {
-          if (__STATS__) stats.checks++;
+      if (e !== null) {
+        const s: Node = e.from;
+        const f = s.flags;
 
-          // A source that has changed and has news again is asked first: it may throw (D1).
-          if ((e.pos & Bit.Changed) === 0 || unsettled(e.from)) {
-            const s: Node = e.from;
-            const f = s.flags;
-
-            if (f >= Flag.Stale) {
-              if ((f & Flag.Active) !== 0) {
-                if (__DEV__) throw new Error("Cycle detected");
-              } else if (due(s, f)) exec(s);
-              else {
-                if (s.slot !== null) displace(s);
-                s.slot = e;
-                n = s;
-                if (
-                  f < Flag.Dirty &&
-                  ((s.cause as Edge).pos & Bit.News) !== 0
-                ) {
-                  // One cause: `begin`, spelled out.
-                  s.flags = f ^ (Flag.Stale | Flag.Asked);
-                  e = s.cause as Edge;
-                } else e = begin(s);
-                continue;
-              }
-            }
-            if ((e.pos & Bit.Changed) === 0) {
-              e = answer(n, e);
-              continue;
-            }
+        if (__STATS__) stats.checks++;
+        // A source that has changed and has news again is asked first too: it may throw (D1).
+        if (f >= Flag.Stale) {
+          if ((f & Flag.Active) !== 0) {
+            if (__DEV__ && (e.pos & Bit.Changed) === 0)
+              throw new Error("Cycle detected");
+          } else if ((f & Flag.Owed) !== 0) exec(s);
+          else {
+            if (s.slot !== null) displace(s);
+            s.slot = e;
+            n = s;
+            e = ask(n);
+            continue;
           }
-          decided(n, e);
-          break walk;
         }
-        settle(n);
-      }
-
-      for (;;) {
+      } else {
+        // `n` has its answer, and so has the question it was asked for.
         if (n === root) return;
         e = n.slot as Edge;
         n.slot = top === base ? null : replaced(n);
         n = e.to;
-
-        const p: number = e.pos;
-
-        if ((p & Bit.Changed) !== 0) decided(n, e);
-        else if (
-          (n.flags & ~Flag.Kind) === Flag.Asked &&
-          !unsettled(e.from) &&
-          n.fn !== null
-        ) {
-          // That was its one cause, and nothing has come meanwhile: `answer` and `settle`, spelled out.
-          open(e);
-          n.flags &= Flag.Kind;
-        } else {
-          e = answer(n, e);
-          break;
-        }
       }
+      e = after(n, e);
     }
   } catch (error) {
     unwind(root, n, e as Edge, base);
     throw error;
   }
+}
+
+/** A computed is asked: its first cause in read order. None is left: it has its answer. */
+function ask(n: Node): Edge | null {
+  const f = n.flags;
+
+  if (f < Flag.Dirty) {
+    // One cause, and nothing else.
+    n.flags = f ^ (Flag.Stale | Flag.Asked);
+    return n.cause as Edge;
+  }
+  const e = begin(n);
+
+  if (e === null) settle(n);
+  return e;
+}
+
+/** The source of `e` has been asked: the next cause of `n`. None is left, or this one has changed: `n` has its answer. */
+function after(n: Node, e: Edge): Edge | null {
+  if ((e.pos & Bit.Changed) !== 0) {
+    decided(n, e);
+    return null;
+  }
+  answer(n, e);
+
+  const f = n.flags;
+
+  if ((f & ~Flag.Kind) === Flag.Asked) {
+    // It was the only one, and nothing has come meanwhile.
+    n.flags = f & Flag.Kind;
+    return null;
+  }
+  const next = proceed(n, e);
+
+  if (next === null) settle(n);
+  return next;
 }
 
 /** The validation has failed at `e`, a source of `n`: every node on the way down stands where it did. */
@@ -595,10 +575,10 @@ function replaced(n: Node): Edge | null {
   return cell;
 }
 
-/** The source of `e` has changed. The run may fail before it reads `e`, so that stays a cause with a name. */
+/** The source of `e` has changed, and that is answered by a run, whether it reads `e` or not. */
 function decided(n: Node, e: Edge): void {
   if (n.fn === null) return gone(n);
-  if ((n.flags & Flag.Many) !== 0) (n.cause as Edge[]).push(e);
+  open(e);
   exec(n);
 }
 
@@ -689,7 +669,8 @@ export function check(w: Node, before: Flags): Flags {
           if (w.fn === null) return 0;
         }
         if ((e.pos & Bit.Changed) !== 0) w.flags |= Flag.Dirty;
-        e = answer(w, e);
+        answer(w, e);
+        e = proceed(w, e);
       }
     } catch (error) {
       if (w.fn !== null) halt(w, e as Edge);
@@ -954,6 +935,8 @@ export function dispose(n: Node): void {
     (f & (Flag.Watch | Flag.Asked)) === (Flag.Watch | Flag.Asked)
   )
     gone(n);
+  // The question goes on, and its end sees to the rest, as it does for news.
+  else arrive(n);
 }
 
 /** Disposed, and no question to it is in progress. */

@@ -118,6 +118,8 @@ export const enum Flag {
   Missed = 1 << 19,
   Active = Busy | Asked,
   Pending = Stale | Dirty | Halted,
+  /** A run, whatever the causes: it is due already, or each of them is a signal that was written. */
+  Owed = Dirty | Due,
   Pull = Pending | Active,
   /** What the beginning of a question takes off. */
   Before = Stale | Halted | Due | Quiet | Ajar,

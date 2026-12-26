@@ -61,6 +61,9 @@ export function edgeCount(nodes: readonly Node[]): number {
  * - places never fall along the list of sources, and grow at every edge of a
  *   list that is not loose, as one with an array of causes never is;
  * - the shut edges of a list of subscribers with a line stand behind it;
+ * - a node with one cause and nothing else to be done (`flags < Dirty`) has it
+ *   in `cause`, with its news: the validation asks for no more;
+ * - a disposed node has no sources;
  * - freshness: a live node that is neither STALE nor DIRTY has only clean
  *   sources, and no relation says that its source has news or has changed, so
  *   a read at rest cannot return a value its sources have moved past (P3).
@@ -91,6 +94,17 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
     check(
       slotOf(n) === null,
       `${label}: node ${id(n)} has a slot cell at rest`,
+    );
+    if (n.flags >= Flag.Stale && n.flags < Flag.Dirty) {
+      const cause = n.cause;
+      check(
+        cause !== null && !Array.isArray(cause) && cause.to === n && (cause.pos & Bit.News) !== 0,
+        `${label}: node ${id(n)} has one cause, and it is not at hand`,
+      );
+    }
+    check(
+      n.fn !== null || n.firstDep === null,
+      `${label}: node ${id(n)} is disposed and has sources`,
     );
     const loose = (n.flags & Flag.Loose) !== 0;
     check(
