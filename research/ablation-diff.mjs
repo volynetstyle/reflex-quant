@@ -9,7 +9,13 @@
 import { readFileSync } from "node:fs";
 
 /** Retired mutant id -> why its obligation is gone or which mutant has it now. */
-const SUPERSEDED = {};
+const SUPERSEDED = {
+  "places-collide": "an edge between two others takes the place of the one before it, so no list runs out of room there; places-tie",
+  "no-far": "the unread edges get places of their own when a read asks its source, and not before; places-tie",
+  "decider-loses-name": "decider-stays-shut and decider-loses-news",
+  "no-trim-validation": "the way back up of a validation is in the nodes, and takes nothing from the stack; way-keeps-slot",
+  "no-trim-failed-validation": "also of one that fails; failed-way-keeps-slot",
+};
 
 const [nowFile, ...baseFiles] = process.argv.slice(2);
 if (baseFiles.length === 0) throw new Error("usage: ablation-diff.mjs <now.json> <base.json> [<base.json> ...]");
