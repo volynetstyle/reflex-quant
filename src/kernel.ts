@@ -74,6 +74,7 @@ export function write(s: Node, value: unknown): boolean {
     return false;
 
   s.value = value;
+  bump(s);
 
   let e = s.firstSub;
 
@@ -122,6 +123,21 @@ function pass(s: Node, passed: number): number {
   if (passed === SCAN) s.bound = s.firstSub;
   else if (passed < SCAN && s.bound !== null) return 0;
   return passed + 1;
+}
+
+/** The value of `s` has changed. */
+function bump(s: Node): void {
+  const ver = (s.ver + 1) & 0x3fffffff;
+
+  s.ver = ver;
+  // Once in 2^30 changes: no reader may take an old count for the new one.
+  if (ver === 0)
+    for (let e = s.firstSub; e !== null; e = e.nextSub) e.ver = -1;
+}
+
+/** Has the source of `e` changed since its reader read it? */
+function moved(e: Edge): boolean {
+  return e.ver !== e.from.ver;
 }
 
 /** `n` has news: its open edges carry it on, and are shut. */
@@ -381,7 +397,7 @@ function proceed(n: Node, e: Edge | null): Edge | null {
 function open(e: Edge): void {
   const p = e.pos;
 
-  e.pos = p & ~(Bit.News | Bit.Changed);
+  e.pos = p & ~Bit.News;
   if ((p & Bit.Shut) !== 0) hear(e);
 }
 
@@ -452,7 +468,7 @@ function due(n: Node, f: Flags): boolean {
 
   const c = n.cause as Edge;
 
-  return (c.pos & Bit.Changed) !== 0 && !unsettled(c.from);
+  return moved(c) && !unsettled(c.from);
 }
 
 /** The causes of `root` in read order, each settled before the next; the first that has changed decides (D1). */
@@ -468,7 +484,7 @@ function verify(root: Node): void {
           if (__STATS__) stats.checks++;
 
           // A source that has changed and has news again is asked first: it may throw (D1).
-          if ((e.pos & Bit.Changed) === 0 || unsettled(e.from)) {
+          if (!moved(e) || unsettled(e.from)) {
             const s: Node = e.from;
             const f = s.flags;
 
@@ -490,7 +506,7 @@ function verify(root: Node): void {
                 continue;
               }
             }
-            if ((e.pos & Bit.Changed) === 0) {
+            if (!moved(e)) {
               e = answer(n, e);
               continue;
             }
@@ -507,9 +523,7 @@ function verify(root: Node): void {
         stack[top] = null;
         n = e.to;
 
-        const p: number = e.pos;
-
-        if ((p & Bit.Changed) !== 0) decided(n, e);
+        if (moved(e)) decided(n, e);
         else if (
           (n.flags & ~Flag.Kind) === Flag.Asked &&
           !unsettled(e.from) &&
@@ -614,7 +628,7 @@ export function check(w: Node): Flags {
     // One source, known to have changed.
     const c = w.cause as Edge | null;
 
-    if (c !== null && (c.pos & Bit.Changed) !== 0 && !unsettled(c.from)) {
+    if (c !== null && moved(c) && !unsettled(c.from)) {
       if (__STATS__) stats.checks++;
       open(c);
       return (w.flags = (before & Flag.Kind) | Flag.Dirty);
@@ -628,7 +642,7 @@ export function check(w: Node): Flags {
       while (e !== null) {
         if (__STATS__) stats.checks++;
         if ((e.pos & born(w.flags)) !== 0) {
-          e.pos &= ~(Bit.News | Bit.Changed);
+          e.pos &= ~Bit.News;
           reopen(e);
           e = proceed(w, e);
           continue;
@@ -639,7 +653,7 @@ export function check(w: Node): Flags {
           pull(s);
           if (w.fn === null) return 0;
         }
-        if ((e.pos & Bit.Changed) !== 0) w.flags |= Flag.Dirty;
+        if (moved(e)) w.flags |= Flag.Dirty;
         e = answer(w, e);
       }
     } catch (error) {
@@ -718,12 +732,7 @@ export function exec(n: Node): void {
   // A watcher disposed in its own run: the cleanup it returned is dropped (W3).
   if (!Object.is(value, n.value) && (n.fn !== null || (f & Flag.Watch) === 0)) {
     n.value = value;
-
-    // To every reader of the old value: it has changed.
-    for (let e = n.firstSub; e !== null; e = e.nextSub) {
-      if (__STATS__) stats.touched++;
-      e.pos |= Bit.Changed;
-    }
+    bump(n);
   }
   if ((f & (Flag.Stale | Flag.Many)) !== 0 && n.fn !== null) rest(n, f);
 }
@@ -880,6 +889,7 @@ export function read(n: Node): unknown {
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
     cursor = next;
+    next.ver = n.ver;
     if ((next.pos & Bit.All) !== 0) accept(c, next);
     return n.value;
   }
@@ -907,6 +917,7 @@ export function track(n: Node): unknown {
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
     cursor = next;
+    next.ver = n.ver;
     if ((next.pos & Bit.All) !== 0) observe(c, next);
     return n.value;
   }
@@ -990,6 +1001,7 @@ function link(c: Node, s: Node, last: Edge | null, next: Edge | null): Edge {
     nextSub: at,
     prevDep: last,
     prevSub: before,
+    ver: s.ver,
   };
 
   if (last !== null) last.nextDep = e;
@@ -1131,6 +1143,7 @@ function alien(first: Edge, c: Node): boolean {
 function take(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   if (e !== next) moveDep(c, e, last, next);
   cursor = e;
+  e.ver = e.from.ver;
   if ((e.pos & Bit.All) !== 0) accept(c, e);
 }
 

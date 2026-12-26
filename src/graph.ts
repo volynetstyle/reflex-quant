@@ -1,6 +1,6 @@
 // Node, edge and the intrusive lists.
-// Nine fields a node, seven an edge. No versions and no clock: a source that changes says so on the
-// edges to its readers, and what is left of a moment is the place of an edge in its reader's list.
+// Ten fields a node, eight an edge. A source counts its changes, and an edge knows the count its reader has read.
+// There is no clock: what is left of a moment is the place of an edge in its reader's list.
 import { stats } from "./instrumentation";
 
 export type Flags = number;
@@ -29,6 +29,8 @@ export interface Node {
   cause: Edge | Edge[] | null;
   /** While a reader indexes its sources: this source's edge to it. */
   slot: Edge | null;
+  /** Counts the changes of the value. */
+  ver: number;
 }
 
 export interface Edge {
@@ -40,17 +42,17 @@ export interface Edge {
   nextSub: Edge | null;
   prevDep: Edge | null;
   prevSub: Edge | null;
+  /** The count of the source when its reader read it: another one now says that it has changed. */
+  ver: number;
 }
 
 export const enum Bit {
   /** The source has news, and the question about it has no answer yet. */
   News = 1,
-  /** The source has changed since its reader read it. */
-  Changed = 2,
   /** Nothing more is sent through. */
   Shut = 4,
   /** What an answer takes off. */
-  Live = News | Changed | Shut,
+  Live = News | Shut,
   /**
    * Made in a run while the reader's Flag.Odd was off, or on. A run that goes well turns the flag over, and the next read
    * takes the mark off; so an edge whose mark agrees with the flag has been read by failed runs only: it is bare. It wakes, and its
@@ -152,6 +154,7 @@ export function createNode(
     bound: null,
     cause: null,
     slot: null,
+    ver: 0,
   };
 }
 
