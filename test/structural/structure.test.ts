@@ -467,9 +467,11 @@ describe("structural bounds", () => {
     }
   });
 
-  it("a wide reader that fails early, again and again, does not walk through its sources every time", () => {
+  it.each([false, true])("a wide reader that fails early, again and again, does not walk through its sources every time (shared: %s)", (shared) => {
     const N = 1000;
     const ps = range(N).map(signal);
+    // Another reader before this one: a run that has gone well would put its edges into the slots at once.
+    if (shared) read(computed(() => ps.forEach(read)));
     const at = signal(0);
     const c = computed(() => {
       const k = read(at) as number;
@@ -490,7 +492,7 @@ describe("structural bounds", () => {
     expect(stats.reads).toBeLessThan(3 * N);
     // The first failure gives them places with room before them, and when the
     // reads have used the room up there is a new one: two walks for N reads.
-    expect(stats.indexes).toBe(0);
+    expect(stats.indexes).toBe(shared ? 1 : 0);
     expect(stats.indexed).toBeLessThanOrEqual(2 * (N + 1) + 4 * stats.reads);
     write(at, 0);
     expect(read(c)).toBe(N * (N - 1) / 2);

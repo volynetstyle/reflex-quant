@@ -125,9 +125,10 @@ async function traced(use, program = driver) {
   }
 }
 
-test("verify stays inside its bytecode budget and inlinable", () =>
+test("verify stays inside its bytecode budget and inlinable", (t) =>
   traced((run, size) => {
     const length = size("verify");
+    t.diagnostic(`verify ${length} of ${BUDGET}`);
     assert.ok(
       length <= BUDGET,
       `verify is ${length} bytes of bytecode; budget ${BUDGET}`,
@@ -145,20 +146,20 @@ test("verify stays inside its bytecode budget and inlinable", () =>
     );
   }));
 
-test("a read out of order fits into the function that reads", () =>
+test("a read out of order fits into the function that reads", (t) =>
   traced((_run, size) => {
     const sizes = REORDER.map(size);
     const sum = sizes.reduce((a, b) => a + b, 0);
-    assert.ok(
-      sum <= REORDER_BUDGET,
-      `${REORDER.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sum} bytes of bytecode; budget ${REORDER_BUDGET}`,
-    );
+    const said = `${REORDER.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sum} of ${REORDER_BUDGET}`;
+    t.diagnostic(said);
+    assert.ok(sum <= REORDER_BUDGET, `bytes of bytecode: ${said}`);
   }, strides));
 
-test("write and mark leave room for a demand in the same step", () =>
+test("write and mark leave room for a demand in the same step", (t) =>
   traced((_run, size) => {
     const write = size("write");
     const mark = size("mark");
+    t.diagnostic(`write ${write} + mark ${mark} of ${PUSH_BUDGET}`);
     assert.ok(
       write + mark <= PUSH_BUDGET,
       `write ${write} + mark ${mark} bytes of bytecode; budget ${PUSH_BUDGET}`,

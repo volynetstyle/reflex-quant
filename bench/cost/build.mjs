@@ -86,11 +86,11 @@ export const surfaceVariants = {
 export const reorderVariants = {
   "index-always": [
     "a pair found among the subscribers indexes the pass",
-    [T, "  if (e !== e.from.firstSub) return index(c, next);\n", "  if (e !== null) return index(c, next);\n"],
+    [T, "  if ((f & Flag.Fell) === 0 && e !== e.from.firstSub) return index(c, next);\n", "  if (e !== null) return index(c, next);\n"],
   ],
   "mark-any": [
     "a pair found at any depth asks the sources from then on, without an index",
-    [T, "  if (e !== e.from.firstSub) return index(c, next);\n", ""],
+    [T, "  if ((f & Flag.Fell) === 0 && e !== e.from.firstSub) return index(c, next);\n", ""],
   ],
   "local-only": [
     "no such mode: every miss looks around its place first",

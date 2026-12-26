@@ -1158,11 +1158,14 @@ function resolve(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  * The first read of a run that finds its edge only through the source. From here on the sources are asked first, and the unread
  * edges have places of their own, so one comparison tells whether an edge has been read. Where other readers stand before this one
  * the slots spare the reads to come the way past them, and the walk for the slots gives the places too (LOG 28, 29).
+ * After a failed run the list is in order (`tidy`), and this one may fail as early again: it walks through nothing.
  */
 function stray(c: Node, e: Edge, last: Edge | null, next: Edge | null): void {
-  if (e !== e.from.firstSub) return index(c, next);
-  c.flags |= Flag.Mixed;
-  spread(c, last, next);
+  const f = c.flags;
+
+  if ((f & Flag.Fell) === 0 && e !== e.from.firstSub) return index(c, next);
+  c.flags = f | Flag.Mixed;
+  if ((f & Flag.Fell) === 0) spread(c, last, next);
 }
 
 /** The unread edges get places of their own, behind the cursor's. */
