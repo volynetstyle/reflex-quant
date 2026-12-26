@@ -49,6 +49,20 @@ function released(handle: object): void {
 }
 
 describe("disposed dependency retention", () => {
+  it("a computed disposed while its only cause is asked lets go of its sources, though that settles unchanged", () => {
+    const s = signal(0);
+    const cause = computed(() => {
+      if (read(s) === 1) dispose(c);
+      return 0;
+    });
+    const c: Computed<number> = computed(() => read(cause) + 1);
+    expect(read(c)).toBe(1);
+    set(s, 1);
+    expect(read(c)).toBe(1);
+    released(c);
+    checkGraph([n(c), n(cause)]);
+  });
+
   it.each([0, 1, 8, 64, 512])(
     "a retained handle releases a %i-source dependency graph",
     (width) => {

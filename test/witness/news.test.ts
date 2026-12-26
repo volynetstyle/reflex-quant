@@ -3,7 +3,7 @@
 // question looks at what is left (src/kernel.ts, `rest`, `answer`, `accept`).
 // In each history a source writes above itself on the way.
 import { describe, expect, it } from "vitest";
-import { batch, compute, computed, read, set, signal } from "../../src/index";
+import { batch, compute, computed, dispose, effect, read, set, signal } from "../../src/index";
 
 /** Reads `s`; at 1 it writes 2 above itself, so what it answers is out of date (P5). */
 function writer(s: ReturnType<typeof signal<number>>, answer: (v: number) => number) {
@@ -48,6 +48,16 @@ describe("a source that writes above itself while it is asked", () => {
     const top = computed(() => compute(c));
     expect(compute(top)).toBe(1);
     expect(compute(top)).toBe(2);
+  });
+
+  it("is asked again by a watcher that has no other source, until it has no news left (P4)", () => {
+    const s = signal(0);
+    const c = writer(s, (v) => (v === 2 ? 5 : 0));
+    const seen: number[] = [];
+    const stop = effect(() => void seen.push(compute(c)));
+    set(s, 1);
+    expect(seen).toEqual([0, 5]);
+    dispose(stop);
   });
 });
 

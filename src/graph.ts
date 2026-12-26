@@ -27,7 +27,7 @@ export interface Node {
    * them. After a halted validation the edge it stands at: the only one, or the first of the array.
    */
   cause: Edge | Edge[] | null;
-  /** While a reader indexes its sources: this source's edge to it. */
+  /** One of its edges to a reader: to the one that runs and has indexed its sources, or to the one a validation has come down from. */
   slot: Edge | null;
 }
 
@@ -114,11 +114,17 @@ export const enum Flag {
   Indexed = 1 << 17,
   /** Reads of the run in progress are out of order: ask the sources first which edge it is. */
   Mixed = 1 << 18,
+  /** A read of the run in progress has thrown. */
+  Missed = 1 << 19,
   Active = Busy | Asked,
   Pending = Stale | Dirty | Halted,
+  /** A run, whatever the causes: it is due already, or each of them is a signal that was written. */
+  Owed = Dirty | Due,
   Pull = Pending | Active,
   /** What the beginning of a question takes off. */
   Before = Stale | Halted | Due | Quiet | Ajar,
+  /** The end of a run has more to do than to commit. */
+  After = Stale | Many | Indexed | Missed,
   AutoQueued = Auto | Queued,
 }
 

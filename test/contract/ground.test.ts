@@ -98,6 +98,30 @@ describe("D7: the run failed after it had asked for a source", () => {
     dispose(stop);
   });
 
+  it("also one whose error it has caught, when a run inside has caught another one", () => {
+    const [a, x, y] = [signal(0), signal(1), signal(1)];
+    const bad = [x, y].map((s) =>
+      computed(() => {
+        if (read(s) === 1) throw boom;
+        return read(s);
+      }),
+    );
+    // This one goes well.
+    const inside = computed(() => fails(() => compute(bad[1]!)));
+    let runs = 0;
+    const stop = effect(() => {
+      runs++;
+      if (read(a) !== 1) return;
+      fails(() => compute(bad[0]!));
+      compute(inside);
+      throw boom;
+    });
+    expect(fails(() => set(a, 1))).toBe(true);
+    expect(fails(() => set(x, 2))).toBe(true);
+    expect(runs).toBe(3);
+    dispose(stop);
+  });
+
   it("news of what it had read, before the failure ended, delivers it again in the same drain", () => {
     const a = signal(0);
     let runs = 0;
@@ -273,6 +297,31 @@ describe("D7: the run failed before it asked for any source", () => {
     ).toBe(true);
     armed = false;
     set(heads[0]!, 2);
+    expect(runs).toBe(2);
+    dispose(stop);
+  });
+
+  it("a computed too: over one that has changed and has had news again, from its own run", () => {
+    const a = signal(0);
+    const inner = computed(() => {
+      const v = read(a);
+      if (v === 1) set(a, 2);
+      return v;
+    });
+    let armed = false;
+    const outer = computed(() => {
+      if (armed) throw boom;
+      return compute(inner);
+    });
+    let runs = 0;
+    const stop = effect(() => {
+      compute(outer);
+      runs++;
+    });
+    armed = true;
+    expect(fails(() => set(a, 1))).toBe(true);
+    armed = false;
+    set(a, 3);
     expect(runs).toBe(2);
     dispose(stop);
   });

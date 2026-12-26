@@ -45,12 +45,14 @@ const PUSH_BUDGET = 720;
 /** What a read out of order goes through, and the bytecode bytes of all of it. */
 const REORDER = ["track", "miss", "resolve", "locate", "take", "moveDep"];
 const REORDER_BUDGET = 880;
+/** What a demand of a computed goes through, down to the run. */
+const DEMAND = ["demand", "pull", "verify", "ask", "after", "answer", "unsettled", "open", "decided", "exec"];
 
-// Pending validations on a cut-off chain: every step runs `verify`.
+// Pending validations on a cut-off chain: every step runs `verify`, and one in 256 runs the whole chain.
 const driver = (bundle) => `
 import * as q from ${JSON.stringify(pathToFileURL(bundle).href)};
 const s = q.signal(1);
-let node = q.computed(() => (q.readSignal(s) > 0 ? 1 : 0));
+let node = q.computed(() => q.readSignal(s) >> 8);
 for (let k = 0; k < 32; k++) {
   const prev = node;
   node = q.computed(() => q.compute(prev) + 1);
@@ -144,6 +146,12 @@ test("verify stays inside its bytecode budget and inlinable", (t) =>
       /Considering .*SharedFunctionInfo verify>/,
       "verify was never considered for inlining",
     );
+  }));
+
+test("the way of a demand down to the run", (t) =>
+  traced((_run, size) => {
+    const sizes = DEMAND.map(size);
+    t.diagnostic(`${DEMAND.map((name, i) => `${name} ${sizes[i]}`).join(" + ")} = ${sizes.reduce((a, b) => a + b, 0)}`);
   }));
 
 test("a read out of order fits into the function that reads", (t) =>

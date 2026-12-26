@@ -19,7 +19,7 @@ const signal = (value: number) => createNode(null, value, 0);
 const computed = (fn: () => unknown) => createNode(fn, undefined, Flag.Dirty);
 
 describe("displaced slot cells", () => {
-  it("uses one stack slot per displaced edge at three increasing widths", () => {
+  it("uses one stack slot per displaced edge, and one for every indexed run, at three increasing widths", () => {
     for (const width of [300, 400, 500]) {
       const sources = Array.from({ length: width }, (_, i) => signal(i));
       let child: Node | null = null;
@@ -30,7 +30,7 @@ describe("displaced slot cells", () => {
           for (const s of sources) sum += read(s) as number;
           index(c, null);
           if (below !== null) sum += read(below) as number;
-          else expect(stackLength()).toBe(2 * width);
+          else expect(stackLength()).toBe(2 * width + 3);
           return sum;
         });
         child = c;
@@ -139,6 +139,72 @@ describe("displaced slot cells", () => {
       },
     );
   }
+
+  it.each(["success", "throw", "dispose"])(
+    "a validation that goes through the sources of an indexed run gives their slots back on %s",
+    (outcome) => {
+      const gate = signal(0);
+      const tick = signal(0);
+      let armed = false;
+      const below = Array.from({ length: 24 }, (_, i) =>
+        computed(() => {
+          read(tick);
+          if (armed && i === 5) {
+            if (outcome === "throw") throw new Error("below");
+            if (outcome === "dispose") dispose(middle);
+          }
+          return i;
+        }),
+      );
+      const low = below.map((s) => computed(() => read(s)));
+      const middle: Node = computed(() =>
+        low.reduce((sum, s) => sum + (read(s) as number), 0),
+      );
+      const high = computed(() => read(middle));
+      const shared = [...low, middle];
+      const attempt = (s: Node) => {
+        try {
+          return read(s) as number;
+        } catch (error) {
+          expect((error as Error).message).toBe("below");
+          return 0;
+        }
+      };
+      let passed = 0;
+      // The edges of its last run are in the slots, and the way of `high` leads down through two of these sources at a time.
+      const reader: Node = computed(() => {
+        const had = new Set(deps(reader));
+        read(gate);
+        indexAfter(reader, gate);
+        const cells = shared.map((s) => slotOf(s));
+        expect(cells.every((e, i) => (e !== null) === had.has(shared[i]!))).toBe(true);
+        if (passed === 1) expect(had.size).toBe(shared.length + 2);
+        let sum = attempt(high);
+        expect(shared.every((s, i) => slotOf(s) === cells[i])).toBe(true);
+        passed++;
+        for (const s of shared) sum += attempt(s);
+        return sum;
+      });
+      const all = 3 * ((24 * 23) / 2);
+
+      expect(read(reader)).toBe(all);
+      armed = true;
+      write(gate, 1);
+      write(tick, 1);
+      expect(read(reader)).toBe(outcome === "throw" ? all / 3 - 5 : all);
+      expect(passed).toBe(2);
+      expect(idle()).toBe(true);
+      checkGraph([reader, high, middle, ...low]);
+
+      armed = false;
+      write(gate, 2);
+      write(tick, 2);
+      expect(read(reader)).toBe(all);
+      expect(passed).toBe(3);
+      expect(idle()).toBe(true);
+      checkGraph([reader, high, middle, ...low]);
+    },
+  );
 
   it("keeps pending mark siblings below a nested indexed run", () => {
     const tick = signal(0);

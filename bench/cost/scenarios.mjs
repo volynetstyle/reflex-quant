@@ -103,13 +103,13 @@ const decompose = {
       return t;
     };
   },
-  /** index(c) then a replica of unindex: two walks of the source set. */
+  /** index(c), then unindex(c): two walks of the source set. */
   index(q, n) {
     const { c } = rawShuffle(q, n);
-    const { index, clearIndex } = q;
+    const { index, unindex } = q;
     return (i) => {
       index(c, c.firstDep);
-      clearIndex(c);
+      unindex(c);
       return i & 1;
     };
   },
