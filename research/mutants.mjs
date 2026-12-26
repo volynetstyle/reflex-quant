@@ -37,7 +37,7 @@ export const mutants = [
   ["changed-before-settled", "D1: a source that has changed and has news again is asked before its change decides",
     [K, "        if (f >= Flag.Stale) {", "        if (f >= Flag.Stale && (e.pos & Bit.Changed) === 0) {"]],
   ["given-unsettled", "D1: also where it is the first source, and the walk is left out",
-    [K, "    (f & (Flag.Halted | Flag.Many)) !== 0 ||\n    e.from.flags >= Flag.Stale\n", "    (f & (Flag.Halted | Flag.Many)) !== 0\n"]],
+    [K, "!== (Bit.News | Bit.Changed) ||\n    e.from.flags >= Flag.Stale\n", "!== (Bit.News | Bit.Changed)\n"]],
   ["mark-keeps-due", "D1: news of a computed takes back what the write of a signal alone has decided",
     [K, "    n.flags = f = f & ~Flag.Due;\n", ""]],
   ["existential-watcher", "P4: the validation of a watcher asks every committed source",

@@ -466,7 +466,12 @@ function pull(n: Node): void {
   }
   if ((f & Flag.Owed) === 0) {
     if (f >= Flag.Dirty) {
-      if (!given(n, f)) return verify(n);
+      // Causes that have names are asked by name: the first source is most likely none of them.
+      if (
+        (f & (Flag.Lost | Flag.Many | Flag.Halted)) !== Flag.Lost ||
+        !given(n)
+      )
+        return verify(n);
     } else {
       const c = n.cause as Edge;
 
@@ -486,12 +491,11 @@ function pull(n: Node): void {
 }
 
 /** Has the first source changed and settled? Then it decides, whatever the other causes are (D1): there is nothing to walk either. */
-function given(n: Node, f: Flags): boolean {
+function given(n: Node): boolean {
   const e = n.firstDep!;
 
   if (
     (e.pos & (Bit.News | Bit.Changed)) !== (Bit.News | Bit.Changed) ||
-    (f & (Flag.Halted | Flag.Many)) !== 0 ||
     e.from.flags >= Flag.Stale
   )
     return false;
