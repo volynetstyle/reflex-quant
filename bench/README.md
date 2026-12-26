@@ -73,6 +73,40 @@ and main use the same adapter, compiler settings and worker, and run adjacently
 with alternating order. Run timing without competing builds or tests. Local
 runs are diagnostics; only CI runs are published as performance evidence.
 
+## A step of an A/B series
+
+One change to a branch, measured against a fixed commit, in CI only:
+
+```sh
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f baseline=<commit>
+```
+
+The two Quant builds are timed next to each other in every round; the other
+runtimes are verified and not timed (`run.mjs --pair`). The job `verdict` judges
+every row by its nine ratios (`verdict` in `protocol.mjs`):
+
+| verdict | more than 3 % slower | what follows |
+|---|---|---|
+| regression | in every round | the step is not accepted |
+| likely regression | in 7 or 8 rounds of 9 | the row is measured again |
+| unclear | in fewer, but the median is over 3 % | the row is measured again |
+| slower | in no more than that, and slower at all in every round | recorded |
+| parity | the median is within 3 % and no side is steady | nothing |
+
+Gains mirror this. A row is measured again with another seed and on another
+runner, and then the rounds of both runs are judged together:
+
+```sh
+gh workflow run benchmark.yml --ref <branch> -f baseline=<commit> -f seed=7 -f rows='^replace-half'
+```
+
+`node_flags` adds engine flags to the timed processes, several sets separated by
+`;`. It asks what a loss is made of (for example, whether it is still there
+without inlining), and its timings are no evidence for a step.
+
+The job `structural counters` also prints the bytes of bytecode of every function
+of both builds, the measure of V8's inlining budgets.
+
 ## Correctness before timing
 
 Protocol `isolated-blocks-v2` verifies each runtime in a fresh process. A SHA-256

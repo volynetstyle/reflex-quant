@@ -72,6 +72,37 @@ export function pairedRatio(candidate, reference) {
   return { ...summary, ci95 };
 }
 
+/** What a step of an A/B series may cost a row before it counts: 3 %. */
+export const LIMIT = 1.03;
+
+/**
+ * The verdict on one row: candidate / baseline, one ratio for each paired round
+ * (research/LOG.md, "Making the kernel without versions cheap").
+ *
+ *   regression         more than 3 % slower in every round: the step is not accepted
+ *   likely regression  in 7 or 8 rounds of 9: the row is measured again
+ *   unclear            the median is off by more than 3 %, too few rounds agree
+ *   slower, faster     within 3 %, but every round on the same side
+ *   parity             within 3 %, and no steady side
+ *
+ * Gains mirror regressions, so exchanging the two builds exchanges the verdict.
+ */
+export function verdict(ratios) {
+  if (ratios.length < 5) throw new Error("a verdict needs at least 5 paired rounds");
+  const { median: middle } = summarize(ratios);
+  const most = Math.ceil((ratios.length * 7) / 9);
+  const over = ratios.filter((r) => r > LIMIT).length;
+  const under = ratios.filter((r) => 1 / r > LIMIT).length;
+  if (over === ratios.length) return "regression";
+  if (under === ratios.length) return "gain";
+  if (over >= most) return "likely regression";
+  if (under >= most) return "likely gain";
+  if (middle > LIMIT || 1 / middle > LIMIT) return "unclear";
+  if (ratios.every((r) => r > 1)) return "slower";
+  if (ratios.every((r) => r < 1)) return "faster";
+  return "parity";
+}
+
 /**
  * Runs `task` over `items`, at most `jobs` at a time, and returns the results
  * in item order. For verification only: it is deterministic, so concurrent

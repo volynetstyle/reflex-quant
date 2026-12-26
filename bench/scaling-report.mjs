@@ -26,7 +26,7 @@ for (const file of files) {
   env ??= data.env;
   if (data.env?.invalid?.length) throw new Error(`${file}: failed verification cannot enter a scaling report`);
   if (data.env?.suite !== "scaling") throw new Error(`${file}: expected the scaling suite`);
-  if (data.env.node !== env.node || data.env.protocol !== env.protocol || JSON.stringify(data.env.manifest) !== JSON.stringify(env.manifest)) {
+  if (data.env.node !== env.node || data.env.protocol !== env.protocol || JSON.stringify(data.env.manifest) !== JSON.stringify(env.manifest) || String(data.env.timed) !== String(env.timed)) {
     throw new Error(`${file}: incompatible engine, protocol or build manifest`);
   }
   sources.push({ file, env: data.env });
@@ -40,11 +40,11 @@ for (const file of files) {
     if (entry.source && entry.source !== file) throw new Error(`${family}: sizes from different runners/files cannot be fitted together`);
     entry.source = file;
     if (!Number.isSafeInteger(n) || n <= 0 || entry.points.some((point) => point.n === n)) throw new Error(`${file}: invalid or duplicate size ${row.id}`);
-    for (const runtime of ["quant", "reflex", "alien", ...(main ? ["quant-main"] : [])]) {
+    for (const runtime of data.env.timed ?? ["quant", "reflex", "alien", ...(main ? ["quant-main"] : [])]) {
       if (!(row[runtime]?.median > 0) || !Number.isFinite(row[runtime].median)) throw new Error(`${file}: invalid timing ${row.id}/${runtime}`);
     }
     entry.points.push({
-      n, quant: row.quant.median, reflex: row.reflex.median, alien: row.alien.median,
+      n, quant: row.quant.median, reflex: row.reflex?.median, alien: row.alien?.median,
       "quant-main": row["quant-main"]?.median, mainRatio: row.mainComparison?.median,
     });
     byFamily.set(family, entry);
@@ -76,11 +76,13 @@ const families = [...byFamily.values()].map((f) => ({ ...f, points: f.points.sor
 if (families.length === 0 || families.some((f) => f.points.length < 2)) throw new Error("each scaling family needs at least two sizes to fit growth");
 const sizes = [...new Set(families.flatMap((f) => f.points.map((p) => p.n)))].sort((a, b) => a - b);
 const main = env?.manifest?.["quant-main"]?.commit;
-const runtimes = main ? ["quant", "quant-main", "reflex", "alien"] : ["quant", "reflex", "alien"];
+const runtimes = env?.timed ?? (main ? ["quant", "quant-main", "reflex", "alien"] : ["quant", "reflex", "alien"]);
+// A step of an A/B series times the two Quant builds only (run.mjs --pair).
+const rivals = runtimes.filter((r) => r === "reflex" || r === "alien");
 const columns = [
   ...runtimes.map((r) => `${r} slope`),
   ...runtimes.map((r) => `${r} ns/N`),
-  "quant / best at max N",
+  ...(rivals.length !== 0 ? ["quant / best at max N"] : []),
 ];
 if (main) columns.push("quant / main at max N (paired)");
 
@@ -102,8 +104,8 @@ for (const f of families) {
   const big = f.points.at(-1);
   const s = runtimes.map((r) => slope(f.points, r).toFixed(2));
   const perN = runtimes.map((r) => (big[r] / big.n).toFixed(2));
-  const vsBest = (big.quant / Math.min(big.reflex, big.alien)).toFixed(2);
-  const cells = [f.family, ...s, ...perN, vsBest];
+  const vsBest = rivals.length !== 0 ? [(big.quant / Math.min(...rivals.map((r) => big[r]))).toFixed(2)] : [];
+  const cells = [f.family, ...s, ...perN, ...vsBest];
   if (main) cells.push(big.mainRatio.toFixed(3));
   lines.push(`| ${cells.join(" | ")} |`);
 }

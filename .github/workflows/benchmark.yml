@@ -16,6 +16,11 @@ name: Benchmark
 #   structure   counters for all suites (counting, not timing)
 #   edge-churn  isolated Edge allocation probe
 #   ablations   D8, P4 and P5 witnesses for the failure-recovery mechanisms
+#
+# A step of an A/B series is a dispatch with core_only and a baseline: the two
+# Quant builds are timed next to each other, all runtimes are verified, and the
+# verdict job judges every row by the rule of bench/protocol.mjs. A row it
+# cannot decide is measured again: a dispatch with rows and another seed.
 
 on:
   push:
@@ -57,6 +62,14 @@ on:
         description: Regular expression of workloads to profile against the baseline (empty for none)
         required: false
         default: ""
+      rows:
+        description: "Regular expression of rows to measure again; no other timing job runs"
+        required: false
+        default: ""
+      node_flags:
+        description: "With rows: engine flags of the timed processes; several sets are separated by ; and an empty set is allowed"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -72,6 +85,7 @@ defaults:
 env:
   ROUNDS: ${{ inputs.rounds || '9' }}
   BENCH_SEED: ${{ inputs.seed || '625341585' }}
+  PAIR: ${{ (inputs.core_only || inputs.rows != '') && github.ref_name != 'main' && '--pair' || '' }}
 
 jobs:
   bundles:
@@ -128,7 +142,7 @@ jobs:
 
   ablations:
     name: validation ablations / ${{ matrix.mode }} / node ${{ matrix.node }}
-    if: ${{ !inputs.topologies_only && !inputs.core_only }}
+    if: ${{ !inputs.topologies_only && !inputs.core_only && !inputs.rows }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -166,7 +180,7 @@ jobs:
 
   mechanisms:
     name: mechanism ${{ matrix.mechanism }}
-    if: ${{ !inputs.topologies_only }}
+    if: ${{ !inputs.topologies_only && !inputs.rows }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -190,7 +204,7 @@ jobs:
           MECHANISM: ${{ matrix.mechanism }}
         run: |
           mkdir -p artifacts
-          node bench/run.mjs --suite mechanisms --only "^$MECHANISM\\." --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/mechanism-$MECHANISM.json"
+          node bench/run.mjs --suite mechanisms --only "^$MECHANISM\\." $PAIR --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/mechanism-$MECHANISM.json"
           { echo "## Mechanism: $MECHANISM"; echo; cat "artifacts/mechanism-$MECHANISM.md"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -202,7 +216,7 @@ jobs:
 
   scenarios:
     name: scenarios ${{ matrix.shard.name }}
-    if: ${{ !inputs.topologies_only }}
+    if: ${{ !inputs.topologies_only && !inputs.rows }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -232,7 +246,7 @@ jobs:
           ONLY: ${{ matrix.shard.only }}
         run: |
           mkdir -p artifacts
-          node bench/run.mjs --suite scenarios --only "$ONLY" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/scenarios-$SHARD.json"
+          node bench/run.mjs --suite scenarios --only "$ONLY" $PAIR --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/scenarios-$SHARD.json"
           { echo "## Scenarios: $SHARD"; echo; cat "artifacts/scenarios-$SHARD.md"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -244,7 +258,7 @@ jobs:
 
   scaling:
     name: scaling ${{ matrix.family }}
-    if: ${{ !inputs.topologies_only && !inputs.core_only }}
+    if: ${{ !inputs.topologies_only && !inputs.core_only && !inputs.rows }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -303,7 +317,7 @@ jobs:
   # no gain in constants pays for giving that up.
   growth:
     name: families that must not grow
-    if: ${{ inputs.core_only }}
+    if: ${{ inputs.core_only && !inputs.rows }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -321,7 +335,7 @@ jobs:
       - name: Timing at every N
         run: |
           mkdir -p artifacts
-          node bench/run.mjs --suite scaling --only "^(frontier-one|two-causes|settled-cause|validate-wide)@" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out artifacts/growth.json
+          node bench/run.mjs --suite scaling --only "^(frontier-one|two-causes|settled-cause|validate-wide)@" $PAIR --rounds "$ROUNDS" --seed "$BENCH_SEED" --out artifacts/growth.json
           node bench/scaling-report.mjs artifacts/growth.json --out artifacts/growth.report.md
           { echo "## Families that must not grow"; echo; cat artifacts/growth.report.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -332,10 +346,90 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # Rows that one run could not decide, or rows under other engine flags: a
+  # dispatch with `rows`, and with another seed. The commits stay the same, so
+  # the rounds of both runs can be judged together (bench/tools/verdict.mjs).
+  again:
+    name: rows measured again
+    if: ${{ inputs.rows != '' }}
+    needs: bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-bundles
+          path: .cache/bench
+      - name: Timing
+        env:
+          ONLY: ${{ inputs.rows }}
+          NODE_FLAGS: ${{ inputs.node_flags }}
+        run: |
+          mkdir -p artifacts
+          IFS=';' read -ra sets <<< "$NODE_FLAGS"
+          if [ "${#sets[@]}" -eq 0 ]; then sets=(""); fi
+          for i in "${!sets[@]}"; do
+            for suite in mechanisms scenarios scaling topologies; do
+              BENCH_NODE_FLAGS="${sets[$i]}" node bench/run.mjs --suite "$suite" --only "$ONLY" --allow-empty $PAIR --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/again-$i-$suite.json"
+            done
+          done
+          { echo "## Rows measured again"; echo; cat artifacts/again-*.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: again
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # A step of an A/B series is accepted or not by this rule and by nothing else.
+  verdict:
+    name: verdict against the baseline
+    needs: [bundles, mechanisms, scenarios, scaling, growth, topologies, again]
+    if: ${{ always() && needs.bundles.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{mechanism-*,scenarios-*,scaling-*,topologies-*,growth,again}"
+          path: shards
+      - name: Judge every row
+        env:
+          INCOMPLETE: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          mkdir -p artifacts
+          shopt -s nullglob globstar
+          node bench/tools/verdict.mjs shards/**/*.json --out artifacts/verdict.md
+          { echo "## Verdict"; echo; cat artifacts/verdict.md; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$INCOMPLETE" = true ]; then
+            echo "Some timing jobs have not finished: this verdict is incomplete." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: verdict
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
   scaling-report:
     name: scaling report
     needs: scaling
-    if: ${{ always() && !inputs.topologies_only && !inputs.core_only }}
+    if: ${{ always() && !inputs.topologies_only && !inputs.core_only && !inputs.rows }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -365,7 +459,7 @@ jobs:
 
   cost:
     name: cost ${{ matrix.probe }}
-    if: ${{ !inputs.topologies_only && !inputs.core_only }}
+    if: ${{ !inputs.topologies_only && !inputs.core_only && !inputs.rows }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -407,7 +501,7 @@ jobs:
 
   structure:
     name: structural counters
-    if: ${{ !inputs.topologies_only }}
+    if: ${{ !inputs.topologies_only && !inputs.rows }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -430,6 +524,8 @@ jobs:
             { echo "## Structural work per step: $suite"; echo; cat "artifacts/structure-$suite.md"; echo; } >> "$GITHUB_STEP_SUMMARY"
           done
           cp .cache/bench/structure*.json artifacts/
+          node bench/tools/inlined.mjs --sizes | tee artifacts/bytecode.md
+          { echo "## Bytes of bytecode"; echo; cat artifacts/bytecode.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -440,7 +536,7 @@ jobs:
 
   edge-churn:
     name: isolated edge churn
-    if: ${{ !inputs.topologies_only && !inputs.core_only }}
+    if: ${{ !inputs.topologies_only && !inputs.core_only && !inputs.rows }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -468,6 +564,7 @@ jobs:
   # dispatch with baseline = 25fbaa3971d09b3596f851abe5b29367cf73e56a.
   topologies:
     name: topologies ${{ matrix.shard.name }}
+    if: ${{ !inputs.rows }}
     needs: bundles
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -495,7 +592,7 @@ jobs:
         run: |
           mkdir -p artifacts
           node bench/structure.mjs --suite topologies --only "$ONLY" | tee "artifacts/topologies-$SHARD.counts.md"
-          node bench/run.mjs --suite topologies --only "$ONLY" --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/topologies-$SHARD.json"
+          node bench/run.mjs --suite topologies --only "$ONLY" $PAIR --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/topologies-$SHARD.json"
           { echo "## Topologies: $SHARD"; echo; cat "artifacts/topologies-$SHARD.md"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -509,7 +606,7 @@ jobs:
   # quant / quant-main ratio is runner noise.
   topologies-aa:
     name: topologies A/A
-    if: ${{ !inputs.core_only }}
+    if: ${{ !inputs.core_only && !inputs.rows }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -561,6 +658,14 @@ jobs:
             { echo "## $suite"; node bench/tools/profile.mjs --suite "$suite" --only "$ONLY"; } | tee -a artifacts/profile.md
           done
           cat artifacts/profile.md >> "$GITHUB_STEP_SUMMARY"
+      - name: What is inlined where
+        if: always()
+        env:
+          ONLY: ${{ inputs.profile }}
+        run: |
+          for suite in topologies scenarios mechanisms; do
+            { echo "## $suite"; node bench/tools/inlined.mjs --suite "$suite" --only "$ONLY"; } | tee -a artifacts/inlined.md
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
