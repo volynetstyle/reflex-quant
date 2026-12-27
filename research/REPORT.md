@@ -399,7 +399,8 @@ feedback, grow-store and benchmark-sink deopts, none repeating.
 - **Failure:** nothing commits; the node is DIRTY; relations born since the
   last success are tentative: they wake but are not validated, and unread ones
   from earlier failures are dropped. The failure that finds them tags them, and
-  the next run holds the tagged ones on the work stack while it reads
+  the next run holds the tagged ones on the work stack while it reads, in rows as
+  long as it reads in the order of its list
   (CONTRACT.md, "Implementation lemma for births"). Failures look at what failed
   runs have read, never at the rest of a wide reader. A failed watcher
   validates at its next delivery, whatever woke it (FELL, P4).
@@ -478,7 +479,7 @@ recorded the work they save, not because they save none (LOG 30).
 | displaced-cell stack | "a nested indexed pass restores the outer pass's cells" (`no-displaced`: a duplicate relation) |
 | prune on success only | P5 (`cut-on-failure`) |
 | NEW and the tags of tentative edges | P3 (`validate-tentative`), P4 (`keep-tentative`) |
-| a run after a failure holds the tentative edges, up to the last one | `test/witness/births.test.ts` (`not-held`, `all-last`, `held-as-slots`); "BARE: a failure looks at its reads …" (`held-past-last`) and "the edges a run holds after a failure leave the stack" (`held-after-success`, `held-after-disposal`, `no-trim-held`) in `test/structural/structure.test.ts` |
+| a run after a failure holds the tentative edges, up to the last one, in rows and then one by one | "nested retries agree with a model of every reader's relations" and the other tests in `test/structural/held-edges.test.ts`, `test/witness/births.test.ts` (`not-held`, `held-past-last`, `all-last`, `rows-kept`, `row-read-unsaid`, `row-unread-lost`, `scatter-past-end`, `held-as-slots`, `held-after-success`, `held-after-disposal`, `held-slots-dirty`, `no-trim-held`) |
 | DIRTY after any failure | P9 (`idle-after-failure`) |
 | DIRTY after a failed validation | "after a failed validation the effect is re-delivered" (`validation-stale`) |
 | failed watcher stays STALE; host-side deduplication | historical fault `validation-history-dependence`, recovery language (`no-retry`); re-delivery test (`wake-guard`) |

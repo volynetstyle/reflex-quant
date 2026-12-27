@@ -153,11 +153,15 @@ their node has the flag `BARE`.
    version, over whatever stood there. A repeat writes nothing, and expiry keeps
    the bit.
 3. **Start.** An execution of a `BARE` node first walks its list up to
-   `LAST_TENTATIVE` and puts the tagged edges on the work stack: they are held.
-4. **Success.** It cuts every edge it has not read and forgets what it held.
-5. **Failure.** It drops the held edges that this execution has not read and sets
-   `NEW` on the others. Then it tags the edges of the accepted prefix that carry
-   `NEW`.
+   `LAST_TENTATIVE`. It holds the tagged edges in rows: the first and the last
+   edge of each group of neighbours go on the work stack.
+4. **First read out of order.** Before a read that is neither the next edge nor a
+   repeat of the last one changes the list, the rows end. Their edges that have
+   been read get `NEW`; each of the others goes on the stack by itself.
+5. **Success.** It cuts every edge it has not read and forgets what it held.
+6. **Failure.** It ends the rows, if there still are any, drops the held edges it
+   has not read and sets `NEW` on the others. Then it tags the edges of the
+   accepted prefix that carry `NEW`.
 
 ```text
 in the accepted prefix:     e carries NEW  ⇔  this execution made e
@@ -173,21 +177,26 @@ without edges, and only an execution of `c` changes the list of `c` or a tag in
 it, so what holds at rest holds at the next start: the walk finds every tagged
 edge, which is the second claim. After a success every remaining edge is
 committed and none is tagged: it has read each of them, and the first read has
-replaced the tag. During an execution a held edge can receive only another marker
-of an unread edge or, by being read, a version, which a wrap turns into `EXPIRED`.
-So `e.ver < EXPIRED` holds exactly for the held edges a failure has not read, and
-those are dropped. The others are tentative still, stand in the accepted prefix
-and get `NEW`. An edge the execution made has been read by no other, so it is
+replaced the tag. Until the first read out of order the list is as it was at the
+start, so a row still consists of the edges that were tagged then. The execution
+has read a beginning of the list, and those edges carry a version or, after a
+wrap, `EXPIRED`; the rest still carry their tags, and nothing has marked them. So
+step 4 finds both parts, the unread one between the cursor and the last row's end.
+Nothing but expiry writes to an edge once it is read, and expiry keeps `NEW`.
+From then on a held edge can receive only another marker of an unread edge or, by
+being read, a version or `EXPIRED`. So `e.ver < EXPIRED` holds exactly for the
+held edges a failure has not read, and those are dropped. The others are tentative
+still, stand in the accepted prefix and get `NEW`. An edge the execution made has been read by no other, so it is
 tentative and carries `NEW` as well. Every other edge of the prefix is committed,
 and its first read in this execution has cleared the bit. So the failure tags
 exactly the tentative edges, all of them in its prefix, which is the third and the
 fourth claim. ∎
 
 **Consequence.** A stable read stores one version and asks nothing. A failure
-looks at the accepted prefix and at what was held. The walk at the start ends
-inside the prefix of the failure before it, by the fourth claim. So failures cost
-what failed executions have read, whatever the width of the reader, and nothing
-about them is kept outside the graph between runs.
+looks at the accepted prefix and at what was held. The walks that make the rows
+and end them stay inside the prefix of the failure before, by the fourth claim. So
+failures cost what failed executions have read, whatever the width of the reader,
+and nothing about them is kept outside the graph between runs.
 
 ### Structural bounds
 
