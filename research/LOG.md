@@ -3711,6 +3711,27 @@ budget of 560, and are 530 now.
 | a delivery that never ended | does not apply: a read here moves the cursor last |
 | counting instructions, the verdict on every row, factorial runs | taken: the tools |
 
+### Result
+
+Against 1.5.1, nine paired rounds on Node 22 (CI run 52159957699), each version
+bundled as its release is:
+
+| suite | rows | median | geometric mean | over 3 % faster in every round |
+|---|---:|---:|---:|---:|
+| scenarios | 18 | 0.858 | 0.845 | 14 |
+| mechanisms | 26 | 0.874 | 0.844 | 21 |
+| scaling | 20 | 0.876 | 0.914 | 12 |
+| applications and causal axes | 27 | 0.889 | 0.878 | 15 |
+
+No row is a regression or a likely one. Two are unclear in that run,
+frontier-one@4096 (0.79 to 2.17) and form-autofill (0.84 to 1.31); both execute
+fewer instructions than in 1.5.1 (0.93 and 0.87).
+
+Memory (CI run 52160602953): a signal 96 bytes instead of 104, a computed 152
+instead of 160, a relation 80 instead of 88. A run in order and a run in another
+order allocate nothing, as before. The bundle is 3,168 bytes gzipped against
+2,975: P4 after a failed run, and `const` where `var` could be joined.
+
 **Flags after this.** Bits 0 to 7 are what a pull, a mark or a delivery tests, so
 their masks stay within a byte. FELL is 8. BARE, GONE and INDEXED, 9 to 11, are
 the mask `After` and exist only for the end of a run. CHECKING shares WOKEN's bit
