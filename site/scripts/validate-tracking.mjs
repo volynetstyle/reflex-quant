@@ -1,39 +1,17 @@
-// Checks the tracking lab (src/scripts/tracking.ts) against the kernel. It builds src/ with the
-// research counters compiled in, runs every lab scenario and random programs through `record`,
-// and for every tracked read compares the counters the lab's `explain` predicts (hits, repeats,
-// scans, tails, lookups, moves, links, mark and index walks, edges walked) with the counters the
-// read actually added. It also checks the lab's model of the cursor (the accepted prefix of a
+// Checks the tracking lab (src/scripts/tracking.ts) against the kernel the site ships
+// (shipped-kernel.mjs), built with the research counters compiled in. It runs every lab scenario
+// and random programs through `record`, and for every tracked read compares the counters the lab's
+// `explain` predicts (hits, repeats, scans, tails, lookups, moves, links, mark and index walks,
+// edges walked) with the counters the read actually added. It also checks the lab's model of the cursor (the accepted prefix of a
 // running pass holds exactly the sources read so far, in order), that an indexed pass finds all
 // its cells in place after a nested run (T3), and each scenario step's `expect`.
 //
 //   node scripts/validate-tracking.mjs [--print <scenario>]
-import { createRequire } from "node:module";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { record } from "../src/scripts/tracking.ts";
 import { SCENARIOS } from "../src/scripts/tracking-scenarios.ts";
+import { shippedKernel } from "./shipped-kernel.mjs";
 
-const root = path.resolve(import.meta.dirname, "../..");
-const out = path.join(root, ".cache/site-tracking");
-mkdirSync(out, { recursive: true });
-const entry = path.join(out, "entry.mjs");
-const posix = (p) => p.split(path.sep).join("/");
-writeFileSync(entry, `export * from "${posix(path.join(root, "src/index.ts"))}";\nexport { stats } from "${posix(path.join(root, "src/instrumentation.ts"))}";\n`);
-const esbuild = createRequire(path.join(root, "package.json"))("esbuild");
-await esbuild.build({
-  entryPoints: [entry], bundle: true, format: "esm", platform: "neutral", target: "es2022",
-  define: { __STATS__: "true", __DEV__: "false" }, outfile: path.join(out, "quant-stats.mjs"), logLevel: "error",
-});
-const Q = await import(pathToFileURL(path.join(out, "quant-stats.mjs")).href);
-
-// The lab follows the kernel of the version the site ships.
-const shipped = JSON.parse(readFileSync(path.join(root, "site/node_modules/reflex-quant/package.json"), "utf8")).version;
-const source = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
-if (shipped !== source) {
-  console.log(`site ships reflex-quant ${shipped}, the kernel checked here is ${source}`);
-  process.exit(1);
-}
+const Q = await shippedKernel("site-tracking");
 
 const KEYS = ["hits", "repeats", "dups", "links", "scans", "tails", "moves", "lookups", "sweeps", "indexes", "indexed"];
 let lastDelta = null;
