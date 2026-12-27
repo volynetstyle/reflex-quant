@@ -279,8 +279,12 @@ export const families = {
   },
 };
 
+// The neighbours of frontier-one@4096: is a slow row growth or a place in the heap?
+const NEAR = [2048, 3072, 3584, 4096, 4608, 5120, 6144, 8192, 12288, 16384];
+for (const width of [12, 14, 15, 17, 18, 20, 24]) Object.assign(families, frontier(`near-w${width}`, width, true, () => 1, "one of N demanded; B cuts off"));
+
 export const scenarios = Object.entries(families).flatMap(([family, f]) =>
-  SIZES.map((n) => ({
+  (family === "frontier-one" ? NEAR : family.startsWith("near-w") ? [4096] : SIZES).map((n) => ({
     id: `${family}@${n}`,
     group: family,
     family,
