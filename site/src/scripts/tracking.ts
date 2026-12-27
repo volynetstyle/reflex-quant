@@ -9,7 +9,7 @@
 // It changes nothing. The recorder brings a computed source up to date with `peek` first, so the
 // state it explains is the state the read's tracking half sees.
 
-import { observed, tentative, version } from "./kernel-view.ts";
+import { marksHold, observed, tentative, version } from "./kernel-view.ts";
 
 /** A node's slot: its witness while that is an outward edge (an indexing reader's). */
 function slotOf(n: QNode): QEdge | null {
@@ -125,8 +125,9 @@ function near(c: QNode, s: QNode, last: QEdge | null, next: QEdge | null, first:
       more = { walk: "index", walked: w.walked, displaced: w.displaced };
       counters = add(counters, { indexes: 1, indexed: w.walked });
     } else {
-      more = { walk: "mark", walked: unread.size };
-      counters = add(counters, { sweeps: 1, indexed: unread.size });
+      const walked = markWalk(next);
+      more = { walk: "mark", walked };
+      counters = add(counters, { sweeps: 1, indexed: walked });
     }
   }
   const r = settle(c, s, next, found, counters, "subs", unread);
@@ -163,6 +164,16 @@ function suffix(next: QEdge) {
   const set = new Set<QEdge>();
   for (let u: QEdge | null = next; u !== null; u = u.nextDep) set.add(u);
   return set;
+}
+
+/** The marking walk: how many edges it looks at. Marks left by a run that failed end it early. */
+function markWalk(next: QEdge) {
+  let walked = 0;
+  for (let u: QEdge | null = next; u !== null; u = u.nextDep) {
+    if (marksHold(u) && observed(u) === UNREAD) break;
+    walked++;
+  }
+  return walked;
 }
 
 function take(e: QEdge, counters: Step["counters"], proof: Proof, more: Partial<Step>, unread?: Set<QEdge>): Step {

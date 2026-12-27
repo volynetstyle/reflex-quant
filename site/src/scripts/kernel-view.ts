@@ -7,6 +7,12 @@ interface Counted { ver: number; gen?: number }
 export const observed = (e: Counted): number =>
   e.gen !== undefined ? e.ver : e.ver >= 0 ? e.ver >> 1 : e.ver === -4 ? -1 : e.ver === -6 ? -2 : -3;
 
+/**
+ * Whether the marks of a run that failed hold for the next one (1.6): a marking walk then ends at the
+ * first edge already marked. In 1.5 it goes to the end of the list.
+ */
+export const marksHold = (e: Counted): boolean => e.gen === undefined;
+
 /** A source's version. */
 export const version = (n: Counted): number => (n.gen === undefined ? n.ver >> 1 : n.ver);
 
