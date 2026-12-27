@@ -39,13 +39,11 @@ const PUSH_BUDGET = 560;
 /** Bytecode bytes of all a read out of order goes through. */
 const READ_BUDGET = 880;
 const READS = {
-  "a source moved up": ["track", "miss", "skip", "accept", "born", "moveDep"],
+  "a source moved up": ["track", "miss", "skip", "moveDep"],
   "a source skipped twice": [
     "track",
     "miss",
     "skip",
-    "accept",
-    "born",
     "skipDep",
     "moveDep",
   ],
@@ -55,8 +53,6 @@ const READS = {
     "settle",
     "pair",
     "take",
-    "accept",
-    "born",
     "moveDep",
   ],
   "an indexed run": [
@@ -64,8 +60,6 @@ const READS = {
     "miss",
     "slot",
     "take",
-    "accept",
-    "born",
     "moveDep",
   ],
 };

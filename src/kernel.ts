@@ -3,18 +3,18 @@
 // See research/LOG.md for representation rationale.
 
 import {
-  Birth,
   Edge,
   Flag,
   KEEP,
   CounterLimit,
   EXPIRED,
+  NEW,
   SCAN,
   SKIPPED,
   TAIL,
+  TENTATIVE,
   TRIM,
   UNREAD,
-  born,
   cutDeps,
   moveDep,
   skipDep,
@@ -172,7 +172,7 @@ export function write(s: Node, value: unknown): boolean {
  * A committed change: the next producer version. Versions wrap, so at zero
  * every observation that could alias a later version expires (RQ5): EXPIRED
  * equals no version. Tracking markers (UNREAD, SKIPPED) are negative and
- * stay. O(out-degree) once per 2^28 changes.
+ * stay. O(out-degree) once per 2^29 changes.
  */
 function bump(n: Node): void {
   const version = (n.ver + CounterLimit.Unit) & CounterLimit.Mask;
@@ -184,7 +184,7 @@ function bump(n: Node): void {
 /** The wrap's scan, kept out of `bump` so that `bump` stays inlinable. */
 function expire(n: Node): void {
   for (let e = n.firstSub; e !== null; e = e.nextSub)
-    if (e.ver >= 0) e.ver = EXPIRED | (e.ver & Birth.Mask);
+    if (e.ver >= 0) e.ver = EXPIRED | (e.ver & NEW);
 }
 
 /** Mark everything below the subscriber list `first` STALE, depth first. */
@@ -272,10 +272,8 @@ export function read(n: Node): unknown {
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
 
-    // An unchanged source leaves nothing to store. A birth mark differs from
-    // every version, so it goes through `accept` as well.
-    if (next.ver !== n.ver) accept(c, next, n);
     cursor = next;
+    next.ver = n.ver;
 
     return n.value;
   }
@@ -317,10 +315,8 @@ export function track(n: Node): unknown {
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
 
-    // An unchanged source leaves nothing to store. A birth mark differs from
-    // every version, so it goes through `accept` as well.
-    if (next.ver !== n.ver) accept(c, next, n);
     cursor = next;
+    next.ver = n.ver;
 
     return n.value;
   }
@@ -401,7 +397,7 @@ function verify(root: Node, f: Flags): void {
           // it, can a certificate save work. Every other path is the plain
           // ordered walk.
           if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
-            if (s.ver === (e.ver & Birth.Rest)) {
+            if (s.ver === e.ver || unchanged(e, s)) {
               e = e.nextDep;
 
               if (e !== null) e = advance(n, e);
@@ -422,7 +418,7 @@ function verify(root: Node, f: Flags): void {
             }
             exec(s);
 
-            if (s.ver === (e.ver & Birth.Rest)) {
+            if (s.ver === e.ver || unchanged(e, s)) {
               e = e.nextDep;
               continue;
             }
@@ -446,7 +442,7 @@ function verify(root: Node, f: Flags): void {
         stack[top] = null;
         n = up.to;
 
-        if (up.from.ver === (up.ver & Birth.Rest)) {
+        if (up.from.ver === up.ver || unchanged(up, up.from)) {
           e = up.nextDep;
           break;
         }
@@ -486,8 +482,6 @@ function reopen(n: Node): void {
  * the watcher was disposed. Tentative edges from failed runs only wake.
  */
 export function check(w: Node, flags: Flags): Flags {
-  const tentative = born(w.flags);
-
   for (;;) {
     let e = w.firstDep;
 
@@ -500,14 +494,14 @@ export function check(w: Node, flags: Flags): Flags {
 
         // Separate back edges for a settled and a pulled source (see verify).
         if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
-          if (s.ver === (e.ver & Birth.Rest)) {
+          if (s.ver === e.ver || unchanged(e, s)) {
             e = e.nextDep;
             continue;
           }
         } else {
           pull(s);
 
-          if (s.ver === (e.ver & Birth.Rest)) {
+          if (s.ver === e.ver || unchanged(e, s)) {
             e = e.nextDep;
             continue;
           }
@@ -525,7 +519,7 @@ export function check(w: Node, flags: Flags): Flags {
 
       if (
         (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||
-        (e.ver & Birth.Mask) === tentative
+        e.ver === TENTATIVE
       ) {
         e = e.nextDep;
         continue;
@@ -597,9 +591,9 @@ export function exec(n: Node): void {
     cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
-    const f = n.flags;
-    n.flags = (f & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
-    fail(n, base, last, (f & Flag.Fell) !== 0);
+    n.flags =
+      (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
+    fail(n, base, last);
     throw error;
   }
   const last = cursor as Edge | null;
@@ -609,10 +603,13 @@ export function exec(n: Node): void {
 
   if (last !== null && last.from.witness === last) unindex(n, base);
 
-  // The phase turns over: every edge this run leaves is committed (`Birth`).
-  n.flags = (f & ~(Flag.Busy | Flag.Fell)) ^ Flag.Odd;
+  n.flags = f & ~(Flag.Busy | Flag.Fell | Flag.Bare);
 
-  if (n.fn === null) return disposed(n, value);
+  if ((f & Flag.After) !== 0) {
+    tentative.delete(n);
+
+    if (n.fn === null) return disposed(n, value);
+  }
   // Commit only after a successful run. Dropping the unread suffix removes
   // sources that this pass no longer depends on.
   if ((last === null ? n.firstDep : last.nextDep) !== null) cutDeps(n, last);
@@ -654,13 +651,24 @@ function advance(n: Node, e: Edge): Edge | null {
   return next;
 }
 
+/**
+ * `e` has not observed the version of its source `s` as it stands. It has all
+ * the same if the two differ by NEW: the last run made the edge. That run has
+ * committed, since nothing is validated after a failed one, so the bit goes.
+ */
+function unchanged(e: Edge, s: Node): boolean {
+  if ((e.ver ^ s.ver) !== NEW) return false;
+  e.ver = s.ver;
+  return true;
+}
+
 /** The edge's source is up to date, at the version the edge observed. */
 function settled(e: Edge): boolean {
   const s = e.from;
 
   return (
     (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 &&
-    s.ver === (e.ver & Birth.Rest)
+    (s.ver === e.ver || unchanged(e, s))
   );
 }
 
@@ -682,40 +690,73 @@ function disposed(n: Node, value: unknown): void {
 }
 
 /**
- * A failed run's cleanup, after `exec` ended the activation and owed a run:
- * keep committed edges and this run's reads as the wake set, drop unread
- * edges earlier failed runs left behind. There are none unless the run before
- * failed as well (`again`): a success cuts every unread edge, and an edge this
- * run made stands among its reads.
+ * The edges only failed runs have read, for every node that has some (BARE).
+ * They wake their node (F3), but no validation covers them, and a failure that
+ * has not read one drops it. In a map, because only a failure asks: a read
+ * stores its version over whatever the edge says.
  */
-function fail(n: Node, base: number, last: Edge | null, again: boolean): void {
+const tentative = new WeakMap<Node, Edge[]>();
+
+/**
+ * A failed run's cleanup, after `exec` ended the activation and owed a run:
+ * keep committed edges and this run's reads as the wake set, drop the edges
+ * only earlier failed runs have read. It looks at the edges they left and at
+ * what this run has read, never at the rest of the list.
+ */
+function fail(n: Node, base: number, last: Edge | null): void {
   if (last !== null && last.from.witness === last) unindex(n, base);
 
   if (n.fn === null) return detach(n);
 
-  if (!again) return;
+  let edges = (n.flags & Flag.Bare) !== 0 ? tentative.get(n)! : null;
 
-  const tentative = born(n.flags);
-  for (let e = last === null ? n.firstDep : last.nextDep; e !== null;) {
-    const after: Edge | null = e.nextDep;
+  if (edges !== null) {
+    let kept = 0;
 
-    if (__STATS__) stats.pruned++;
+    for (const e of edges) {
+      if (__STATS__) stats.pruned++;
 
-    if ((e.ver & Birth.Mask) === tentative) {
-      const before = e.prevDep;
-
-      if (before !== null) before.nextDep = after;
-      else n.firstDep = after;
-
-      if (after !== null) after.prevDep = before;
-      else n.lastDep = before;
-
-      unlinkSub(e);
-      e.prevDep = null;
-      e.nextDep = null;
+      // Not read in this run: its marker still stands, or another one does.
+      if (e.ver < EXPIRED) drop(n, e);
+      else {
+        e.ver = TENTATIVE;
+        edges[kept++] = e;
+      }
     }
-    e = after;
+    edges.length = kept;
   }
+
+  for (let e = last; e !== null; e = e.prevDep) {
+    if ((e.ver & NEW) === 0) continue;
+    e.ver = TENTATIVE;
+
+    if (edges === null) tentative.set(n, (edges = [e]));
+    else edges.push(e);
+  }
+
+  if (edges === null) return;
+
+  if (edges.length !== 0) n.flags |= Flag.Bare;
+  else {
+    n.flags &= ~Flag.Bare;
+    tentative.delete(n);
+  }
+}
+
+/** Take one edge out of its reader's list and out of its source's. */
+function drop(n: Node, e: Edge): void {
+  const before = e.prevDep;
+  const after = e.nextDep;
+
+  if (before !== null) before.nextDep = after;
+  else n.firstDep = after;
+
+  if (after !== null) after.prevDep = before;
+  else n.lastDep = before;
+
+  unlinkSub(e);
+  e.prevDep = null;
+  e.nextDep = null;
 }
 
 /** Detach `n` from its sources for good; inside its own run, at its end. */
@@ -725,6 +766,7 @@ export function dispose(n: Node): void {
   n.fn = null;
 
   if ((n.flags & Flag.Busy) === 0) detach(n);
+  else n.flags |= Flag.Gone;
 }
 
 /**
@@ -748,7 +790,8 @@ function detach(n: Node): void {
       e = next;
     }
   }
-  n.flags &= ~(Flag.PendingMarked | Flag.Fell);
+  if ((n.flags & Flag.Bare) !== 0) tentative.delete(n);
+  n.flags &= ~(Flag.PendingMarked | Flag.Fell | Flag.After);
 }
 
 // ---------------------------------------------------------------- tracking
@@ -764,7 +807,7 @@ export function index(c: Node, next: Edge | null): void {
 
     if (e === next) unread = true;
 
-    if (unread) e.ver = UNREAD | (e.ver & Birth.Mask);
+    if (unread) e.ver = UNREAD;
 
     claim(e.from, e);
   }
@@ -795,24 +838,13 @@ function unindex(n: Node, base: number): void {
   trim();
 }
 
-/**
- * The first read of `e`, an edge to `s`, in this run: it observes the current
- * version. A tentative edge stays one until a run succeeds; the mark of an
- * edge committed since its birth goes (`Birth`).
- */
-function accept(c: Node, e: Edge, s: Node): void {
-  const birth = e.ver & Birth.Mask;
-
-  e.ver = birth === born(c.flags) ? s.ver | birth : s.ver;
-}
-
 /** Attach a new observation after a successful peek. */
 function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (__STATS__) stats.links++;
 
   const first = s.firstSub;
   const tail = first !== null ? first.prevSub : null;
-  const e = new Edge(s, s.ver | born(c.flags), next, c, last, tail);
+  const e = new Edge(s, s.ver | NEW, next, c, last, tail);
 
   if (last !== null) last.nextDep = e;
   else c.firstDep = e;
@@ -860,7 +892,7 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (first === null || alien(first, c)) return attach(c, s, last, next);
 
   // Marking, moves and links preserve a continuous UNREAD suffix.
-  if (next !== null && (next.ver & Birth.Rest) === UNREAD)
+  if (next !== null && next.ver === UNREAD)
     return settle(c, s, last, next, pair(first, c));
 
   if (next !== null) {
@@ -883,7 +915,7 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     if (e.from === s) {
       if (__STATS__) stats.tails++;
 
-      accept(c, e, s);
+      e.ver = s.ver;
       cursor = e;
       return moveDep(c, e, last, next);
     }
@@ -945,12 +977,12 @@ function near(
  * tail scan in `miss` finds it if it is read after all.
  */
 function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
-  accept(c, e, s);
+  e.ver = s.ver;
   cursor = e;
 
-  if ((next.ver & Birth.Rest) === SKIPPED) return skipDep(c, last, next, e);
+  if (next.ver === SKIPPED) return skipDep(c, last, next, e);
 
-  next.ver = SKIPPED | (next.ver & Birth.Mask);
+  next.ver = SKIPPED;
   moveDep(c, e, last, next);
 }
 
@@ -972,9 +1004,9 @@ function lookup(
   const found = pair(first, c);
 
   if (found !== null && found !== undefined) {
-    if ((found.ver & Birth.Rest) === SKIPPED) {
+    if (found.ver === SKIPPED) {
       if (__STATS__) stats.moves++;
-      accept(c, found, s);
+      found.ver = s.ver;
       cursor = found;
       return moveDep(c, found, last, next!);
     }
@@ -1058,7 +1090,7 @@ function begin(c: Node, e: Edge, first: Edge | null, next: Edge | null): void {
   for (let u: Edge | null = next; u !== null; u = u.nextDep) {
     if (__STATS__) stats.indexed++;
 
-    u.ver = UNREAD | (u.ver & Birth.Mask);
+    u.ver = UNREAD;
   }
 }
 
@@ -1073,14 +1105,14 @@ function take(
   last: Edge | null,
   next: Edge | null,
 ): void {
-  if ((e.ver & Birth.Rest) !== UNREAD) {
+  if (e.ver !== UNREAD) {
     if (__STATS__) stats.dups++;
 
     return;
   }
   if (__STATS__) stats.moves++;
 
-  accept(c, e, s);
+  e.ver = s.ver;
   moveDep(c, e, last, next!);
   cursor = e;
 }

@@ -276,7 +276,7 @@ export function record(api: Api, opts: RecordOptions, build: (lab: Lab) => LabSt
           read: cursor !== null && k < cursor,
           unread: observed(e) === UNREAD, skipped: observed(e) === SKIPPED,
           // While a pass runs every edge it linked is new; after a failure they stay tentative.
-          tentative: tentative(e, c), slot: slotOf(e.from) === e,
+          tentative: tentative(e, c, cursor !== null), slot: slotOf(e.from) === e,
         });
       }
       const seenIds = seen.get(n) ?? new Map();

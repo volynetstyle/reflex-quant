@@ -5,7 +5,7 @@ import { stats } from "./instrumentation";
 // The aliases name different facts but do not brand numbers: versions wrap at
 // MASK, and an edge's `ver` can carry a tracking or expiration marker instead.
 export type Flags = number;
-/** A multiple of CounterLimit.Unit: the low bits belong to edges (`Birth`). */
+/** Even: the low bit belongs to edges (`NEW`). */
 export type Version = number;
 
 /** A computed's or watcher's body; a signal has none. */
@@ -60,8 +60,8 @@ export interface Node {
 export class Edge {
   declare readonly from: Node;
   /**
-   * Observed version, EXPIRED after wrap, or an unread tracking marker; in the
-   * low bits, whatever the rest says, the edge's birth (`Birth`).
+   * Observed version, with NEW if the run that observed it made the edge;
+   * EXPIRED after a wrap; or a marker of an edge that has not been read.
    */
   declare ver: number;
   /** Neighbours in the consumer's dependency list: nextDep and prevDep. */
@@ -136,13 +136,16 @@ export const enum Flag {
    * The last run failed (F1, F3). Until one succeeds, a watcher's committed
    * computeds can be pending without a mark on it: the failed run cleared the
    * mark its cleanup left (no hot retry), and a computed that failed itself
-   * leaves none. So the next delivery validates, whatever woke it (P4). And
-   * only while it stands can an unread edge be tentative (`fail`). Not a
+   * leaves none. So the next delivery validates, whatever woke it (P4). Not a
    * reason to run or to be delivered: no mask of those has it.
    */
   Fell = 1 << 8,
-  /** Turned over by every successful run: which births are tentative (`born`). */
-  Odd = 1 << 9,
+  /** It has tentative edges, and a list of them (`fail` in the kernel). */
+  Bare = 1 << 9,
+  /** Disposed in its own run, which still has to detach it. */
+  Gone = 1 << 10,
+  /** What a successful run may leave to do besides its commit. */
+  After = Bare | Gone,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
@@ -154,29 +157,23 @@ export const enum Flag {
   AutoQueued = Auto | Queued,
 }
 
-/** Versions wrap inside the SMI range, and leave the low bits to `Birth`. */
+/** Versions are even (`NEW`) and wrap inside the SMI range. */
 export const enum CounterLimit {
-  Unit = 1 << 2,
-  Mask = 0x3fffffff & ~3,
+  Unit = 2,
+  Mask = 0x3ffffffe,
 }
 
 /**
- * The low bits of edge.ver: whether failed runs alone have read this edge, so
- * that it is tentative. An edge is born with the mark of its reader's phase
- * (ODD, `born`), and is tentative while the two agree. A success turns the
- * phase over, which commits every edge at once, and the next read takes the
- * mark off. A success cuts what it has not read, so no mark lives through two
- * of them, and two phases are enough: there is no counter to wrap.
+ * The low bit of edge.ver: the run that has observed this version made the
+ * edge. A read that finds its edge stores a plain version, so among the reads
+ * of a failed run the bit tells the edges it made from those it found (`fail`
+ * in the kernel). After a success it says nothing, and the first validation
+ * takes it off (`unchanged` in the kernel).
  */
-export const enum Birth {
-  Even = 1,
-  Odd = 2,
-  Mask = 3,
-  /** The rest of edge.ver: a version, or one of the markers below. */
-  Rest = ~3,
-}
-
-// Markers are negative, with the low bits clear for `Birth`.
+export const NEW = 1;
+// Markers are even and negative. Below EXPIRED stand those of an unread edge.
+/** An observation from before the producer's current version cycle. */
+export const EXPIRED = -2;
 /** edge.ver of an edge the marked or indexed run has not read yet. */
 export const UNREAD = -4;
 /**
@@ -185,9 +182,9 @@ export const UNREAD = -4;
  * read: a read overwrites it, a successful run cuts what is left unread, and
  * a failed one leaves its node DIRTY.
  */
-export const SKIPPED = -8;
-/** An observation from before the producer's current version cycle. */
-export const EXPIRED = -12;
+export const SKIPPED = -6;
+/** edge.ver of a tentative edge at rest: only failed runs have read it. */
+export const TENTATIVE = -8;
 /** Scan budget of every bounded search: a constant keeps a run linear. */
 export const SCAN = 8;
 /**
@@ -218,11 +215,6 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
     firstSub: null,
     witness: null,
   };
-}
-
-/** The mark of an edge a run with these flags makes: tentative until a success. */
-export function born(f: Flags): Birth {
-  return (f & Flag.Odd) === 0 ? Birth.Even : Birth.Odd;
 }
 
 /** Move an unread edge (strictly after `next`) up to the cursor. */
@@ -260,8 +252,7 @@ export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   tail.nextDep = next;
   c.lastDep = next;
   // A failed marked pass can leave a marked suffix behind: stay inside it.
-  if ((tail.ver & Birth.Rest) === UNREAD)
-    next.ver = UNREAD | (next.ver & Birth.Mask);
+  if (tail.ver === UNREAD) next.ver = UNREAD;
 
   if (e !== after) moveDep(c, e, last, after);
 }

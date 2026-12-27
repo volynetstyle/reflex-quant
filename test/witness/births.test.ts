@@ -1,10 +1,9 @@
-// Witness layer (test/README.md): births. An edge is born with the mark of its
-// reader's phase (`born`), and a successful run turns the phase over; the first
-// read after that takes the mark off. An edge whose mark agrees with the phase
-// has been read by failed runs only: it is tentative. It wakes, it is not
-// validated, and a later failure that does not read it drops it. There is no
-// counter that could wrap, but two successes later the phase is the same again,
-// so each witness starts after an even and after an odd number of runs.
+// Witness layer (test/README.md): births. An edge only failed runs have read is
+// tentative: it wakes, it is not validated, and a later failure that does not
+// read it drops it. The run that makes an edge says so on it (NEW), a failed
+// run lists what it has made or found on the list (`fail` in src/kernel.ts),
+// and a success has nothing to do. Reads and other runs write over the bit, so
+// each witness starts after several numbers of runs.
 import { describe, expect, it } from "vitest";
 import { compute, batch, computed, dispose, effect, read, set, signal, type Signal } from "../../src/index";
 import { CounterLimit } from "../../src/graph";
@@ -41,7 +40,7 @@ describe.each([1, 2, 3, 4])("after %i successful runs", (before) => {
       read(stable);
     });
     for (let i = 1; i < before; i++) set(tick, i);
-    // Only a second failure looks for tentative edges.
+    // Only a second failure can find a tentative edge.
     expect(() => set(mode, 1)).toThrow("w");
     expect(() => set(mode, 2)).toThrow("w");
     expect(deps(n(e))).toEqual([n(tick), n(mode), n(stable)]);
