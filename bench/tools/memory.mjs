@@ -180,19 +180,21 @@ const probes = {
     api.compute(c);
     return allocated((i) => (api.set(at, (i & 1023) + 1), quietly(() => api.compute(c)), 0));
   }],
-  // Wider than what the work stack keeps at rest: a retry grows it again.
-  "allocated: a failed run reads 4096 new sources again": ["bytes", (api) => {
+  // Wider than what the work stack keeps at rest. In another order the run may have to grow it again.
+  ...Object.fromEntries(["the same", "another"].map((order) => [`allocated: a failed run reads 4096 new sources again in ${order} order`, ["bytes", (api) => {
     const at = api.signal(0);
-    const sources = range(4096).map((i) => api.signal(i));
+    const forwards = range(4096).map((i) => api.signal(i));
+    const ways = [order === "another" ? [...forwards].reverse() : forwards, forwards];
     const error = new Error("again");
     const c = api.computed(() => {
-      if (api.readSignal(at) === 0) return 0;
-      sum(api, sources);
+      const t = api.readSignal(at);
+      if (t === 0) return 0;
+      sum(api, ways[t & 1]);
       throw error;
     });
     api.compute(c);
     return allocated((i) => (api.set(at, (i & 1023) + 1), quietly(() => api.compute(c)), 0), { warm: 1_000, steps: 100 });
-  }],
+  }]])),
   "allocated: a failure with 64 new sources, then a success": ["bytes", (api) => {
     const at = api.signal(0);
     const sources = range(64).map((i) => api.signal(i));
@@ -243,13 +245,15 @@ const probes = {
     ["a disposal", (api, c) => api.dispose(c)],
   ].map(([end, finish]) => [`left: after 100 failures with 50000 new sources and ${end}`, ["bytes", (api) => {
     const at = api.signal(0);
-    const sources = range(50_000).map((i) => api.signal(i));
+    const forwards = range(50_000).map((i) => api.signal(i));
+    // Every run in the other direction, so that no buffer is spared its growth.
+    const ways = [[...forwards].reverse(), forwards];
     const error = new Error("wide");
     const reader = () => {
       const c = api.computed(() => {
         const t = api.readSignal(at);
         if (t === 0) return 0;
-        sum(api, sources);
+        sum(api, ways[t & 1]);
         throw error;
       });
       api.compute(c);
@@ -272,7 +276,8 @@ const probes = {
     if (c === undefined) throw new Error();
     return left;
   }]])),
-  "left: after 20000 failures, each with a new source": ["bytes", (api) => {
+  // Two lengths: what stays has to be the same for both.
+  ...Object.fromEntries([20_000, 200_000].map((failures) => [`left: after ${failures} failures, each with a new source`, ["bytes", (api) => {
     const at = api.signal(0);
     const error = new Error("new");
     const c = api.computed(() => {
@@ -284,9 +289,9 @@ const probes = {
     const fail = (i) => (api.set(at, i), quietly(() => api.compute(c)));
     for (let i = 1; i <= 100; i++) fail(i);
     const before = settled();
-    for (let i = 101; i <= 100 + N; i++) fail(i);
+    for (let i = 101; i <= 100 + failures; i++) fail(i);
     return settled() - before;
-  }],
+  }]])),
 };
 
 if (process.argv[2] === "--probe") {
