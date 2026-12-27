@@ -624,12 +624,12 @@ export function exec(n: Node): void {
   active = prev;
   cursor = prevCursor;
   const f = n.flags;
-  n.flags = f & ~(Flag.Busy | Flag.Fell | Flag.Bare | Flag.Held);
+  n.flags = f & ~(Flag.Busy | Flag.Fell | Flag.Bare);
 
   if ((f & Flag.After) !== 0) {
     if ((f & Flag.Indexed) !== 0) unindex(n, base);
 
-    if ((f & (Flag.Bare | Flag.Held)) !== 0) release(base);
+    if ((f & Flag.Bare) !== 0) release(base);
 
     if (n.fn === null) return disposed(n, value);
   }
@@ -704,66 +704,19 @@ function disposed(n: Node, value: unknown): void {
 /**
  * The edges only failed runs have read are tentative: they wake their node
  * (F3), but no validation covers them, and a failure that has not read one
- * drops it. At rest `ver` says so (TENTATIVE), but a read stores its version
- * over whatever the edge says. So the next run holds them on the work stack.
- *
- * It starts with rows: the first and the last edge of each group of
- * neighbours. While reads come in the order of the list, the list stays as it
- * is, and the ends say which edges lie between them. The walk stops at the last
- * tentative edge, and the last failed run has read everything up to there, so
- * it costs no more than that run has read.
+ * drops it. At rest `ver` says so (TENTATIVE). A read stores its version over
+ * whatever the edge says, so the next run holds them on the work stack while
+ * it reads. The walk ends at the last of them, and the last failed run has
+ * read everything up to there, so it costs no more than that run has read.
  */
 function hold(n: Node): void {
-  let open = false;
-
   for (let e = n.firstDep; e !== null; e = e.nextDep) {
     if (__STATS__) stats.pruned++;
 
-    if (e.ver > Seen.Tentative) {
-      if (open) stack[top++] = e.prevDep;
-      open = false;
-      continue;
-    }
-    if (!open) stack[top++] = e;
-    open = true;
+    if (e.ver > Seen.Tentative) continue;
+    stack[top++] = e;
 
-    if (e.ver === Seen.LastTentative) {
-      stack[top++] = e;
-      return;
-    }
-  }
-}
-
-/**
- * The rows of a run whose list is about to change, or that has failed; `next`
- * is its first unread edge. An edge the run has read keeps what `ver` says until
- * the run ends, so NEW can say it there. One it has not read still has its tag,
- * and a later read or a marker may write over it: those are held one by one.
- */
-function scatter(n: Node, next: Edge | null): void {
-  const end = stack[top - 1] as Edge;
-  n.flags = (n.flags & ~Flag.Bare) | Flag.Held;
-
-  // Below the rows lie edges of other readers (see `unindex`).
-  while (top > 0 && (stack[top - 1] as Edge).to === n) {
-    const last = stack[--top] as Edge;
-    stack[top] = null;
-    let e: Edge | null = stack[--top] as Edge;
-    stack[top] = null;
-
-    while (e !== null && e.ver >= Seen.Expired) {
-      if (__STATS__) stats.pruned++;
-      e.ver |= Seen.New;
-      e = e === last ? null : e.nextDep;
-    }
-  }
-
-  if (end.ver >= Seen.Expired) return;
-
-  for (let e = next; e !== null; e = e === end ? null : e.nextDep) {
-    if (__STATS__) stats.pruned++;
-
-    if (e.ver <= Seen.Tentative) stack[top++] = e;
+    if (e.ver === Seen.LastTentative) return;
   }
 }
 
@@ -791,9 +744,6 @@ function fail(n: Node, base: number, last: Edge | null): void {
     return detach(n);
   }
 
-  if ((n.flags & Flag.Bare) !== 0)
-    scatter(n, last !== null ? last.nextDep : n.firstDep);
-
   while (top > base) {
     const e = stack[--top] as Edge;
     stack[top] = null;
@@ -807,27 +757,17 @@ function fail(n: Node, base: number, last: Edge | null): void {
   }
   trim();
 
-  let end: Edge | null = null;
+  let tag = Seen.LastTentative;
 
-  // Forwards, as the reads went: an edge's version and its successor lie
-  // together, its predecessor does not.
-  for (
-    let e = last !== null ? n.firstDep : null;
-    e !== null;
-    e = e === last ? null : e.nextDep
-  ) {
+  for (let e = last; e !== null; e = e.prevDep) {
     if (__STATS__) stats.pruned++;
 
     if ((e.ver & Seen.New) === 0) continue;
-    e.ver = Seen.Tentative;
-    end = e;
+    e.ver = tag;
+    tag = Seen.Tentative;
   }
-  n.flags &= ~(Flag.Bare | Flag.Held);
-
-  if (end !== null) {
-    end.ver = Seen.LastTentative;
-    n.flags |= Flag.Bare;
-  }
+  if (tag === Seen.Tentative) n.flags |= Flag.Bare;
+  else n.flags &= ~Flag.Bare;
 }
 
 /** Take one edge out of its reader's list and out of its source's. */
@@ -976,15 +916,9 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  * between the two reads stays visible to the next validation.
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
-  const f = c.flags;
-
-  if ((f & (Flag.Indexed | Flag.Bare)) !== 0) {
-    // An indexed pass owns the slots of what it has read. Nested passes restore
-    // them.
-    if ((f & Flag.Indexed) !== 0) return slot(c, s, last, next);
-    // Rows of tentative edges end with the order of the list.
-    scatter(c, next);
-  }
+  // An indexed pass owns the slots of what it has read. Nested passes restore
+  // them.
+  if ((c.flags & Flag.Indexed) !== 0) return slot(c, s, last, next);
 
   const first = s.firstSub;
 

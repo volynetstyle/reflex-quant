@@ -1,11 +1,9 @@
 // Structural layer (test/README.md): the edges a run holds on the shared work
-// stack after a failure (`hold`, `scatter`, `release` and `fail` in
-// src/kernel.ts): in rows while it reads in the order of its list, one by one
-// from the first read that does not. What waits there is a fact of one run, so
-// four things have to be true whatever the end of the run: it retains nothing, a
-// run nested in another one does not touch what that one holds, the walks that
-// find the edges are paid for by the reads of failed runs, and the capacity goes
-// back.
+// stack after a failure (`hold`, `release` and `fail` in src/kernel.ts). What
+// waits there is a fact of one run, so four things have to be true whatever the
+// end of the run: it retains nothing, a run nested in another one does not touch
+// what that one holds, the walk that finds the edges is paid for by the reads of
+// failed runs, and the capacity goes back.
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import fc from "fast-check";
@@ -54,7 +52,7 @@ const ENDS = {
   "a disposal between two runs": null,
 };
 
-function retry(width: number, end: keyof typeof ENDS, backwards = false) {
+function retry(width: number, end: keyof typeof ENDS) {
   let sources: Node[] = range(width).map(signal);
   const refs = sources.map((s) => new WeakRef(s));
   const at = signal(0);
@@ -62,7 +60,7 @@ function retry(width: number, end: keyof typeof ENDS, backwards = false) {
   const c: Node = computed(() => {
     const t = read(at);
     if (t === 0) return 0;
-    if (t === 1 || last!.reads) for (const s of backwards && t === 2 ? [...sources].reverse() : sources) read(s);
+    if (t === 1 || last!.reads) for (const s of sources) read(s);
     if (t === 1) throw new Error("retry");
     if (last!.disposes) dispose(c);
     if (last!.fails) throw new Error("retry");
@@ -95,14 +93,9 @@ describe("held edges retain nothing", () => {
     expect(r.c.fn).not.toBe(null);
   });
 
-  describe.each([
-    [3, false],
-    [3, true],
-    [2 * TRIM, false],
-    [2 * TRIM, true],
-  ])("%i new sources (read backwards the next time: %s)", (width, backwards) => {
+  describe.each([3, 2 * TRIM])("%i new sources", (width) => {
     it.each(Object.keys(ENDS) as (keyof typeof ENDS)[])("%s lets them go", async (end) => {
-      const r = retry(width, end, backwards);
+      const r = retry(width, end);
       expect(r.fail()).toBe(true);
       expect(idle()).toBe(true);
       r.finish();
@@ -116,9 +109,8 @@ describe("held edges retain nothing", () => {
     it("a reader disposed after a failure goes, its sources stay", async () => {
       const sources = range(width).map(signal);
       const make = () => {
-        let runs = 0;
         const c = computed(() => {
-          for (const s of backwards && ++runs === 2 ? [...sources].reverse() : sources) read(s);
+          for (const s of sources) read(s);
           throw new Error("retry");
         });
         // The second run holds what the first one has made.
@@ -214,9 +206,9 @@ describe("held edges belong to one run", () => {
             });
           });
           checkGraph(readers);
-          // What the failure before has read is looked at when the rows are made,
-          // when they end, and when a held edge leaves; its own reads once.
-          expect(stats.pruned).toBeLessThanOrEqual(4 * stats.reads);
+          // A held edge was read by the failure before, is looked at when it is
+          // held and when it leaves, and a failure looks at its own reads once.
+          expect(stats.pruned).toBeLessThanOrEqual(3 * stats.reads);
         },
       ),
       { numRuns: Number(process.env.QUANT_HELD_RUNS ?? 150), seed: Number(process.env.QUANT_SEED ?? 11) },
@@ -228,18 +220,16 @@ describe("held edges belong to one run", () => {
     const [ours, theirs] = [range(wide).map(signal), range(wide).map(signal)];
     const tick = signal(0);
     const end = signal("fails");
-    // Every run in the other direction, so that edges are held one by one.
-    const way = (sources: Node[]) => ((read(tick) as number) % 2 === 1 ? sources : [...sources].reverse());
     const inner = computed(() => {
       if (read(tick) === 0) return 0;
-      for (const s of way(theirs)) read(s);
+      for (const s of theirs) read(s);
       if (read(end) === "fails") throw new Error("retry");
       return 1;
     });
     const lengths: number[] = [];
     const outer = computed(() => {
       if (read(tick) === 0) return 0;
-      for (const s of way(ours)) read(s);
+      for (const s of ours) read(s);
       lengths.push(stackLength());
       failed(() => read(inner));
       lengths.push(stackLength());
@@ -283,12 +273,12 @@ describe("the walk that holds edges is paid for by reads of failed runs", () => 
       return [stats.reads, stats.pruned];
     };
     expect(attempt(1)).toEqual([2, 2]);
-    // The rows: tick and the new edge; their end: it; its own reads: two.
+    // Held: tick and the new edge; popped: it; its own reads: two.
     for (const t of [3, 5, 7, 9]) expect(attempt(t)).toEqual([2, 5]);
-    // The new edge moves behind the committed ones: held by itself, and popped.
-    expect(attempt(2)).toEqual([N + 2, 2 + 1 + 1 + N + 2]);
-    // The next one crosses them twice, on the account of the run before,
-    expect(attempt(11)).toEqual([2, N + 2 + N + 1 + 1 + 2]);
+    // The new edge moves behind the committed ones.
+    expect(attempt(2)).toEqual([N + 2, 2 + 1 + N + 2]);
+    // The next walk crosses them once, on the account of the run before,
+    expect(attempt(11)).toEqual([2, N + 2 + 1 + 2]);
     // and never again.
     for (const t of [13, 15]) expect(attempt(t)).toEqual([2, 5]);
     expect(edgeCount([c])).toBe(N + 2);
@@ -327,9 +317,8 @@ describe("the capacity goes back", () => {
     let width = 0;
     let fails = true;
     const c = computed(() => {
-      // Every run in the other direction, so that edges are held one by one.
-      const forwards = (read(tick) as number) % 2 === 1;
-      for (let i = 0; i < width; i++) read(pool[forwards ? i : width - 1 - i]!);
+      read(tick);
+      for (let i = 0; i < width; i++) read(pool[i]!);
       if (fails) throw new Error("retry");
       return width;
     });
@@ -356,31 +345,13 @@ describe("the capacity goes back", () => {
     expect(longest).toBeGreaterThanOrEqual(20_000);
   });
 
-  it("a retry in the order of its list takes none", () => {
-    const tick = signal(0);
-    const sources = range(20_000).map(signal);
-    let during = 0;
-    const c = computed(() => {
-      read(tick);
-      for (const s of sources) read(s);
-      during = stackLength();
-      throw new Error("retry");
-    });
-    for (let t = 1; t <= 4; t++) {
-      write(tick, t);
-      expect(failed(() => read(c))).toBe(true);
-      expect(during).toBeLessThanOrEqual(TRIM);
-    }
-    expect(tentative(c).every(Boolean)).toBe(true);
-  });
-
   it("also what a run took inside one that holds a single edge", () => {
     const tick = signal(0);
     const one = signal(1);
     const wide = range(4 * TRIM).map(signal);
     const inner = computed(() => {
-      const forwards = (read(tick) as number) % 2 === 1;
-      for (const s of forwards ? wide : [...wide].reverse()) read(s);
+      read(tick);
+      for (const s of wide) read(s);
       throw new Error("retry");
     });
     let during = 0;

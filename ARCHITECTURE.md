@@ -75,9 +75,7 @@ run may leave to do.
   and committed/tentative evidence (the low bit of `Edge.ver` and, at rest, its
   tag; [lemma](CONTRACT.md#implementation-lemma-for-births)). A read writes over
   the tag, so a run after a failure holds the tagged edges on the shared work
-  stack: in rows while it reads in the order of its list (`Bare`), one by one from
-  the first read that does not (`Held`). That is a fact of one run, and it ends
-  with the run.
+  stack. That is a fact of one run, and it ends with the run.
 - `Fell` says that a node's last run failed. No edge of a watcher tells whether
   a failed run left a committed computed pending, so the fact is kept.
 - `active` and `cursor` belong to one execution, and `cursor` is its first

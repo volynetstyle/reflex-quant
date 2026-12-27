@@ -149,8 +149,8 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       `${label}: the tags of node ${id(n)} do not end at its last tentative relation`,
     );
     check(
-      (n.flags & (Flag.Indexed | Flag.Held)) === 0,
-      `${label}: node ${id(n)} is INDEXED or HELD outside a run`,
+      (n.flags & (Flag.Busy | Flag.Indexed)) !== Flag.Indexed,
+      `${label}: node ${id(n)} is INDEXED outside a run`,
     );
     check(
       (n.flags & Flag.Bare) === 0 || (n.flags & Flag.Fell) !== 0,
