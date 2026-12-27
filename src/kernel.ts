@@ -607,20 +607,18 @@ export function exec(n: Node): void {
   active = prev;
   cursor = prevCursor;
   const f = n.flags;
-  const last = next !== null ? next.prevDep : n.lastDep;
-
-  if (last !== null && last.from.witness === last) unindex(n, base);
-
   n.flags = f & ~(Flag.Busy | Flag.Fell | Flag.Bare);
 
   if ((f & Flag.After) !== 0) {
-    tentative.delete(n);
+    if ((f & Flag.Indexed) !== 0) unindex(n, base);
+
+    if ((f & Flag.Bare) !== 0) tentative.delete(n);
 
     if (n.fn === null) return disposed(n, value);
   }
   // Commit only after a successful run. Dropping the unread suffix removes
   // sources that this pass no longer depends on.
-  if (next !== null) cutDeps(n, last);
+  if (next !== null) cutDeps(n, next.prevDep);
 
   if (compare(value, n.value) === false) {
     n.value = value;
@@ -701,7 +699,7 @@ const tentative = new WeakMap<Node, Edge[]>();
  * what this run has read, never at the rest of the list.
  */
 function fail(n: Node, base: number, last: Edge | null): void {
-  if (last !== null && last.from.witness === last) unindex(n, base);
+  if ((n.flags & Flag.Indexed) !== 0) unindex(n, base);
 
   if (n.fn === null) return detach(n);
 
@@ -797,6 +795,7 @@ function detach(n: Node): void {
 export function index(c: Node, next: Edge | null): void {
   if (__STATS__) stats.indexes++;
 
+  c.flags |= Flag.Indexed;
   let unread = false;
 
   for (let e = c.firstDep; e !== null; e = e.nextDep) {
@@ -825,6 +824,8 @@ export function claim(s: Node, e: Edge): void {
 
 /** Clear the run's slots, give back the cells it displaced. */
 function unindex(n: Node, base: number): void {
+  n.flags &= ~Flag.Indexed;
+
   for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.witness = null;
 
   while (top > base) {
@@ -880,8 +881,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   // An indexed pass owns the slots of what it has read. Nested passes restore
   // them.
-  if (last !== null && last.from.witness === last)
-    return slot(c, s, last, next);
+  if ((c.flags & Flag.Indexed) !== 0) return slot(c, s, last, next);
+
   const first = s.firstSub;
 
   // Absent, whatever the unread suffix mode: a source nobody reads, or one

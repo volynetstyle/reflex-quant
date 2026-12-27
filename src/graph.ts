@@ -144,8 +144,10 @@ export const enum Flag {
   Bare = 1 << 9,
   /** Disposed in its own run, which still has to detach it. */
   Gone = 1 << 10,
+  /** Its run owns the slots of its sources, and has to give them back. */
+  Indexed = 1 << 11,
   /** What a successful run may leave to do besides its commit. */
-  After = Bare | Gone,
+  After = Bare | Gone | Indexed,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
