@@ -5,11 +5,11 @@
 //
 //   node bench/tools/counted.mjs <bundle> <suite> <row> <warm> <steps>
 import { execFile } from "node:child_process";
-import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { bundler } from "../bundler.mjs";
 import { fold } from "../protocol.mjs";
 import { suites } from "../suites.mjs";
 
@@ -30,9 +30,8 @@ export function checkouts(args) {
 export async function bundle(name, checkout, readable = false) {
   const adapter = path.join(root, "bench/adapters/quant.mjs");
   const outfile = path.join(root, ".cache/counted", readable ? `${name}-readable` : name, "index.mjs");
-  await createRequire(path.join(root, "package.json"))("esbuild").build({
+  await (await bundler(checkout))({
     entryPoints: [adapter],
-    bundle: true,
     format: "esm",
     platform: "neutral",
     minifySyntax: true,

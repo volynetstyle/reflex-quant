@@ -9,13 +9,13 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { bundle } from "./bundle.mjs";
 import { graphFields } from "./graph-fields.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const dist = path.join(root, "dist");
 const require = createRequire(path.join(root, "package.json"));
 
-const esbuild = require("esbuild");
 const tsc = require.resolve("typescript/bin/tsc");
 const { shapes, fields } = graphFields(root);
 
@@ -25,7 +25,6 @@ mkdirSync(dist, { recursive: true });
 const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const common = {
   entryPoints: [path.join(root, "src/index.ts")],
-  bundle: true,
   platform: "neutral",
   target: "es2022",
   define: { __STATS__: "false", __DEV__: "false" },
@@ -40,7 +39,7 @@ const common = {
 // Only the Node/Edge schema is private. esbuild applies this by name across
 // the bundle, so graphFields also checks the source for collisions.
 const mangleProps = new RegExp(`^(?:${fields.map((field) => field.replace(/[$]/g, "\\$&")).join("|")})$`);
-const esm = await esbuild.build({ ...common, mangleProps, mangleCache: {}, metafile: true, format: "esm", outfile: path.join(dist, "index.js") });
+const esm = await bundle({ ...common, mangleProps, mangleCache: {}, format: "esm", outfile: path.join(dist, "index.js") });
 // CommonJS: each export is a data property of `exports`, assigned once.
 // esbuild's CJS form of an ESM entry makes each export a getter that calls a
 // second getter, so every `q.x` of a CommonJS consumer pays two calls
@@ -49,7 +48,7 @@ const esm = await esbuild.build({ ...common, mangleProps, mangleCache: {}, metaf
 // generated from the ESM build's export list: the two formats cannot drift.
 // Its keys are quoted because mangleProps leaves quoted names alone, and
 // `value` (like any export name) could be a graph field.
-const exported = Object.values(esm.metafile.outputs).find((output) => output.entryPoint)?.exports;
+const exported = esm.exports;
 if (!exported?.length) throw new Error("no export list in the ESM build");
 const cjsEntry = {
   entryPoints: undefined,
@@ -65,7 +64,7 @@ const cjsEntry = {
     sourcefile: "cjs-exports.ts",
   },
 };
-const cjs = await esbuild.build({ ...common, ...cjsEntry, mangleProps, mangleCache: esm.mangleCache, format: "cjs", outfile: path.join(dist, "index.cjs") });
+const cjs = await bundle({ ...common, ...cjsEntry, mangleProps, mangleCache: esm.mangleCache, format: "cjs", outfile: path.join(dist, "index.cjs") });
 const mangled = fields.map((field) => esm.mangleCache[field]);
 if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new Set(mangled).size !== fields.length ||
     fields.some((field) => cjs.mangleCache[field] !== esm.mangleCache[field])) {
@@ -74,13 +73,13 @@ if (mangled.some((name) => typeof name !== "string" || name.length !== 1) || new
 // Development build: the same source with its diagnostics, names and layout
 // kept for debugging; constants still folded, so each build sees one mask.
 const development = { ...common, define: { __STATS__: "false", __DEV__: "true" }, minify: false, minifySyntax: true };
-await esbuild.build({ ...development, format: "esm", outfile: path.join(dist, "index.development.js") });
-await esbuild.build({ ...development, ...cjsEntry, format: "cjs", outfile: path.join(dist, "index.development.cjs") });
+await bundle({ ...development, format: "esm", outfile: path.join(dist, "index.development.js") });
+await bundle({ ...development, ...cjsEntry, format: "cjs", outfile: path.join(dist, "index.development.cjs") });
 // Unminified twin, never published: the release check proves the minified
 // build behaves exactly like it.
-await esbuild.build({ ...common, minify: false, sourcemap: false, banner: {}, format: "esm", outfile: path.join(root, ".cache/release/plain.js") });
+await bundle({ ...common, minify: false, sourcemap: false, banner: {}, format: "esm", outfile: path.join(root, ".cache/release/plain.js") });
 // Same syntax optimizations as the release, retaining names for inspection.
-await esbuild.build({ ...common, minify: false, minifySyntax: true, sourcemap: false, banner: {}, format: "esm", outfile: path.join(root, ".cache/release/inspect.js") });
+await bundle({ ...common, minify: false, minifySyntax: true, sourcemap: false, banner: {}, format: "esm", outfile: path.join(root, ".cache/release/inspect.js") });
 writeFileSync(path.join(root, ".cache/release/fields.json"), JSON.stringify({ shapes, mangled: esm.mangleCache }));
 
 // Inline the two re-exported signatures so

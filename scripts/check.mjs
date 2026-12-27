@@ -199,6 +199,12 @@ const expected = [
   "index.js", "index.js.map",
 ];
 if (readdirSync(path.join(root, "dist")).sort().join() !== expected.join()) fail("unexpected files in dist");
+// The maps lead to the source, not to the program between the two build steps.
+for (const file of expected.filter((name) => name.endsWith(".map"))) {
+  const { sources } = JSON.parse(readFileSync(path.join(root, "dist", file), "utf8"));
+  const other = sources.filter((source) => !/^\.\.\/(src\/[\w-]+|cjs-exports)\.ts$/.test(source));
+  if (sources.length === 0 || other.length !== 0) fail(`${file} maps to ${other.join(", ") || "nothing"}`);
+}
 for (const file of ["dist/index.js", "dist/index.cjs", "dist/index.development.js", "dist/index.development.cjs", ".cache/release/inspect.js"]) {
   checkStandalone(file, file.endsWith("inspect.js"));
 }
@@ -257,6 +263,20 @@ function checkShape(file, names = {}) {
     if (shapes.Edge.every((key) => keys.has(names[key] ?? key))) sites.edge += count;
   }
   if (sites.node !== 1 || sites.edge !== 1) fail(`${file}: ${sites.node} Node and ${sites.edge} Edge allocation sites, expected one each`);
+}
+// A variable is what the source reassigns; the engine folds the rest (bundle.mjs).
+{
+  const parse = (file, kind) => ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true, kind);
+  const declared = (tree, flag) => tree.statements
+    .filter((statement) => ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === flag)
+    .flatMap((statement) => statement.declarationList.declarations.map((declaration) => declaration.name.getText(tree)));
+  const lets = new Set(["graph", "kernel", "host", "index"].flatMap((module) => declared(parse(`src/${module}.ts`, ts.ScriptKind.TS), ts.NodeFlags.Let)));
+  const inspected = parse(".cache/release/inspect.js", ts.ScriptKind.JS);
+  // esbuild numbers a name that two modules use.
+  const extra = declared(inspected, ts.NodeFlags.None).filter((name) => !lets.has(name.replace(/\d+$/, "")));
+  const functions = inspected.statements.filter((statement) => ts.isFunctionDeclaration(statement)).map((statement) => statement.name.text);
+  if (extra.length + functions.length !== 0) fail(`bindings the engine cannot fold: ${[...extra, ...functions].join(", ")}`);
+  console.log(`module bindings: ${lets.size} variables, the rest constant`);
 }
 for (const file of ["dist/index.js", "dist/index.cjs"]) checkShape(file, fieldManifest.mangled);
 for (const file of ["dist/index.development.js", "dist/index.development.cjs", ".cache/release/inspect.js"]) checkShape(file);
