@@ -54,23 +54,9 @@ const lines = [
     : `Candidate ${quant.commit}, baseline ${main.commit} (${main.version}).`,
   `${env.rounds} paired rounds; below 1 means less time than the baseline.`,
   "",
-  `| suite | rows | median | geometric mean | ${ORDER.join(" | ")} |`,
-  `| --- | ---: | ---: | ---: | ${ORDER.map(() => "---:").join(" | ")} |`,
-  ...[...groups].map(([suite, rows]) =>
-    `| ${suite} | ${rows.length} | ${median(rows.map((row) => row.median)).toFixed(3)} | ${geomean(rows).toFixed(3)} | ${ORDER.map((name) => count(rows, name) || "").join(" | ")} |`),
-  "",
 ];
-const blocked = all.filter((row) => row.verdict === "regression");
-const again = all.filter((row) => row.verdict === "likely regression" || (row.verdict === "unclear" && row.median > 1));
 if (all.length === 0) lines.push("**No row to judge.**");
-else lines.push(blocked.length !== 0 ? `**Not accepted:** ${blocked.length} rows are more than 3 % slower in every round.` : "**No regression.**");
-if (again.length !== 0) lines.push("", `**Measure again** (input \`rows\`): \`^(${[...new Set(again.map((row) => escaped(row.id)))].join("|")})$\``);
-lines.push("", "| row | suite | ratio | range | rounds over 3 % slower / faster | baseline | verdict |", "| --- | --- | ---: | ---: | ---: | ---: | --- |");
-for (const row of all.sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || b.median - a.median)) {
-  const over = row.ratios.filter((r) => r > 1.03).length;
-  const under = row.ratios.filter((r) => 1 / r > 1.03).length;
-  lines.push(`| ${row.id} | ${row.suite} | ${row.median.toFixed(3)} | ${Math.min(...row.ratios).toFixed(2)}..${Math.max(...row.ratios).toFixed(2)} | ${over} / ${under} | ${row.ns.toFixed(0)} ns | ${row.verdict} |`);
-}
+else judge();
 if (diagnostic.length !== 0) {
   lines.push("", "**Diagnostic rows**, not judged: what counts is how their cost grows with N and what it is.", "", "| row | suite | ratio | range | baseline | candidate |", "| --- | --- | ---: | ---: | ---: | ---: |");
   for (const row of diagnostic) lines.push(`| ${row.id} | ${row.suite} | ${row.median.toFixed(3)} | ${Math.min(...row.ratios).toFixed(2)}..${Math.max(...row.ratios).toFixed(2)} | ${row.ns.toFixed(0)} ns | ${row.candidate.toFixed(0)} ns |`);
@@ -82,3 +68,24 @@ if (out !== undefined) {
   writeFileSync(out.replace(/\.md$/, ".json"), JSON.stringify({ candidate: quant.commit, baseline: main.commit, rounds: env.rounds, seed: env.seed, rows: [...all, ...diagnostic] }, null, 1) + "\n");
 }
 console.log(text);
+
+/** The suites in one table, what follows from it, and every row. */
+function judge() {
+  lines.push(
+    `| suite | rows | median | geometric mean | ${ORDER.join(" | ")} |`,
+    `| --- | ---: | ---: | ---: | ${ORDER.map(() => "---:").join(" | ")} |`,
+    ...[...groups].map(([suite, rows]) =>
+      `| ${suite} | ${rows.length} | ${median(rows.map((row) => row.median)).toFixed(3)} | ${geomean(rows).toFixed(3)} | ${ORDER.map((name) => count(rows, name) || "").join(" | ")} |`),
+    "",
+  );
+  const blocked = all.filter((row) => row.verdict === "regression");
+  const again = all.filter((row) => row.verdict === "likely regression" || (row.verdict === "unclear" && row.median > 1));
+  lines.push(blocked.length !== 0 ? `**Not accepted:** ${blocked.length} rows are more than 3 % slower in every round.` : "**No regression.**");
+  if (again.length !== 0) lines.push("", `**Measure again** (input \`rows\`): \`^(${[...new Set(again.map((row) => escaped(row.id)))].join("|")})$\``);
+  lines.push("", "| row | suite | ratio | range | rounds over 3 % slower / faster | baseline | verdict |", "| --- | --- | ---: | ---: | ---: | ---: | --- |");
+  for (const row of all.sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || b.median - a.median)) {
+    const over = row.ratios.filter((r) => r > 1.03).length;
+    const under = row.ratios.filter((r) => 1 / r > 1.03).length;
+    lines.push(`| ${row.id} | ${row.suite} | ${row.median.toFixed(3)} | ${Math.min(...row.ratios).toFixed(2)}..${Math.max(...row.ratios).toFixed(2)} | ${over} / ${under} | ${row.ns.toFixed(0)} ns | ${row.verdict} |`);
+  }
+}
