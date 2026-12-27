@@ -374,12 +374,45 @@ function pull(root: Node): void {
 
   if ((f & Flag.Dirty) !== 0) return exec(root);
 
-  verify(root, f);
+  validate(root, f);
 }
 
 /**
- * The walk of `pull` for a pending validation, kept apart so `pull` stays
- * small. Disposing a node during the walk clears its pending flags (W3).
+ * A pending validation up to the first source with work to do. Often there is
+ * none: another reader or an earlier demand has settled them. Until then no
+ * user code runs, so there is nothing to come back to and nothing to undo,
+ * and `verify` goes on where this stops. A root without sources is BUSY or
+ * was disposed in its own run (C1, production).
+ */
+function validate(root: Node, f: Flags): void {
+  let e = root.firstDep;
+
+  root.flags = __DEV__
+    ? (f & ~Flag.Validate) | Flag.Checking
+    : f & ~Flag.Validate;
+
+  if (e !== null) {
+    const s = e.from;
+
+    if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
+      if (__STATS__) stats.checks++;
+
+      if (s.ver !== e.ver && !unchanged(e, s)) {
+        if (root.fn !== null) exec(root);
+        return;
+      }
+      e = e.nextDep;
+
+      if (e !== null) e = advance(root, e);
+    }
+    if (e !== null) return verify(root, e);
+  }
+  if (__DEV__) root.flags &= ~Flag.Checking;
+}
+
+/**
+ * The walk of a pending validation, from the source of `first` on. Disposing
+ * a node during the walk clears its pending flags (W3).
  *
  * Development builds diagnose C1: a node on the walk is CHECKING until it is
  * clean or runs, and a source on the stack (BUSY or CHECKING) is a cycle
@@ -390,13 +423,10 @@ function pull(root: Node): void {
  * A run of settled sources is crossed by `advance`, which a causal certificate
  * reduces to one edge: it narrows the ordered interval D1 has to check.
  */
-function verify(root: Node, f: Flags): void {
-  root.flags = __DEV__
-    ? (f & ~Flag.Validate) | Flag.Checking
-    : f & ~Flag.Validate;
+function verify(root: Node, first: Edge): void {
   const base = top;
   let n = root;
-  let e = root.firstDep;
+  let e: Edge | null = first;
 
   try {
     for (;;) {
@@ -454,12 +484,14 @@ function verify(root: Node, f: Flags): void {
 
         const up = stack[--top] as Edge;
         stack[top] = null;
-        n = up.to;
 
-        if (up.from.ver === up.ver || unchanged(up, up.from)) {
+        // `n`, which has just settled, is the source of `up`.
+        if (n.ver === up.ver || unchanged(up, n)) {
+          n = up.to;
           e = up.nextDep;
           break;
         }
+        n = up.to;
 
         if (n.fn !== null) exec(n);
       }
