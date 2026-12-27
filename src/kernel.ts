@@ -273,8 +273,8 @@ export function read(n: Node): unknown {
     if (__STATS__) stats.hits++;
 
     // `accept`, spelled out: this is every read of a stable run.
-    if (next.ver !== n.ver) next.ver = n.ver | (next.ver & born(c.flags));
     cursor = next;
+    next.ver = n.ver | (next.ver & born(c.flags));
 
     return n.value;
   }
@@ -317,8 +317,8 @@ export function track(n: Node): unknown {
     if (__STATS__) stats.hits++;
 
     // `accept`, spelled out: this is every read of a stable run.
-    if (next.ver !== n.ver) next.ver = n.ver | (next.ver & born(c.flags));
     cursor = next;
+    next.ver = n.ver | (next.ver & born(c.flags));
 
     return n.value;
   }
