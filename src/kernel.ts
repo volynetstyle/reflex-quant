@@ -387,12 +387,16 @@ function pull(root: Node): void {
  *
  * A run of settled sources is crossed by `advance`, which a causal certificate
  * reduces to one edge: it narrows the ordered interval D1 has to check.
+ *
+ * The top of its stack is a local, which `top` follows only where a run
+ * starts: a run is what else uses the stack, and it leaves it as it was.
  */
 function verify(root: Node, f: Flags): void {
   root.flags = __DEV__
     ? (f & ~Flag.Validate) | Flag.Checking
     : f & ~Flag.Validate;
   const base = top;
+  let at = base;
   let n = root;
   let e = root.firstDep;
 
@@ -423,11 +427,12 @@ function verify(root: Node, f: Flags): void {
               s.flags = __DEV__
                 ? (sf & ~Flag.Validate) | Flag.Checking
                 : sf & ~Flag.Validate;
-              stack[top++] = e;
+              stack[at++] = e;
               n = s;
               e = s.firstDep;
               continue;
             }
+            top = at;
             exec(s);
 
             if (s.ver === (e.ver & Seen.Version)) {
@@ -435,6 +440,8 @@ function verify(root: Node, f: Flags): void {
               continue;
             }
           }
+          top = at;
+
           if (n.fn !== null) exec(n);
           break settled;
         }
@@ -444,20 +451,22 @@ function verify(root: Node, f: Flags): void {
 
       // Climb; a parent whose child changed runs as well.
       for (;;) {
-        if (top === base) {
+        if (at === base) {
+          top = base;
           trim();
 
           return;
         }
 
-        const up = stack[--top] as Edge;
-        stack[top] = null;
+        const up = stack[--at] as Edge;
+        stack[at] = null;
         n = up.to;
 
         if (up.from.ver === (up.ver & Seen.Version)) {
           e = up.nextDep;
           break;
         }
+        top = at;
 
         if (n.fn !== null) exec(n);
       }
@@ -465,10 +474,11 @@ function verify(root: Node, f: Flags): void {
   } catch (error) {
     for (;;) {
       if (n.fn !== null) reopen(n);
-      if (top === base) break;
-      n = (stack[--top] as Edge).to;
-      stack[top] = null;
+      if (at === base) break;
+      n = (stack[--at] as Edge).to;
+      stack[at] = null;
     }
+    top = base;
     trim();
     throw error;
   }
