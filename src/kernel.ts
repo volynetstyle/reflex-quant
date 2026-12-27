@@ -364,6 +364,28 @@ function pull(root: Node): void {
 
   if ((f & Flag.Dirty) !== 0) return exec(root);
 
+  // The first source is often settled already, by another reader or by an
+  // earlier demand. If it has changed it decides (D1), and if it is the only
+  // one it decides either way: there is nothing to walk. A pending node has a
+  // source; one that runs may have none yet, or be disposed (C1, production).
+  if ((f & Flag.Busy) === 0) {
+    const e = root.firstDep!;
+    const s = e.from;
+
+    if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
+      if (s.ver !== (e.ver & Birth.Rest)) {
+        if (__STATS__) stats.checks++;
+
+        return exec(root);
+      }
+      if (e.nextDep === null) {
+        if (__STATS__) stats.checks++;
+
+        root.flags = f & ~Flag.Validate;
+        return;
+      }
+    }
+  }
   verify(root, f);
 }
 
