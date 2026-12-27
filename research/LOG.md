@@ -3675,11 +3675,10 @@ budget of 560, and are 530 now.
 |---|---|
 | the first source is looked at before `verify` (`exp/1.6-first-source`) | validate-wide@64 1.092 of the time in nine rounds of nine |
 | all settled sources in front are, in a loop of its own (`-walk`) | validate-wide 1.066 to 1.155 in nine rounds of nine; `advance` answers already where it helps |
-| the climb compares the node at hand (`-climb`) | no count moves; ACCESS-AUDIT.md has the same result |
-| the top of the work stack in a local (`-top`, `-verify-top`) | no count moves in `mark`; `verify` spills it, 513 stack loads instead of 211 in chain-cutoff-100 |
+| the climb compares the node at hand (`-climb2`) | one load less in the source, 1.037 of the instructions in chain-cutoff-100 and 1.030 in diamonds-256; ACCESS-AUDIT.md has the same result |
+| the top of the work stack in a local (`-top`, `-verify-top`) | nothing in `mark`; in `verify` it is spilled (513 stack loads instead of 211 in chain-cutoff-100), and with constants the counts go both ways: chain-cutoff-100 0.904 with it and 0.934 without, through-computed 0.903 and 0.882, diamond.8x8 0.836 and 0.820 |
 | `Object.is` named in `exec` (`-object-is`) | medians of the time 0.996 to 1.000; constant bindings fold `compare` now |
 | a bit for each phase, so that a read needs no comparison (`-one-hot`), and a store without one (`-one-hot-store`) | stable-64 1.072 and 1.246 against 1.5.1: the usual read still pays for births |
-| the place of an indexed run on the stack itself (`-frame`) | no count moves |
 | a class for `Node` (`-node`) | no count moves |
 | two flags on one bit | saves bytes of bytecode, no instruction |
 
@@ -3723,14 +3722,40 @@ bundled as its release is:
 | scaling | 20 | 0.876 | 0.914 | 12 |
 | applications and causal axes | 27 | 0.889 | 0.878 | 15 |
 
-No row is a regression or a likely one. Two are unclear in that run,
-frontier-one@4096 (0.79 to 2.17) and form-autofill (0.84 to 1.31); both execute
-fewer instructions than in 1.5.1 (0.93 and 0.87).
+No row is a regression or a likely one there. Two were unclear, frontier-one@4096
+(0.79 to 2.17) and form-autofill (0.84 to 1.31), and were measured again with the
+rows of earlier steps (CI run 52161002979). form-autofill is 0.892 and still
+spread, 0.78 to 1.38. The rest is at parity or faster, except one row.
+
+**One row is slower: frontier-one@4096.** With both runs, 15 rounds of 18 are
+more than 3 % slower, which is a confirmed regression by the rule. It executes
+0.93 of the instructions of 1.5.1. With the constructor alone, and the objects of
+1.5.1 in their old sizes, the row was 0.832 in nine rounds of nine, so it came
+with the smaller node and edge. Its neighbours say that it is not growth
+(CI runs 52162658272 and 52162662277, against 1.5.1):
+
+| readers | 2048 | 3072 | 3584 | 4096 | 4608 | 5120 | 6144 | 8192 | 12288 | 16384 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| time | 0.855 | 0.932 | 0.959 | 1.142 | 0.867 | 0.876 | 0.907 | 1.042 | 0.869 | 0.909 |
+
+| sources of a reader, 4096 readers | 12 | 14 | 15 | 17 | 18 | 20 | 24 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| time | 0.820 | 0.845 | 0.849 | 0.843 | 0.817 | 0.794 | 0.810 |
+
+Only 4096 readers of 16 sources are slower in every round; 8192 is unclear. On one
+kind of processor the row is either faster than 1.5.1 or twice as slow, and a
+process keeps what it got. That points to where the objects land in the caches.
+No counter of cache misses has confirmed it. Nothing in the kernel is changed for
+it: a size chosen for this row would move the coincidence to another one.
 
 Memory (CI run 52160602953): a signal 96 bytes instead of 104, a computed 152
 instead of 160, a relation 80 instead of 88. A run in order and a run in another
 order allocate nothing, as before. The bundle is 3,168 bytes gzipped against
 2,975: P4 after a failed run, and `const` where `var` could be joined.
+
+**Left for later.** An indexed run can mark its place on the work stack itself, so
+that `exec` need not keep it while the body runs (`exp/1.6-frame2`): 0 to 2.5 %
+fewer instructions, in no row more. It has not been timed.
 
 **Flags after this.** Bits 0 to 7 are what a pull, a mark or a delivery tests, so
 their masks stay within a byte. FELL is 8. BARE, GONE and INDEXED, 9 to 11, are

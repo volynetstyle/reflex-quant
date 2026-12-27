@@ -10,8 +10,8 @@ import { readFileSync } from "node:fs";
 
 /** Retired mutant id -> why its obligation is gone or which mutant has it now. */
 const SUPERSEDED = {
-  "no-settle": "edges have no generation that could wrap; no-phase and birth-kept",
-  "settle-once-a-cycle": "the same; birth-kept",
+  "no-settle": "edges have no generation that could wrap; new-unmarked and bare-kept",
+  "settle-once-a-cycle": "the same",
 };
 
 const [nowFile, ...baseFiles] = process.argv.slice(2);
