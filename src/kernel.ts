@@ -26,8 +26,6 @@ import { stats } from "./instrumentation";
 export { createNode } from "./graph";
 export { stats } from "./instrumentation";
 
-const compare = Object.is;
-
 /** The running consumer, or null outside a tracking pass. */
 let active: Node | null = null;
 /** Last accepted edge of the running pass; saved with `active` on nesting. */
@@ -108,7 +106,7 @@ function trim(): void {
 export function write(s: Node, value: unknown): boolean {
   const old = s.value;
 
-  // `compare` (P1), spelled out here: V8 compiles Object.is on untyped
+  // Object.is (P1), spelled out here: V8 compiles Object.is on untyped
   // values to a SameValue builtin call, while this site's `===` keeps the
   // feedback of what is written. Equal operands differ only as +0 and -0,
   // unequal ones are the same only as two NaNs. The commit in `exec` keeps
@@ -617,7 +615,7 @@ export function exec(n: Node): void {
   // sources that this pass no longer depends on.
   if ((last === null ? n.firstDep : last.nextDep) !== null) cutDeps(n, last);
 
-  if (compare(value, n.value) === false) {
+  if (!Object.is(value, n.value)) {
     n.value = value;
     bump(n);
   }
@@ -675,7 +673,7 @@ function disposed(n: Node, value: unknown): void {
 
   if ((n.flags & Flag.Watch) !== 0) return;
 
-  if (compare(value, n.value) === false) {
+  if (!Object.is(value, n.value)) {
     n.value = value;
     bump(n);
   }

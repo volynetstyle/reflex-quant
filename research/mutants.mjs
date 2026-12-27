@@ -25,7 +25,7 @@ const G = "graph.ts";
 // additive mutants here build a push-side use of it (retract, confirm) that
 // is missing one condition, so the pins in test/witness/evidence-lifetime.test.ts
 // stay the gate for any future one.
-const commit = "cutDeps(n, last);\n  if (compare(value, n.value) === false) {\n    n.value = value;\n    bump(n);\n  }\n}";
+const commit = "cutDeps(n, last);\n  if (!Object.is(value, n.value)) {\n    n.value = value;\n    bump(n);\n  }\n}";
 /** A node proved unchanged (clean walk or cutoff) clears the STALE it alone caused below. */
 const retract = (cond) => [
   [K, "        if (__DEV__) n.flags &= ~Flag.Checking;\n      }",
