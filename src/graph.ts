@@ -52,23 +52,49 @@ export interface Node {
   witness: Edge | null;
 }
 
-export interface Edge {
-  readonly from: Node;
-  readonly to: Node;
+/**
+ * A class for the sake of `from` and `to`. V8 keeps the class of the objects a
+ * field has held if a constructor stores them, and then a step from an edge to
+ * its node needs no check. An object literal forgets it at its second
+ * allocation. The order of the stores is the object layout: what each walk
+ * reads sits together.
+ */
+export class Edge {
+  declare readonly from: Node;
   /** Observed version, EXPIRED after wrap, or an unread tracking marker. */
-  ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
-  /** to.gen + 1 at birth: tentative while it still equals to.gen + 1. */
-  gen: Generation;
-  /** Neighbours in the consumer's dependency list. */
-  prevDep: Edge | null;
-  nextDep: Edge | null;
+  declare ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
+  /** Neighbours in the consumer's dependency list: nextDep and prevDep. */
+  declare nextDep: Edge | null;
+  declare readonly to: Node;
   /**
-   * Neighbours in the source's subscriber list. prevSub is the predecessor,
-   * except on the source's firstSub, where it is the last subscriber (the
-   * tail: attach appends there). Null only on a detached edge.
+   * Neighbours in the source's subscriber list: nextSub and prevSub. prevSub
+   * is the predecessor, except on the source's firstSub, where it is the last
+   * subscriber (the tail: attach appends there). Null only on a detached edge.
    */
-  prevSub: Edge | null;
-  nextSub: Edge | null;
+  declare nextSub: Edge | null;
+  /** to.gen + 1 at birth: tentative while it still equals to.gen + 1. */
+  declare gen: Generation;
+  declare prevDep: Edge | null;
+  declare prevSub: Edge | null;
+
+  constructor(
+    from: Node,
+    ver: Version,
+    nextDep: Edge | null,
+    to: Node,
+    gen: Generation,
+    prevDep: Edge | null,
+    prevSub: Edge | null,
+  ) {
+    this.from = from;
+    this.ver = ver;
+    this.nextDep = nextDep;
+    this.to = to;
+    this.nextSub = null;
+    this.gen = gen;
+    this.prevDep = prevDep;
+    this.prevSub = prevSub;
+  }
 }
 
 /** Shared LIFO of the kernel's walks: resume edges and displaced slot cells. */

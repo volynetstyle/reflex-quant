@@ -3,6 +3,7 @@
 // See research/LOG.md for representation rationale.
 
 import {
+  Edge,
   Flag,
   KEEP,
   CounterLimit,
@@ -19,7 +20,7 @@ import {
   skipDep,
   unlinkSub,
 } from "./graph";
-import type { Edge, Flags, Node, WorkStack } from "./graph";
+import type { Flags, Node, WorkStack } from "./graph";
 import { stats } from "./instrumentation";
 
 export { createNode } from "./graph";
@@ -792,17 +793,15 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
   const first = s.firstSub;
   const tail = first !== null ? first.prevSub : null;
-  // Field order is the object layout: what each walk reads sits together.
-  const e: Edge = {
-    from: s,
-    ver: s.ver,
-    nextDep: next,
-    to: c,
-    nextSub: null,
-    gen: (c.gen + 1) & CounterLimit.Mask,
-    prevDep: last,
-    prevSub: tail,
-  };
+  const e = new Edge(
+    s,
+    s.ver,
+    next,
+    c,
+    (c.gen + 1) & CounterLimit.Mask,
+    last,
+    tail,
+  );
 
   if (last !== null) last.nextDep = e;
   else c.firstDep = e;
