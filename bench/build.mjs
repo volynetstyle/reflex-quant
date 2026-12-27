@@ -6,6 +6,7 @@
 // quant-stats   the same with research counters (structure runs only)
 // quant-readable  the quant bundle with original identifiers (shape traces)
 // quant-main    optional main checkout, built with the same Quant adapter
+// quant-main-readable  the same with original identifiers (profiles)
 // reflex        the runtime's own production oracle bundle of <commit>
 //               (scripts/build-baseline-oracle.mjs --production: inline
 //               constants, minified like dist) behind bench/adapters/reflex.mjs
@@ -82,6 +83,7 @@ if (args.length !== 0) {
     },
   };
   await bundle("quant-main", quantAdapter, { plugins: [sources] });
+  await bundle("quant-main-readable", quantAdapter, { readable: true, plugins: [sources] });
   manifest.quant.commit = revision(root);
   manifest["quant-main"] = { commit: revision(main), version: JSON.parse(readFileSync(path.join(main, "package.json"), "utf8")).version, dirty: dirty(main, ["src"]), minifier: `esbuild ${esbuild.version}` };
 }

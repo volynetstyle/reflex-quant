@@ -2,6 +2,11 @@
 // close in time; balanced runtime positions limit order and drift bias.
 //   node bench/build.mjs && node bench/run.mjs [--suite scenarios|mechanisms|scaling]
 //     [--rounds 9] [--seed 625341585] [--only regex] [--out file.json] [--verify-only] [--jobs n]
+//     [--pair] [--allow-empty]
+//
+// --pair times the two Quant builds only, for a step of an A/B series; the
+// others are still verified. --allow-empty: a suite without a selected row is
+// no error. BENCH_NODE_FLAGS adds engine flags to the timed processes.
 //
 // --jobs bounds the concurrent verification processes (default: available
 // parallelism). Verification ends before the first timed process starts, and
@@ -26,12 +31,20 @@ if (!outFile.endsWith(".json")) throw new Error("--out must end in .json (the Ma
 const directory = path.join(root, ".cache/bench");
 const manifest = JSON.parse(readFileSync(path.join(directory, "manifest.json"), "utf8"));
 const compareMain = manifest["quant-main"] !== undefined;
-const references = ["quant", "reflex", "alien"];
-const runtimes = compareMain ? ["quant", "quant-main", "reflex", "alien"] : references;
+const pair = args.includes("--pair");
+if (pair && !compareMain) throw new Error("--pair needs bundles built with --main");
+const nodeFlags = (process.env.BENCH_NODE_FLAGS ?? "").split(/\s+/).filter(Boolean);
+const verified = compareMain ? ["quant", "quant-main", "reflex", "alien"] : ["quant", "reflex", "alien"];
+const references = pair ? ["quant"] : ["quant", "reflex", "alien"];
+const runtimes = pair ? ["quant", "quant-main"] : verified;
 const worker = path.join(root, "bench/worker.mjs");
 const selected = scenarios.filter((s) => only.test(s.id));
-if (selected.length === 0) throw new Error(`no workloads selected in ${suite}`);
-verifyBundles(directory, manifest, runtimes);
+if (selected.length === 0) {
+  if (!args.includes("--allow-empty")) throw new Error(`no workloads selected in ${suite}`);
+  console.log(`no workloads selected in ${suite}`);
+  process.exit(0);
+}
+verifyBundles(directory, manifest, verified);
 for (const [file, expected] of Object.entries(manifest.harness?.files ?? {})) {
   if (sha256(readFileSync(path.join(root, "bench", file))) !== expected) throw new Error(`${file}: harness changed since bundle build; run node bench/build.mjs`);
 }
@@ -39,18 +52,18 @@ for (const [file, expected] of Object.entries(manifest.harness?.files ?? {})) {
 const workerArgs = (runtime, id, extra) => ["--expose-gc", worker, path.join(directory, runtime), id, "--suite", suite, ...extra];
 const options = { cwd: root, encoding: "utf8", timeout: 180_000, maxBuffer: 1 << 26 };
 const lastLine = (stdout) => JSON.parse(stdout.trim().split("\n").pop());
-const runWorker = (runtime, id, extra = []) => lastLine(execFileSync(process.execPath, workerArgs(runtime, id, extra), options));
+const runWorker = (runtime, id, extra = []) => lastLine(execFileSync(process.execPath, [...nodeFlags, ...workerArgs(runtime, id, extra)], options));
 const execFileAsync = promisify(execFile);
 
 // A disagreement is fatal before any timing, even without --verify-only.
 // Each runtime/scenario pair still verifies in its own fresh process.
-const pairs = selected.flatMap((s) => runtimes.map((name) => [s.id, name]));
+const pairs = selected.flatMap((s) => verified.map((name) => [s.id, name]));
 const checks = await pool(pairs, jobs, async ([id, name]) => lastLine((await execFileAsync(process.execPath, workerArgs(name, id, ["--verify"]), options)).stdout));
 const verification = {};
 pairs.forEach(([id, name], at) => ((verification[id] ??= {})[name] = checks[at]));
 for (const s of selected) assertEquivalent(s.id, verification[s.id]);
 if (args.includes("--verify-only")) {
-  console.log(`${selected.length} scenarios verified on ${runtimes.join(", ")}: full numeric traces and callback work agree`);
+  console.log(`${selected.length} scenarios verified on ${verified.join(", ")}: full numeric traces and callback work agree`);
   process.exit(0);
 }
 
@@ -87,9 +100,11 @@ const rows = selected.map((s) => {
     .map((name) => [name, pairedRatio(row.quant.rounds, row[name].rounds)]));
   // Historical consumers use ratios of medians. Keep them explicitly separate
   // from the median of within-round ratios used by the new report.
-  row.quantVsBest = row.quant.median / Math.min(row.reflex.median, row.alien.median);
-  row.quantVsReflex = row.quant.median / row.reflex.median;
-  row.quantVsAlien = row.quant.median / row.alien.median;
+  if (!pair) {
+    row.quantVsBest = row.quant.median / Math.min(row.reflex.median, row.alien.median);
+    row.quantVsReflex = row.quant.median / row.reflex.median;
+    row.quantVsAlien = row.quant.median / row.alien.median;
+  }
   if (compareMain) row.mainComparison = { ...row.comparisons["quant-main"], quant: row.quant.rounds, main: row["quant-main"].rounds };
   return row;
 });
@@ -97,7 +112,7 @@ const rows = selected.map((s) => {
 const env = {
   node: process.version, v8: process.versions.v8, cpu: cpus()[0]?.model, cores: cpus().length,
   os: `${platform()} ${release()} ${arch()}`, api: "native-operations-v1", protocol: PROTOCOL,
-  suite, rounds, seed, timing: TIMING, manifest, invalid: [],
+  suite, rounds, seed, timing: TIMING, timed: runtimes, nodeFlags, manifest, invalid: [],
   ci: process.env.GITHUB_ACTIONS === "true", run: process.env.GITHUB_RUN_ID ?? null,
   comparison: "median of within-round time ratios; percentile bootstrap 95% interval over 4000 whole-round resamples (at least 5 rounds)",
   legacyRatios: "quantVsBest/quantVsReflex/quantVsAlien are ratios of runtime medians, for historical readers only",
@@ -113,6 +128,7 @@ const lines = [
   `Node ${env.node} (V8 ${env.v8}), ${env.cpu} x${env.cores}, ${env.os}; ${rounds} rounds; ${env.api}; ${PROTOCOL}; seed ${seed}`,
   `Quant ${manifest.quant.version ?? ""} ${manifest.quant.commit ?? "unknown revision"}${manifest.quant.dirty ? " (modified source)" : ""}; Reflex ${manifest.reflex.commit.slice(0, 7)}; alien-signals ${manifest.alien.version}.`,
   ...(compareMain ? [`Main baseline ${manifest["quant-main"].commit}.`] : []),
+  ...(nodeFlags.length !== 0 ? [`Timed with ${nodeFlags.join(" ")}.`] : []),
   env.ci ? `CI run ${env.run}.` : "Local diagnostic run; not a published CI benchmark result.",
   "",
   "Times are medians of process-round medians. Ratios pair the same round on this runner; below 1 means less time.",

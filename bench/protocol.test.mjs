@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { assertEquivalent, integer, median, option, pairedRatio, pool, randomOf, roundOrder, sha256, shuffle, summarize, verificationKey, verifyBundles, verifyScenario } from "./protocol.mjs";
+import { assertEquivalent, integer, median, option, pairedRatio, pool, randomOf, roundOrder, sha256, shuffle, summarize, verdict, verificationKey, verifyBundles, verifyScenario } from "./protocol.mjs";
 import { families } from "./scaling.mjs";
 import { suites } from "./suites.mjs";
 
@@ -57,6 +57,36 @@ test("round bootstrap is reproducible and a constant ratio has a constant interv
   const candidate = [1, 2, 7, 4, 12, 9, 3, 5, 6], reference = candidate.map(() => 2);
   assert.deepEqual(pairedRatio(candidate, reference), pairedRatio(candidate, reference));
   for (const values of [[], [NaN], [Infinity], [0], [-1]]) assert.throws(() => summarize(values));
+});
+
+test("the verdict on a row follows the rounds, not its middle alone", () => {
+  const rounds = (over, rest, by = 1.1) => [...Array(over).fill(by), ...Array(9 - over).fill(rest)];
+  assert.equal(verdict(rounds(9, 1)), "regression");
+  assert.equal(verdict(rounds(8, 0.9)), "likely regression", "one noisy round cannot clear a row");
+  assert.equal(verdict(rounds(7, 1)), "likely regression");
+  assert.equal(verdict(rounds(6, 1)), "unclear");
+  assert.equal(verdict(rounds(4, 1)), "parity");
+  assert.equal(verdict(rounds(9, 1, 1.02)), "slower", "small, but steady");
+  assert.equal(verdict(rounds(8, 0.99, 1.02)), "parity");
+  assert.equal(verdict(rounds(9, 1, 1.03)), "slower", "more than 3 %, not 3 %");
+  assert.equal(verdict(Array(18).fill(1.1).fill(1, 14)), "likely regression", "14 of 18 are 7 of 9");
+  assert.equal(verdict(Array(18).fill(1.1).fill(1, 13)), "unclear");
+  assert.throws(() => verdict([1, 1, 1, 1]), /at least 5/);
+});
+
+test("exchanging the builds mirrors the verdict", () => {
+  const mirror = { regression: "gain", "likely regression": "likely gain", unclear: "unclear", slower: "faster", parity: "parity" };
+  for (const [name, other] of Object.entries(mirror)) mirror[other] = name;
+  const random = randomOf(7);
+  const seen = new Set();
+  for (let i = 0; i < 4000; i++) {
+    const middle = 0.92 + random() * 0.16, spread = random() * 0.08;
+    const ratios = Array.from({ length: 9 }, () => middle + (random() - 0.5) * spread);
+    const name = verdict(ratios);
+    seen.add(name);
+    assert.equal(verdict(ratios.map((r) => 1 / r)), mirror[name], ratios.join(" "));
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(mirror).sort(), "every verdict was reached");
 });
 
 test("each runtime occupies every position equally over a balanced cycle", () => {
@@ -134,7 +164,7 @@ function fixture(t) {
       console.log(JSON.stringify({ checksum: 1, verification: { steps: 512, digest: (mismatch ? "b" : "a").repeat(64) } }));
     } else {
       appendFileSync(path.resolve(import.meta.dirname, "../timed"), name + "\\n");
-      const ns = process.env.BENCH_TEST_CASE === "invalid-timing" ? 0 : { quant: 2, reflex: 4, alien: 1 }[name];
+      const ns = process.env.BENCH_TEST_CASE === "invalid-timing" ? 0 : { quant: 2, reflex: 4, alien: 1, "quant-main": 1 }[name];
       console.log(JSON.stringify({ checksum: 1, nsPerStep: ns, samples: [ns], batch: 1 }));
     }
   `);
@@ -182,6 +212,33 @@ test("runner saves raw samples, the execution schedule and paired results", (t) 
   assert.equal(output.rows[0].comparisons.reflex.median, 0.5);
   assert.equal(output.rows[0].comparisons.alien.median, 2);
   assert.ok(existsSync(path.join(dir, "nested/results.md")));
+});
+
+test("a step of an A/B series times two builds, verifies all, and is judged by its rounds", (t) => {
+  const { dir, manifest, run } = fixture(t);
+  assert.match(run("valid", "--pair", "--rounds", "9").stderr, /--pair needs bundles built with --main/);
+  mkdirSync(path.join(dir, ".cache/bench/quant-main"), { recursive: true });
+  writeFileSync(path.join(dir, ".cache/bench/quant-main/index.mjs"), "quant-main");
+  manifest["quant-main"] = { commit: "base", version: "test", files: { "index.mjs": sha256("quant-main") } };
+  writeFileSync(path.join(dir, ".cache/bench/manifest.json"), JSON.stringify(manifest));
+  const broken = run("mismatch", "--pair", "--rounds", "9");
+  assert.match(broken.stderr, /verification mismatch/, "a runtime that is not timed is verified");
+  const result = run("valid", "--pair", "--rounds", "9", "--out", "pair.json");
+  assert.equal(result.status, 0, result.stderr);
+  const timed = readFileSync(path.join(dir, "timed"), "utf8").trim().split("\n");
+  assert.deepEqual([...new Set(timed)].sort(), ["quant", "quant-main"]);
+  // Next to each other, and each of them first in turn.
+  assert.deepEqual(timed.slice(0, 4), ["quant", "quant-main", "quant-main", "quant"]);
+  const judged = spawnSync(process.execPath, [path.join(import.meta.dirname, "tools/verdict.mjs"), path.join(dir, "pair.json"), "--out", path.join(dir, "verdict.md")], { encoding: "utf8", timeout: 10_000 });
+  assert.equal(judged.status, 0, judged.stderr);
+  assert.match(judged.stdout, /\*\*Not accepted:\*\* 1 rows/);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "verdict.json"), "utf8")).rows[0].ratios, Array(9).fill(2));
+});
+
+test("a suite without a selected row is an error unless that is allowed", (t) => {
+  const { run } = fixture(t);
+  assert.match(run("valid", "--only", "^none$").stderr, /no workloads selected/);
+  assert.equal(run("valid", "--only", "^none$", "--allow-empty").status, 0);
 });
 
 test("zero timing is a failure, not an infinite speedup", (t) => {
