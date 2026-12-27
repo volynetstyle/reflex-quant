@@ -442,12 +442,14 @@ function verify(root: Node, f: Flags): void {
 
         const up = stack[--top] as Edge;
         stack[top] = null;
-        n = up.to;
 
-        if (up.from.ver === (up.ver & Birth.Rest)) {
+        // `n`, which has just settled, is the source of `up`.
+        if (n.ver === (up.ver & Birth.Rest)) {
+          n = up.to;
           e = up.nextDep;
           break;
         }
+        n = up.to;
 
         if (n.fn !== null) exec(n);
       }
