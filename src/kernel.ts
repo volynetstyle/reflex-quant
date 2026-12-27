@@ -272,13 +272,18 @@ export function read(n: Node): unknown {
 
   const next = cursor;
 
-  if (next !== null && next.from === n) {
-    if (__STATS__) stats.hits++;
+  if (next !== null) {
+    // The same node as `n`, and V8 knows its shape from the field.
+    const s = next.from;
 
-    next.ver = n.ver;
-    cursor = next.nextDep;
+    if (s === n) {
+      if (__STATS__) stats.hits++;
 
-    return n.value;
+      next.ver = s.ver;
+      cursor = next.nextDep;
+
+      return s.value;
+    }
   }
   const last = next !== null ? next.prevDep : c.lastDep;
 
@@ -315,13 +320,18 @@ export function track(n: Node): unknown {
 
   const next = cursor;
 
-  if (next !== null && next.from === n) {
-    if (__STATS__) stats.hits++;
+  if (next !== null) {
+    // The same node as `n`, and V8 knows its shape from the field.
+    const s = next.from;
 
-    next.ver = n.ver;
-    cursor = next.nextDep;
+    if (s === n) {
+      if (__STATS__) stats.hits++;
 
-    return n.value;
+      next.ver = s.ver;
+      cursor = next.nextDep;
+
+      return s.value;
+    }
   }
   const last = next !== null ? next.prevDep : c.lastDep;
 
