@@ -160,7 +160,7 @@ export const mutants = [
     [K, "  if (version === 0) expire(n);\n", ""]],
   ["wake-guard", "the kernel wakes a watcher only when it is neither STALE nor WOKEN (re-delivery after a failed validation)",
     [K, "      n.flags = f | Flag.Dirty | Flag.Woken;\n      wake(n);", "      n.flags = f | Flag.Dirty | Flag.Woken;\n      if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
-    [K, "        n.flags = f | Flag.Stale;\n        wake(n);", "        n.flags = f | Flag.Stale;\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"]],
+    [K, "        top = at;\n        wake(n);", "        top = at;\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"]],
   ["no-retry", "a watcher whose validation threw stays runnable by a plain run (V1)",
     [H, "      w.flags |= Flag.Stale;\n      throw error;", "      throw error;"]],
   ["idle-after-failure", "a failed watcher keeps its execution obligation (R2)",
