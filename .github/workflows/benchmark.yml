@@ -19,6 +19,8 @@ name: Benchmark
 #   instructions  what a step costs in instructions, loads and stores, for any
 #               number of builds: a dispatch with `instructions` and `rows`;
 #               with `machine` also where, in the code of the compiler
+#   memory      what a node, a relation and a step weigh, and what the collector
+#               does: a dispatch with `memory`
 #   factorial   two changes, alone and together, timed next to each other: a
 #               dispatch with `factorial` and `rows`, on three runners
 #
@@ -84,6 +86,10 @@ on:
         type: boolean
         required: false
         default: false
+      memory:
+        description: "Weigh the graph instead of timing, for these branches or tags (separated by spaces, the reference first)"
+        required: false
+        default: ""
       factorial:
         description: "With rows: time these four branches next to each other (separated by spaces: the control, one change, the other, both)"
         required: false
@@ -93,7 +99,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: benchmark-${{ github.ref }}${{ inputs.instructions && '-instructions' || inputs.factorial && '-factorial' || '' }}
+  group: benchmark-${{ github.ref }}${{ inputs.instructions && '-instructions' || inputs.memory && '-memory' || inputs.factorial && '-factorial' || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -151,6 +157,45 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  memory:
+    name: memory
+    if: ${{ inputs.memory }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: Weigh
+        env:
+          REFS: ${{ inputs.memory }}
+          ONLY: ${{ inputs.rows }}
+        run: |
+          mkdir -p artifacts
+          of=()
+          for ref in $REFS; do
+            name="${ref##*/}"
+            commit=$(git rev-parse --verify --quiet "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")
+            git worktree add --detach ".cache/at/$name" "$commit"
+            of+=("$name=.cache/at/$name")
+          done
+          node bench/build.mjs
+          node bench/tools/memory.mjs --only "${ONLY:-.}" --out artifacts/memory.json "${of[@]}" reflex=.cache/bench/reflex/index.mjs alien=.cache/bench/alien/index.mjs | tee artifacts/memory.md
+          cat artifacts/memory.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: memory
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
   instructions:
     name: instructions per step / ${{ matrix.suite }}
     if: ${{ inputs.instructions }}
@@ -201,7 +246,7 @@ jobs:
 
   bundles:
     name: build and verify bench bundles
-    if: ${{ !inputs.instructions && !inputs.factorial }}
+    if: ${{ !inputs.instructions && !inputs.memory && !inputs.factorial }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
