@@ -3747,8 +3747,9 @@ edges are tentative, so only a failure keeps account of them.
 - *Now.* One bit, `NEW`. A read stores a plain version and asks nothing. A
   failure looks at the list of tentative edges and at what the run has read,
   never at the rest of a wide reader.
-- *Price.* A failed run that finds a new source allocates 337 bytes instead of
-  193: the list.
+- *Price.* A failed run that finds a new source allocated 337 bytes instead of
+  193, for a list and a map that found it. Both are gone, and it is 185: see
+  "Tentative edges on the work stack".
 
 **The cursor is the first unread edge.** It was the last read one, so every read
 in order went through a null test and one more pointer. stable-64 0.933 to 0.807.
@@ -3792,7 +3793,7 @@ that fails early in every attempt pays for what it reads; it paid for n
 
 **A write has one branch for computeds.** The same stores in the same cases, 42
 bytes of bytecode less: with constant bindings `write` and `mark` were over their
-budget of 560, and are 530 now.
+budget of 560, and were 530 then (540 with D1's repair, below).
 
 ### Rejected
 
@@ -3886,3 +3887,113 @@ fewer instructions, in no row more. It has not been timed.
 their masks stay within a byte. FELL is 8. BARE, GONE and INDEXED, 9 to 11, are
 the mask `After` and exist only for the end of a run. CHECKING shares WOKEN's bit
 and UNCERTIFIED shares AUTO's, because no node is both a watcher and a computed.
+
+### D1's repair in this kernel
+
+A computed validates its sources in read order, also when a signal it has read
+was written ("D1: a write waits its turn"). The repair is the one of `main`; no
+field and no bit came with it.
+
+- *Budget.* With its cases for computeds, `write` and `mark` were 563 bytes of
+  bytecode together, three over what V8 inlines into the caller of `set`. The two
+  cases of a watcher in `write` became one store and one call: a running watcher
+  that is STALE already is announced again, which `mark` has always done and the
+  host deduplicates by contract. 540 now.
+- *Price.* None that can be measured: nine rounds against the branch without it
+  have medians 0.997, 1.001, 0.997 and 1.005 (CI run 52166110678), and none of the
+  unclear rows was slower when measured again (52167256567).
+
+### Tentative edges on the work stack
+
+**Question.** Births without generations kept the tentative edges of a failed node
+in an array, found through a WeakMap. That was right, but it is a second
+structure beside the graph: 82 bytes for a failed computed, 11 for each of its
+relations, and work for the collector. Can the graph itself say it?
+
+**Now.** At rest the edges say it: a tentative one is tagged `TENTATIVE` in `ver`,
+the last one in read order `LAST_TENTATIVE`. A read stores its version over the
+tag, so a run after a failure first puts the tagged edges on the work stack the
+kernel has anyway, and its end takes them off again. A node that has not failed
+pays for one more bit in the mask that `exec` tests. No field was added.
+
+**Why it is bounded.** The walk that finds them ends at the last one, and the last
+failed run has read everything up to there. So each walk is paid for by the reads
+of the failure before it. One new source among 32,768 committed ones, read alone,
+costs five visits a retry; read last, behind all the others, 32,768, which is
+what that run has read. A failure visits at most three edges for each read.
+
+**Four properties**, each with tests in `test/structural/held-edges.test.ts`:
+
+1. Nothing is retained: after a success, a failure that reads none of them, and a
+   disposal within the run or between two runs, the sources are collected, and
+   every slot of the stack is null.
+2. Runs do not mix: generated programs of two to four nested readers that fail,
+   catch and succeed agree with a model of every reader's relations.
+3. The walk is paid for, as above, in counters.
+4. The capacity goes back after every wide failure, also when one ends inside
+   another.
+
+**Memory** (bytes; CI run 52170554864):
+
+| | 1.5.1 | with the map | now |
+|---|---:|---:|---:|
+| a failed computed with its one relation | 248 | 314 | 232 |
+| a relation of a wide reader that failed | 88.4 | 90.9 | 80.2 |
+| allocated: a failed run finds a new source | 193 | 337 | 185 |
+| allocated: a failure with 64 new sources, then a success | 2,882 | 3,282 | 2,625 |
+| allocated: a failed run reads 4,096 new sources again | 277 | 277 | 127,872 |
+| left after 20,000 failures with a new source each | 16,776 | 17,312 | 23,080 |
+| left after 200,000 | 13,664 | 14,688 | 20,288 |
+
+A graph in which nothing has failed weighs what it did. The fifth line is the
+stack itself: a run that holds more than 512 edges grows it, and gives it back at
+its end, so 31 bytes an edge become garbage in every such run. It is bounded by
+what the run before has read, and nothing of it stays. The last two lines do not
+grow with the number of failures.
+
+**Time of normal execution.** D1's repair and this step together,
+against `release/1.6.0` as it was with the map (CI run 52170265290): a read costs
+nothing more, in order or not, and no row has a load more a read, a write or a
+run. A run costs three instructions more, a write to a signal with readers two,
+a delivered effect four and a store. Rows of nothing but short runs show it:
+stable-1 takes 0.818 of the instructions of 1.5.1 instead of 0.810, diamond-1000
+0.791 instead of 0.780, fan-out.effects-1000 0.894 instead of 0.879. In time it
+does not show. Nine paired rounds against that
+branch (CI run 52170557778) have medians 1.003, 1.002, 1.002 and 1.007 and no
+regression.
+Ten rows were unclear and were measured again with another seed (52172898112):
+eight are at parity or faster, and track.swap-1 and effect.frontier-256-cutoff are
+slower in 10 rounds of 18, which confirms nothing; both execute the instructions
+they did. Against 1.5.1 the medians are 0.879, 0.894, 0.847 and 0.886
+(CI run 52167645722), with the one slower row that was known, frontier-one@4096: 1.091 when measured
+again (52170551428), and 0.952 against the branch, so it is not from here.
+
+**Time of repeated failures.** Slower than 1.5.1, which compared generations and
+kept no account of births, and this is the price of the smaller graph. Against
+1.5.1 (CI run 52170551428):
+
+| every retry reads | N = 16 | 256 | 4,096 | 32,768 |
+|---|---:|---:|---:|---:|
+| the N sources of the last success | 1.04 | 1.17 | 1.34 | |
+| N new ones | 1.14 | 1.79 | 2.71 (24 to 66 us) | |
+| the N of the last success and a new one | 1.05 | 1.37 | 1.99 | 1.58 |
+| other N new ones than the retry before | 1.13 | 1.21 | 1.22 | |
+| one source, the last success N | 1.03 | 0.54 | 0.097 | 0.011 (88 to 1 us) |
+
+The first four grow in proportion to what a retry reads, as in 1.5.1. The last one
+grew with a list the retry never reads, and no longer does.
+
+**Rejected: edges held in rows** (`f358f88`). While a run reads in the order of its
+list, the first and the last edge of every group of neighbours say it all; the
+first read out of order writes the rest out one by one. A wide failure repeated in
+the same order kept two slots instead of 4,096 and made no garbage. In time it
+won little: 4,096 new sources took 2.67 of the time of 1.5.1 (CI run 52168879804),
+and with one slot an edge 2.71 and 3.24 on two other runners. It cost a flag, a
+second walk and a rule for the first read out of order, in a path nobody lives
+on. One permutation ends the row for everything behind it, so the gain is
+gone in the case where orders change. Nothing is wrong without it.
+
+**Policy.** Exceptional paths must be right and free of pathological complexity,
+but they do not dictate the design of the hot path (ARCHITECTURE.md, "Exceptional
+paths"). The rows `retry-*` are shown with their absolute cost and have no
+threshold; the counters of property 3 hold the growth.
