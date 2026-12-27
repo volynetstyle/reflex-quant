@@ -97,5 +97,10 @@ Subject: alien-signals `next` (branch `cursor/near-optimal-signal-redesign-6a0e`
 - Research knobs as `const X: number = 0`. esbuild keeps them, the dead
   branches stay in `verify`, and V8 stops inlining it; every causal
   variant before 2026-12-04 measured that (LOG "Causal certificate").
+- A look at settled sources before `verify`, and the top of the work stack in a
+  local. Both are measured and both cost more than they save (LOG "What 1.x
+  takes from the kernel without versions").
+- A shorter access to a module binding by hand (a local alias, a named builtin)
+  where nothing assigns it. The bundle has constants now, and V8 folds them.
 - Value history (A→B→A) as an execution cutoff. Out of contract under
   P1/P5; only a separate pure/memo semantics could use it.

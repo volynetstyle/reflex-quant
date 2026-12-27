@@ -3630,8 +3630,8 @@ in order went through a null test and one more pointer. stable-64 0.933 to 0.807
 
 **A read in order takes the source from its edge.** `next.from` is the same node
 as the argument, and V8 knows its shape from the field, so the checks of the
-argument go. duplicate-64 0.713, stable.wide-8 0.779 and swap-32 0.838 of the
-time of the step before.
+argument go. With the cursor above it is 0.713 of the time of the step before in
+duplicate-64, 0.779 in stable.wide-8 and 0.838 in swap-32.
 
 **Markers and limits are enums.** esbuild inlines them, a module constant it
 does not. Read below why that matters.
@@ -3673,11 +3673,12 @@ budget of 560, and are 530 now.
 
 | what | why |
 |---|---|
-| settled sources are looked at before `verify` (`exp/1.6-front`, `-walk`, `-first-source`) | validate-wide 1.066 to 1.155 of the time in nine rounds of nine; where it helps, `advance` already answers |
+| the first source is looked at before `verify` (`exp/1.6-first-source`) | validate-wide@64 1.092 of the time in nine rounds of nine |
+| all settled sources in front are, in a loop of its own (`-walk`) | validate-wide 1.066 to 1.155 in nine rounds of nine; `advance` answers already where it helps |
 | the climb compares the node at hand (`-climb`) | no count moves; ACCESS-AUDIT.md has the same result |
 | the top of the work stack in a local (`-top`, `-verify-top`) | no count moves in `mark`; `verify` spills it, 513 stack loads instead of 211 in chain-cutoff-100 |
-| `Object.is` named or spelled out in `exec` (`-object-is`) | no gain, and constant bindings fold `compare` now |
-| a read in order stores only what differs (`-one-hot`, `-one-hot-store`) | the load costs what the store costs |
+| `Object.is` named in `exec` (`-object-is`) | medians of the time 0.996 to 1.000; constant bindings fold `compare` now |
+| a bit for each phase, so that a read needs no comparison (`-one-hot`), and a store without one (`-one-hot-store`) | stable-64 1.072 and 1.246 against 1.5.1: the usual read still pays for births |
 | the place of an indexed run on the stack itself (`-frame`) | no count moves |
 | a class for `Node` (`-node`) | no count moves |
 | two flags on one bit | saves bytes of bytecode, no instruction |
@@ -3689,7 +3690,7 @@ budget of 560, and are 530 now.
 | the constructor of an edge | taken |
 | `from` is known on the hit path (R5, R5b) | taken: the source comes from its edge |
 | the usual read makes no call (E3, E3b, E3c) | was so |
-| no store where nothing changes (E3b) | rejected here: a plain store costs what the test costs |
+| no store where nothing changes (E3b) | rejected here: the first form of births did that, and loading and testing cost more than the store (stable-64 1.073) |
 | one question at the end of a run (S7) | taken: the mask `After` |
 | a watcher that only signals have woken runs without a check (S1) | was so (WOKEN); repaired after a failed run |
 | one comparison instead of a wide mask (S4) | does not apply: the pull mask fits into a byte |
@@ -3700,7 +3701,7 @@ budget of 560, and are 530 now.
 | the way back up of a validation is in the nodes (S6) | does not apply: `witness` holds the cause, and the stack holds one edge a level |
 | one validation loop down and up (S6r) | was so (`verify`) |
 | one cause: no walk, no look for a next one (E1, E4, S3) | was so: the certificate and `advance` |
-| a cause that has settled needs no walk (S6r) | rejected here: `front`, `walk`, `first-source` |
+| a cause that has settled needs no walk (S6r) | rejected here: `walk`, `first-source` |
 | a first source that has changed needs no walk (P1) | does not apply: a changed source ends the walk at that edge |
 | a few causes are put in order by hand (N1) | does not apply: no list of causes |
 | a count at the source and on the edge (E2b) | this kernel is that variant |
