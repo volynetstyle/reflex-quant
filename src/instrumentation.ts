@@ -19,6 +19,6 @@ export const stats = {
   runs: 0,
   marks: 0,
   checks: 0,
-  /** Unread edges a failed run looks through for tentative ones. */
+  /** Edges a failure looks at: those of earlier failures and those of its run. */
   pruned: 0,
 };

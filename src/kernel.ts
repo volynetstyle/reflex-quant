@@ -739,6 +739,8 @@ function fail(n: Node, base: number, last: Edge | null): void {
   }
 
   for (let e = last; e !== null; e = e.prevDep) {
+    if (__STATS__) stats.pruned++;
+
     if ((e.ver & Seen.New) === 0) continue;
     e.ver = Seen.Tentative;
 
@@ -1102,7 +1104,13 @@ function begin(c: Node, e: Edge, first: Edge | null, next: Edge | null): void {
 
   if (__STATS__) stats.sweeps++;
 
-  for (let u: Edge | null = next; u !== null; u = u.nextDep) {
+  // Marked edges stand together at the end, so where a failed run has marked
+  // them the walk is over: failing early again costs what the run reads.
+  for (
+    let u: Edge | null = next;
+    u !== null && u.ver !== Seen.Unread;
+    u = u.nextDep
+  ) {
     if (__STATS__) stats.indexed++;
 
     u.ver = Seen.Unread;

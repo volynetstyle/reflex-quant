@@ -129,6 +129,8 @@ export const mutants = [
     [T, "    if (__STATS__) stats.indexed++;\n    u.ver = Seen.Unread;", "    if (__STATS__) stats.indexed++;"]],
   ["no-displaced", "save/restore of an enclosing run's slot cells",
     [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""]],
+  ["mark-again", "S3: a failed run's marks hold for the next one, so failing early again does not walk the list",
+    [T, "    u !== null && u.ver !== Seen.Unread;\n", "    u !== null;\n"]],
   ["no-unread", "UNREAD marking of the suffix while indexing",
     [K, "    if (unread) e.ver = Seen.Unread;\n", ""]],
   ["validate-tentative", "tentative edges excluded from watcher validation",

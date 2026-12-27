@@ -224,7 +224,7 @@ describe("structural bounds", () => {
     expect(early.firstSub!.ver).toBe(early.ver);
   });
 
-  it("BARE: a failure looks at the edges earlier failures have left, and at no other unread one", () => {
+  it("BARE: a failure looks at its reads and at the edges earlier failures have left, and at no other", () => {
     const n = 1024;
     const reason = signal(0);
     const ps = range(n).map(signal);
@@ -247,15 +247,69 @@ describe("structural bounds", () => {
       return stats.pruned;
     };
     read(c);
-    // Twice, with successes between.
+    // Twice, with successes between. Every run reads `tick`.
     for (const t of [0, 8]) {
-      expect([1, 2, 3, 4, 5].map((k) => attempt(t + k))).toEqual([0, 0, 0, 0, 1]);
+      expect([1, 2, 3, 4, 5].map((k) => attempt(t + k))).toEqual([1, 1, 1, 2, 3]);
       expect(edgeCount([c])).toBe(n + 2);
       checkGraph([c]);
-      expect([6, 7, 8].map((k) => attempt(t + k))).toEqual([1, 0, 0]);
+      expect([6, 7, 8].map((k) => attempt(t + k))).toEqual([2, 0, 0]);
       expect(edgeCount([c])).toBe(n + 1);
       checkGraph([c]);
     }
+  });
+
+  it("a wide reader that fails early again and again costs what it reads, in whatever order", () => {
+    const n = 1000;
+    const ps = range(n).map(signal);
+    const at = signal(0);
+    const c = computed(() => {
+      const k = read(at) as number;
+      if (k === 0) return ps.reduce((s, p) => s + (read(p) as number), 0);
+      // Two from the middle of the list, others every time.
+      read(ps[(k * 37) % n]!);
+      read(ps[(k * 91) % n]!);
+      throw new Error("early");
+    });
+    read(c);
+    resetStats();
+    for (let k = 1; k < n; k++) {
+      write(at, k);
+      expect(() => read(c)).toThrow("early");
+      if (k % 97 === 0) checkGraph([c]);
+    }
+    expect(stats.reads).toBeLessThan(3 * n);
+    expect(stats.links).toBe(0);
+    // The first failure marks the list; what is read later is marked again.
+    expect(stats.indexed).toBeLessThanOrEqual(n + 1 + 2 * stats.reads);
+    expect(stats.pruned).toBeLessThanOrEqual(stats.reads);
+    write(at, 0);
+    expect(read(c)).toBe(n * (n - 1) / 2);
+    expect(edgeCount([c])).toBe(n + 1);
+    checkGraph([c]);
+  });
+
+  it("a run that throws before its first read leaves everything as it was", () => {
+    const ps = range(64).map(signal);
+    let broken = false;
+    let runs = 0;
+    const c = computed(() => {
+      runs++;
+      if (broken) throw new Error("at once");
+      return ps.reduce((s, p) => s + (read(p) as number), 0);
+    });
+    read(c);
+    broken = true;
+    write(ps[0]!, 1);
+    resetStats();
+    for (let k = 0; k < 10; k++) expect(() => read(c)).toThrow("at once");
+    expect(runs).toBe(11);
+    expect([stats.pruned, stats.indexed, stats.unlinks]).toEqual([0, 0, 0]);
+    expect(edgeCount([c])).toBe(ps.length);
+    broken = false;
+    expect(read(c)).toBe(64 * 63 / 2 + 1);
+    expect(stats.links).toBe(0);
+    checkGraph([c]);
+    expect(idle()).toBe(true);
   });
 
   it("FELL: a watcher that has recovered is woken by signals without the universal validation", () => {
