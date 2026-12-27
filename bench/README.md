@@ -123,7 +123,7 @@ and after repeated failures.
 
 ```sh
 gh workflow run benchmark.yml --ref <branch> -f core_only=true -f instructions='v1.5.1 <branch>'
-gh workflow run benchmark.yml --ref <branch> -f core_only=true -f memory='v1.5.1 <branch> reflex alien'
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f memory='v1.5.1 <branch>'
 ```
 
 ## Correctness before timing
