@@ -839,8 +839,9 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 // cursor's own (a repeat) and an empty list (the first relation); then a
 // source nobody reads or whose at most two subscribers are other readers,
 // bounded scans of this reader's list, and the source's first subscribers.
-// Only a source with more subscribers than the budget needs the slot index. Slot walks and edge creation remain in the kernel because
-// they mutate its shared stack.
+// Only a source with more subscribers than the budget needs the slot index.
+// Slot walks and edge creation remain in the kernel because they mutate its
+// shared stack.
 
 /**
  * A read that is neither the next edge in read order, nor the cursor's, nor
@@ -957,8 +958,9 @@ function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
  * The source's first subscribers decide what the reader's list could not.
  * A found SKIPPED edge already proves it is unread, even after a failure or
  * its source's wrap (CONTRACT, SKIPPED lemma), so the suffix holds it and
- * `next` is an edge. For other matches, the first subscriber selects a suffix mark. A deeper
- * subscriber selects an index to avoid walking other readers on every lookup.
+ * `next` is an edge. For other matches, the first subscriber selects a suffix
+ * mark. A deeper subscriber selects an index to avoid walking other readers on
+ * every lookup.
  */
 function lookup(
   c: Node,
