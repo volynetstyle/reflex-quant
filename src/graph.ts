@@ -169,10 +169,12 @@ export const enum Seen {
    * The low bit: the run that has observed this version made the edge. A read
    * that finds its edge stores a plain version, so among the reads of a failed
    * run the bit tells the edges it made from those it found (`fail` in the
-   * kernel). After a success it says nothing, and the first validation takes
-   * it off (`unchanged` in the kernel).
+   * kernel). It stays after a success, where it says nothing: a validation
+   * compares versions, and the next read stores a plain one.
    */
   New = 1,
+  /** The rest: the version, or a marker that equals none. */
+  Version = ~New,
   /**
    * An observation from before the producer's current version cycle. The
    * markers below it are those of an unread edge.

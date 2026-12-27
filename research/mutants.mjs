@@ -71,7 +71,7 @@ const confirmAsDirty = [K, commit, `${commit.slice(0, -4)}    if ((n.flags & (Fl
 /** id, mechanism removed, then [file, find, replace] edits (each find unique). */
 export const mutants = [
   ["retract-foreign-cause", "evidence lifetime: a retract clears only the STALE its proof covers; a mark during the walk is a new cause (P5, D6)",
-    ...retract("(e.ver & ~Seen.New) === e.from.ver")],
+    ...retract("(e.ver & Seen.Version) === e.from.ver")],
   ["retract-same-cause-moved", "evidence lifetime: a retract needs an observation of the cause's current version, not only the cause's identity (P1)",
     ...retract("m.witness === e")],
   ["confirm-as-dirty", "evidence lifetime: push-time evidence of a change stays evidence, never a durable DIRTY that skips D1 order",
@@ -225,10 +225,8 @@ export const mutants = [
     [K, "    cell.from.witness = cell;\n  }\n  trim();", "    cell.from.witness = cell;\n  }"]],
   ["new-unmarked", "NEW: an edge says that the run which observed its version made it, so a failure finds it tentative",
     [K, "s.ver | Seen.New, next", "s.ver, next"]],
-  ["new-is-a-change", "NEW: the bit alone is no change of the source, so the first validation cuts off",
-    [K, "  if ((e.ver ^ s.ver) !== Seen.New) return false;", "  if (true) return false;"]],
-  ["change-is-new", "NEW: only a source at the version observed is unchanged",
-    [K, "  if ((e.ver ^ s.ver) !== Seen.New) return false;", "  if ((e.ver & Seen.New) === 0) return false;"]],
+  ["new-is-a-change", "NEW: the bit is no part of the version, so the first validation cuts off",
+    [K, "            if (s.ver === (e.ver & Seen.Version)) {\n              e = e.nextDep;\n              if (e !== null)", "            if (s.ver === e.ver) {\n              e = e.nextDep;\n              if (e !== null)"]],
   ["expiry-loses-new", "NEW: a source's version wrap expires the observation, not the bit",
     [K, "    if (e.ver >= 0) e.ver = Seen.Expired | (e.ver & Seen.New);", "    if (e.ver >= 0) e.ver = Seen.Expired;"]],
   ["bare-kept", "BARE: a success ends it, or the next failure drops committed edges",

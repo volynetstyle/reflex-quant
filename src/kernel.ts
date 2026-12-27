@@ -404,7 +404,7 @@ function verify(root: Node, f: Flags): void {
           // it, can a certificate save work. Every other path is the plain
           // ordered walk.
           if ((sf & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
-            if (s.ver === e.ver || unchanged(e, s)) {
+            if (s.ver === (e.ver & Seen.Version)) {
               e = e.nextDep;
 
               if (e !== null) e = advance(n, e);
@@ -425,7 +425,7 @@ function verify(root: Node, f: Flags): void {
             }
             exec(s);
 
-            if (s.ver === e.ver || unchanged(e, s)) {
+            if (s.ver === (e.ver & Seen.Version)) {
               e = e.nextDep;
               continue;
             }
@@ -449,7 +449,7 @@ function verify(root: Node, f: Flags): void {
         stack[top] = null;
         n = up.to;
 
-        if (up.from.ver === up.ver || unchanged(up, up.from)) {
+        if (up.from.ver === (up.ver & Seen.Version)) {
           e = up.nextDep;
           break;
         }
@@ -501,14 +501,14 @@ export function check(w: Node, flags: Flags): Flags {
 
         // Separate back edges for a settled and a pulled source (see verify).
         if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
-          if (s.ver === e.ver || unchanged(e, s)) {
+          if (s.ver === (e.ver & Seen.Version)) {
             e = e.nextDep;
             continue;
           }
         } else {
           pull(s);
 
-          if (s.ver === e.ver || unchanged(e, s)) {
+          if (s.ver === (e.ver & Seen.Version)) {
             e = e.nextDep;
             continue;
           }
@@ -659,24 +659,13 @@ function advance(n: Node, e: Edge): Edge | null {
   return next;
 }
 
-/**
- * `e` has not observed the version of its source `s` as it stands. It has all
- * the same if the two differ by NEW: the last run made the edge. That run has
- * committed, since nothing is validated after a failed one, so the bit goes.
- */
-function unchanged(e: Edge, s: Node): boolean {
-  if ((e.ver ^ s.ver) !== Seen.New) return false;
-  e.ver = s.ver;
-  return true;
-}
-
 /** The edge's source is up to date, at the version the edge observed. */
 function settled(e: Edge): boolean {
   const s = e.from;
 
   return (
     (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 &&
-    (s.ver === e.ver || unchanged(e, s))
+    s.ver === (e.ver & Seen.Version)
   );
 }
 

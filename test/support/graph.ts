@@ -149,7 +149,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
           `${label}: clean node ${id(n)} has an invalidated source ${id(e.from)}`,
         );
         check(
-          (e.ver & ~Seen.New) === e.from.ver,
+          (e.ver & Seen.Version) === e.from.ver,
           `${label}: clean node ${id(n)} holds a stale version of source ${id(e.from)}`,
         );
       }
