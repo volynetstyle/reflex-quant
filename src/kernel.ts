@@ -132,14 +132,11 @@ export function write(s: Node, value: unknown): boolean {
     if (__STATS__) stats.marks++;
 
     if ((f & Flag.Watch) !== 0) {
-      if ((f & Flag.Busy) === 0) {
-        n.flags = f | Flag.Dirty | Flag.Woken;
-        wake(n);
-      } else if ((f & Flag.Stale) === 0) {
-        // Running: it may not have read s yet, so versions decide.
-        n.flags = f | Flag.Stale;
-        wake(n);
-      }
+      // Running: it may not have read `s` yet, so versions decide. The host
+      // deduplicates, so it is always told, as in `mark`.
+      n.flags =
+        f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
+      wake(n);
     } else {
       // The only cause: every source read before `s` is settled, so the walk
       // could only find `s` changed, and is skipped (O2). Beside a marked
