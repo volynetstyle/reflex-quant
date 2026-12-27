@@ -30,7 +30,11 @@ const compare = Object.is;
 
 /** The running consumer, or null outside a tracking pass. */
 let active: Node | null = null;
-/** Last accepted edge of the running pass; saved with `active` on nesting. */
+/**
+ * The first unread edge of the running pass, where a read in order finds its
+ * own; saved with `active` on nesting. What the pass has read stands before
+ * it, so an edge that is made or moved up leaves it where it is.
+ */
 let cursor: Edge | null = null;
 /**
  * One LIFO work stack shared by all walks: sibling edges to resume (mark),
@@ -266,21 +270,21 @@ export function read(n: Node): unknown {
 
   if (__STATS__) stats.reads++;
 
-  const last = cursor;
-  const next = last === null ? c.firstDep : last.nextDep;
+  const next = cursor;
 
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
 
-    cursor = next;
     next.ver = n.ver;
+    cursor = next.nextDep;
 
     return n.value;
   }
+  const last = next !== null ? next.prevDep : c.lastDep;
 
   if (last !== null) {
-    // The cursor's own source again: a repeat keeps its first observation
-    // (P5); anything else is resolved by `miss`.
+    // The source read last: a repeat keeps its first observation (P5);
+    // anything else is resolved by `miss`.
     if (last.from === n) {
       if (__STATS__) stats.repeats++;
 
@@ -309,21 +313,21 @@ export function track(n: Node): unknown {
 
   if (__STATS__) stats.reads++;
 
-  const last = cursor;
-  const next = last === null ? c.firstDep : last.nextDep;
+  const next = cursor;
 
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
 
-    cursor = next;
     next.ver = n.ver;
+    cursor = next.nextDep;
 
     return n.value;
   }
+  const last = next !== null ? next.prevDep : c.lastDep;
 
   if (last !== null) {
-    // The cursor's own source again: a repeat keeps its first observation
-    // (P5); anything else is resolved by `miss`.
+    // The source read last: a repeat keeps its first observation (P5);
+    // anything else is resolved by `miss`.
     if (last.from === n) {
       if (__STATS__) stats.repeats++;
 
@@ -580,26 +584,27 @@ export function exec(n: Node): void {
   // Writes during the body set a fresh wake and still survive (W2/F4).
   n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;
   active = n;
-  cursor = null;
+  cursor = n.firstDep;
   let value: unknown;
 
   try {
     value = n.fn!(n.value);
   } catch (error) {
-    const last = cursor as Edge | null;
+    const next = cursor as Edge | null;
     active = prev;
     cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
     n.flags =
       (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
-    fail(n, base, last);
+    fail(n, base, next !== null ? next.prevDep : n.lastDep);
     throw error;
   }
-  const last = cursor as Edge | null;
+  const next = cursor as Edge | null;
   active = prev;
   cursor = prevCursor;
   const f = n.flags;
+  const last = next !== null ? next.prevDep : n.lastDep;
 
   if (last !== null && last.from.witness === last) unindex(n, base);
 
@@ -612,7 +617,7 @@ export function exec(n: Node): void {
   }
   // Commit only after a successful run. Dropping the unread suffix removes
   // sources that this pass no longer depends on.
-  if ((last === null ? n.firstDep : last.nextDep) !== null) cutDeps(n, last);
+  if (next !== null) cutDeps(n, last);
 
   if (compare(value, n.value) === false) {
     n.value = value;
@@ -859,7 +864,6 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     s.firstSub = e;
     e.prevSub = e;
   }
-  cursor = e;
 
   // If the source is still STALE after peek, its push preceded this edge.
   // Pass that pending validation to the new subscriber (P5).
@@ -867,8 +871,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 }
 
 // Exact dependency tracking: resolve a read outside the stable cursor path.
-// Proofs come cheapest first: in `read`, the edge after the cursor, the
-// cursor's own (a repeat) and an empty list (the first relation); then a
+// Proofs come cheapest first: in `read`, the edge under the cursor, the one
+// before it (a repeat) and an empty list (the first relation); then a
 // source nobody reads or whose at most two subscribers are other readers,
 // bounded scans of this reader's list, and the source's first subscribers.
 // Only a source with more subscribers than the budget needs the slot index.
@@ -876,13 +880,14 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 // shared stack.
 
 /**
- * A read that is neither the next edge in read order, nor the cursor's, nor
- * the first relation of an empty list. Every answer is exact. A repeated read
- * keeps the version of the pass's first observation (P5): a change between
- * the two reads stays visible to the next validation.
+ * A read that is neither the next edge in read order, nor the last one read,
+ * nor the first relation of an empty list. Every answer is exact. A repeated
+ * read keeps the version of the pass's first observation (P5): a change
+ * between the two reads stays visible to the next validation.
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
-  // An indexed pass owns its cursor's source slot. Nested passes restore it.
+  // An indexed pass owns the slots of what it has read. Nested passes restore
+  // them.
   if (last !== null && last.from.witness === last)
     return slot(c, s, last, next);
   const first = s.firstSub;
@@ -916,7 +921,6 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
       if (__STATS__) stats.tails++;
 
       e.ver = s.ver;
-      cursor = e;
       return moveDep(c, e, last, next);
     }
   }
@@ -978,10 +982,12 @@ function near(
  */
 function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
   e.ver = s.ver;
-  cursor = e;
 
-  if (next.ver === SKIPPED) return skipDep(c, last, next, e);
-
+  if (next.ver === SKIPPED) {
+    skipDep(c, last, next, e);
+    cursor = e.nextDep;
+    return;
+  }
   next.ver = SKIPPED;
   moveDep(c, e, last, next);
 }
@@ -1007,7 +1013,6 @@ function lookup(
     if (found.ver === SKIPPED) {
       if (__STATS__) stats.moves++;
       found.ver = s.ver;
-      cursor = found;
       return moveDep(c, found, last, next!);
     }
     begin(c, found, first, next);
@@ -1040,7 +1045,7 @@ function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
   if (cell !== null && cell.to === c) return take(c, cell, s, last, next);
   attach(c, s, last, next);
-  claim(s, cursor as Edge);
+  claim(s, (next !== null ? next.prevDep : c.lastDep) as Edge);
 }
 
 /**
@@ -1114,5 +1119,4 @@ function take(
 
   e.ver = s.ver;
   moveDep(c, e, last, next!);
-  cursor = e;
 }
