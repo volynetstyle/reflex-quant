@@ -185,9 +185,9 @@ function expire(n: Node): void {
 }
 
 /**
- * Mark everything below the subscriber list `first` STALE, depth first. No
- * user code runs in it, so nobody sees the stack in between: its top stays in
- * a local, and what stands above `top` is null again at the end.
+ * Mark everything below the subscriber list `first` STALE, depth first. The
+ * top of its stack is a local, which `top` follows where a host is told and at
+ * the end.
  */
 function mark(first: Edge): void {
   const base = top;
@@ -203,6 +203,7 @@ function mark(first: Edge): void {
       // A watcher has no subscribers; the host deduplicates, so it is always told.
       if ((f & Flag.Watch) !== 0) {
         n.flags = f | Flag.Stale;
+        top = at;
         wake(n);
       } else if ((f & Flag.Stale) === 0) {
         n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
@@ -243,6 +244,7 @@ function mark(first: Edge): void {
     }
 
     if (at === base) {
+      top = base;
       trim();
       return;
     }
