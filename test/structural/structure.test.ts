@@ -248,12 +248,13 @@ describe("structural bounds", () => {
     };
     read(c);
     // Twice, with successes between. Every run reads `tick`. The fifth looks at
-    // what the fourth has read, at the one tentative edge and at its own reads.
+    // what the fourth has read, at the one tentative edge and at its own reads;
+    // the sixth at the tentative edge once more, to drop it.
     for (const t of [0, 8]) {
       expect([1, 2, 3, 4, 5].map((k) => attempt(t + k))).toEqual([1, 1, 1, 2, 5]);
       expect(edgeCount([c])).toBe(n + 2);
       checkGraph([c]);
-      expect([6, 7, 8].map((k) => attempt(t + k))).toEqual([4, 0, 0]);
+      expect([6, 7, 8].map((k) => attempt(t + k))).toEqual([5, 0, 0]);
       expect(edgeCount([c])).toBe(n + 1);
       checkGraph([c]);
     }
@@ -622,7 +623,8 @@ describe("work stack at rest", () => {
     const c: Node = computed(() => {
       const t = read(tick);
       if (t === 0) return 0;
-      for (const p of ps) read(p);
+      // In another order than before, so the edges are held one by one.
+      for (const p of t === 1 ? ps : [...ps].reverse()) read(p);
       if (t === 1) throw new Error("retry");
       during = stackLength();
       if (disposed) publicDispose(c as never);

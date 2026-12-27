@@ -180,6 +180,19 @@ const probes = {
     api.compute(c);
     return allocated((i) => (api.set(at, (i & 1023) + 1), quietly(() => api.compute(c)), 0));
   }],
+  // Wider than what the work stack keeps at rest: a retry grows it again.
+  "allocated: a failed run reads 4096 new sources again": ["bytes", (api) => {
+    const at = api.signal(0);
+    const sources = range(4096).map((i) => api.signal(i));
+    const error = new Error("again");
+    const c = api.computed(() => {
+      if (api.readSignal(at) === 0) return 0;
+      sum(api, sources);
+      throw error;
+    });
+    api.compute(c);
+    return allocated((i) => (api.set(at, (i & 1023) + 1), quietly(() => api.compute(c)), 0), { warm: 1_000, steps: 100 });
+  }],
   "allocated: a failure with 64 new sources, then a success": ["bytes", (api) => {
     const at = api.signal(0);
     const sources = range(64).map((i) => api.signal(i));
@@ -225,6 +238,40 @@ const probes = {
     for (let i = 20; i < 40; i++) step(i);
     return settled() - before;
   }],
+  ...Object.fromEntries([
+    ["a success", (api, c, at) => (api.set(at, 0), api.compute(c))],
+    ["a disposal", (api, c) => api.dispose(c)],
+  ].map(([end, finish]) => [`left: after 100 failures with 50000 new sources and ${end}`, ["bytes", (api) => {
+    const at = api.signal(0);
+    const sources = range(50_000).map((i) => api.signal(i));
+    const error = new Error("wide");
+    const reader = () => {
+      const c = api.computed(() => {
+        const t = api.readSignal(at);
+        if (t === 0) return 0;
+        sum(api, sources);
+        throw error;
+      });
+      api.compute(c);
+      return c;
+    };
+    const series = (c, failures) => {
+      for (let i = 1; i <= failures; i++) {
+        api.set(at, i);
+        quietly(() => api.compute(c));
+      }
+      finish(api, c, at);
+    };
+    // Once to compile and to give everything its shape; then what is there is there.
+    series(reader(), 3);
+    api.set(at, 0);
+    const c = reader();
+    const before = settled();
+    series(c, 100);
+    const left = settled() - before;
+    if (c === undefined) throw new Error();
+    return left;
+  }]])),
   "left: after 20000 failures, each with a new source": ["bytes", (api) => {
     const at = api.signal(0);
     const error = new Error("new");

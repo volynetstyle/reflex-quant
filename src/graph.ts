@@ -152,8 +152,13 @@ export const enum Flag {
   Gone = 1 << 10,
   /** Its run owns the slots of its sources, and has to give them back. */
   Indexed = 1 << 11,
+  /**
+   * Its run holds tentative edges one by one. While BARE is still set, it
+   * holds them in rows (`hold` in the kernel).
+   */
+  Held = 1 << 12,
   /** What a successful run may leave to do besides its commit. */
-  After = Bare | Gone | Indexed,
+  After = Bare | Gone | Indexed | Held,
   // A computed due to run because of a write, and what a write leaves there:
   // that, as the only cause, or one more source for the walk.
   ByWrite = Dirty | Uncertified,

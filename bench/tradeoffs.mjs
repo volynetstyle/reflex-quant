@@ -177,6 +177,8 @@ function retries(api, way) {
 }
 
 const RETRIES = [1, 16, 256, 4096];
+// One edge among tens of thousands: the case where a list would find it sooner.
+const RARE = [...RETRIES, 32768];
 const signals = (api, n, from = 0) => range(n).map((k) => api.signal(from + k));
 
 Object.assign(families, {
@@ -198,7 +200,7 @@ Object.assign(families, {
     },
   },
   "retry-one-new": {
-    sizes: RETRIES,
+    sizes: RARE,
     note: "every run reads the N sources of the last success and one more, then throws",
     build(api, n) {
       const sources = signals(api, n);
@@ -207,7 +209,7 @@ Object.assign(families, {
     },
   },
   "retry-early": {
-    sizes: RETRIES,
+    sizes: RARE,
     note: "the last success has read N sources; every run reads one other and throws",
     build(api, n) {
       const ways = [{ sources: signals(api, n), fails: false }, { sources: [api.signal(1)], fails: true }];
