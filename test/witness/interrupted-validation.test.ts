@@ -102,13 +102,15 @@ describe("Interrupted validation representation", () => {
       if (direct) set(chain.direct, 1);
       else set(chain.source, 2);
 
+      // Behind an interrupted validation a write owes no run of its own: it
+      // leaves the walk without a certificate, and D1's order decides.
       const validation = Flag.Unverified | Flag.Stale;
       expect(chain.node.flags).toBe(
-        direct ? validation | Flag.Dirty : validation,
+        direct ? validation | Flag.Uncertified : validation,
       );
       expect(compute(chain.root)).toBe(direct ? 1 : 0);
       expect(chain.counts()).toEqual([4, direct ? 2 : 1]);
-      expect(chain.node.flags).toBe(0);
+      expect(chain.node.flags & ~Flag.Uncertified).toBe(0);
     },
   );
 
@@ -122,7 +124,7 @@ describe("Interrupted validation representation", () => {
     expect(chain.node.flags).toBe(0);
   });
 
-  it("keeps DIRTY from a write during the interrupted validation", () => {
+  it("validates again after a write during the interrupted validation", () => {
     const direct = signal(0);
     const source = signal(false);
     const failure = new Error("leaf");
@@ -133,12 +135,16 @@ describe("Interrupted validation representation", () => {
       }
       return 0;
     });
-    const root = computed(() => read(direct) + compute(leaf));
+    let runs = 0;
+    const root = computed(() => (runs++, read(direct) + compute(leaf)));
     expect(compute(root)).toBe(0);
     set(source, true);
     expect(() => compute(root)).toThrow(failure);
-    expect((root as unknown as Node).flags).toBe(Flag.Dirty);
+    // Not DIRTY: only the walk may decide that root runs (D1).
+    expect((root as unknown as Node).flags & Flag.Pending).toBe(Flag.Unverified);
     set(source, false);
+    // The walk finds the write in its place.
     expect(compute(root)).toBe(1);
+    expect(runs).toBe(2);
   });
 });

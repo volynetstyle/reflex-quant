@@ -35,6 +35,26 @@ it("a mark made during a validation is not discharged by a source that validatio
   expect(compute(n)).toBe(20);
 });
 
+it("a source marked while the cause resolves does not become the walk's next cause (D6)", () => {
+  const s = signal(0);
+  const y = signal(0);
+  const q = computed(() => read(y));
+  // The cause: its run writes y, which marks n through q, and keeps its value.
+  const p = computed(() => {
+    if (read(s) === 1) set(y, 1);
+    return 0;
+  });
+  const pad = signal(0);
+  const last = signal(0);
+  const n = computed(() => compute(q) * 10 + compute(p) + read(pad) + read(last));
+  expect(compute(n)).toBe(0);
+  set(s, 1);
+  // The walk has passed q. Past pad it asks for the cause again: that is q's
+  // edge now, and following it would go back in read order.
+  expect(compute(n)).toBe(0);
+  expect(compute(n)).toBe(10);
+});
+
 it("an in-pass obligation survives a source that resolves unchanged (P5)", () => {
   const s = signal(3);
   const c0 = computed(() => read(s) % 3);

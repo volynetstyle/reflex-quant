@@ -1,0 +1,14 @@
+{
+  "name": "failure-matrix",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node matrix.mjs"
+  },
+  "dependencies": {
+    "@preact/signals-core": "1.15.0",
+    "@vue/reactivity": "3.6.0-rc.20",
+    "alien-signals": "3.2.1",
+    "reflex-quant": "1.5.1"
+  }
+}

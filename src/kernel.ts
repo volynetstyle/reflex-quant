@@ -141,12 +141,18 @@ export function write(s: Node, value: unknown): boolean {
         wake(n);
       }
     } else {
-      // Versions decide for a running computed as well. There the write is an
-      // obligation of its own (P5) that no marked cause covers.
+      // The only cause: every source read before `s` is settled, so the walk
+      // could only find `s` changed, and is skipped (O2). Beside a marked
+      // source or behind an interrupted validation the read order decides
+      // (D1). While n runs, it may not have read `s` yet: versions decide,
+      // and the write is an obligation of its own (P5) that no marked cause
+      // covers. A run already due stays due.
       n.flags =
-        (f & Flag.Busy) === 0
-          ? f | Flag.Stale | Flag.Dirty
-          : f | Flag.Stale | Flag.Uncertified;
+        (f & (Flag.Pending | Flag.Busy)) === 0
+          ? f | Flag.Written
+          : (f & Flag.Dirty) === 0
+            ? f | Flag.Unproved
+            : f | Flag.Stale;
 
       if ((f & Flag.Stale) === 0) {
         const subs = n.firstSub;
@@ -223,9 +229,17 @@ function mark(first: Edge): void {
           e = subs;
           continue;
         }
-      } else if ((f & Flag.Uncertified) === 0 && n.witness !== e) {
-        // A second cause: the first no longer certifies (see `advance`).
-        n.flags = f | Flag.Uncertified;
+      } else {
+        const due = f & Flag.ByWrite;
+
+        if (due === 0) {
+          // A second cause: the first no longer certifies (see `advance`).
+          if (n.witness !== e) n.flags = f | Flag.Uncertified;
+        } else if (due === Flag.ByWrite) {
+          // The write is no longer the only cause: this source may come
+          // before it, so the walk decides (D1).
+          n.flags = f & ~Flag.Dirty;
+        }
       }
       e = e.nextSub;
     }
@@ -464,8 +478,9 @@ function verify(root: Node, f: Flags): void {
 
 /**
  * An interrupted validation of `n` (D8): reopen its path to a later push,
- * with no cause to start from. A direct write during the validation or a
- * failed execution can already have established DIRTY.
+ * with no cause to start from. The run a failed execution owes stays owed
+ * (F4). A direct write during the validation owes none yet: the source that
+ * failed may come first in read order, so the next walk decides (D1).
  */
 function reopen(n: Node): void {
   const w = n.witness;
@@ -473,7 +488,10 @@ function reopen(n: Node): void {
   if (w !== null && w.to === n) n.witness = null;
 
   const flags = n.flags & ~(Flag.Validate | Flag.Checking);
-  n.flags = (flags & Flag.Dirty) === 0 ? flags | Flag.Unverified : flags;
+  n.flags =
+    (flags & Flag.ByWrite) === Flag.Dirty
+      ? flags
+      : (flags & ~Flag.Dirty) | Flag.Unverified;
 }
 
 /**
@@ -692,6 +710,10 @@ const tentative = new WeakMap<Node, Edge[]>();
  * what this run has read, never at the rest of the list.
  */
 function fail(n: Node, base: number, last: Edge | null): void {
+  // Owed by the failure (F1), whatever was written during the run. On a
+  // watcher the bit is AUTO.
+  if ((n.flags & Flag.Watch) === 0) n.flags &= ~Flag.Uncertified;
+
   if ((n.flags & Flag.Indexed) !== 0) unindex(n, base);
 
   if (n.fn === null) return detach(n);

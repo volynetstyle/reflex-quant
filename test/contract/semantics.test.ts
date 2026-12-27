@@ -826,6 +826,198 @@ describe.runIf(dev)("C1 evaluation in progress (development build)", () => {
   });
 });
 
+describe("D1 sources decide in read order", () => {
+  /**
+   * `n` reads `bad`, catching its error, and then x, the signal itself or a
+   * computed of it. bad throws while s = 1.
+   */
+  const program = ({ through = false, watched = false } = {}) => {
+    const s = signal(0);
+    const x = signal(0);
+    const again = signal(0);
+    const log: string[] = [];
+    let inside: (() => void) | null = null;
+    let broken = false;
+    const bad = computed(() => {
+      log.push("bad");
+      if (read(s) === 1) throw new Error("bad");
+      return 0;
+    });
+    const via = computed(() => read(x));
+    const body = () => {
+      log.push("n");
+      read(again);
+      let head: unknown;
+      try {
+        head = compute(bad);
+      } catch {
+        head = "caught";
+      }
+      const tail = through ? compute(via) : read(x);
+      inside?.();
+      if (broken) throw new Error("n");
+      return `${head}:${tail}`;
+    };
+    let seen: string | null = null;
+    const n = computed(body);
+    if (watched) effect(() => void (seen = body()));
+    else compute(n);
+    log.length = 0;
+    return {
+      s,
+      x,
+      via,
+      log,
+      /** Reruns n's body with `act` at its end. */
+      rerun(act: () => void) {
+        inside = () => {
+          inside = null;
+          act();
+        };
+        set(again, read(again) + 1);
+        if (!watched) compute(n);
+      },
+      breaks: (value: boolean) => void (broken = value),
+      ask: () => (watched ? seen : compute(n)),
+    };
+  };
+
+  // The ways x can have changed. They differ in what a kernel knows before it
+  // walks: a push told it, a version shows it, or nobody has looked yet. The
+  // contract has one answer.
+  const ways: [string, boolean, (p: ReturnType<typeof program>) => void][] = [
+    ["a signal written after n's run", false, ({ x }) => set(x, 1)],
+    ["a signal written twice", false, ({ x }) => (set(x, 2), set(x, 1))],
+    ["a signal written during n's run", false, ({ x, rerun }) => rerun(() => set(x, 1))],
+    ["a computed another reader has resolved", true, ({ x, via }) => (set(x, 1), void compute(via))],
+    ["a computed nobody has resolved", true, ({ x }) => set(x, 1)],
+  ];
+
+  it.each(ways)("an earlier source that throws is the answer: x is %s", (way, through, change) => {
+    for (const first of ["x", "bad"]) {
+      // A run of n while bad throws would catch the error and drop bad (F2).
+      if (first === "bad" && way.includes("during")) continue;
+      const p = program({ through });
+      if (first === "x") change(p);
+      set(p.s, 1);
+      if (first === "bad") change(p);
+      p.log.length = 0;
+      // Asked twice: what one demand leaves behind does not change the next.
+      expect(p.ask).toThrow("bad");
+      expect(p.ask).toThrow("bad");
+      expect(p.log).toEqual(["bad", "bad"]);
+      set(p.s, 0);
+      expect(p.ask()).toBe("0:1");
+    }
+  });
+
+  it("a watcher answers alike (P4, D7)", () => {
+    for (const through of [false, true]) {
+      const p = program({ through, watched: true });
+      expect(() =>
+        batch(() => {
+          set(p.x, 1);
+          set(p.s, 1);
+        }),
+      ).toThrow("bad");
+      expect(p.log).toEqual(["bad"]);
+      set(p.s, 0);
+      expect(p.ask()).toBe("0:1");
+    }
+  });
+
+  it("an earlier source that resolves unchanged runs before n, not inside it", () => {
+    const p = program();
+    set(p.x, 1);
+    set(p.s, 2);
+    expect(p.ask()).toBe("0:1");
+    expect(p.log).toEqual(["bad", "n"]);
+  });
+
+  it("a run a failure owes needs no validation, whatever was written since (F1, D2)", () => {
+    const p = program();
+    // n runs because of a write, and that run fails.
+    set(p.x, 1);
+    p.breaks(true);
+    expect(p.ask).toThrow("n");
+    p.breaks(false);
+    set(p.x, 2);
+    set(p.s, 1);
+    p.log.length = 0;
+    expect(p.ask()).toBe("caught:2");
+    expect(p.log).toEqual(["n", "bad"]);
+  });
+
+  it("a write during an interrupted validation does not owe a run (D8)", () => {
+    const s = signal(0);
+    const x = signal(0);
+    let next = 0;
+    const bad = computed(() => {
+      if (read(s) === 0) return 0;
+      // Not `read(x) + 1`: that would mark n through bad as well.
+      set(x, ++next);
+      throw new Error("bad");
+    });
+    let runs = 0;
+    const n = computed(() => {
+      runs++;
+      try {
+        compute(bad);
+      } catch {
+        return -1;
+      }
+      return read(x);
+    });
+    expect(compute(n)).toBe(0);
+    set(s, 1);
+    for (let i = 0; i < 3; i++) expect(() => compute(n)).toThrow("bad");
+    expect(runs).toBe(1);
+  });
+
+  it("a write after an interrupted validation does not decide either (D8)", () => {
+    const p = program();
+    set(p.s, 1);
+    expect(p.ask).toThrow("bad");
+    set(p.x, 1);
+    expect(p.ask).toThrow("bad");
+    expect(p.log).toEqual(["bad", "bad"]);
+    set(p.s, 0);
+    expect(p.ask()).toBe("0:1");
+  });
+});
+
+describe("F2 a failed read is not an observation", () => {
+  // Existing behaviour, not a goal: research/OPEN.md, "Failure as an outcome".
+  it("a reader that caught a source's error is not told that the source recovered", () => {
+    const s = signal(1);
+    const other = signal(0);
+    const bad = computed(() => {
+      if (read(s) === 1) throw new Error("bad");
+      return "fine";
+    });
+    const body = () => {
+      read(other);
+      try {
+        return compute(bad);
+      } catch {
+        return "caught";
+      }
+    };
+    const n = computed(body);
+    const seen: string[] = [];
+    effect(() => void seen.push(body()));
+    expect(compute(n)).toBe("caught");
+    set(s, 0);
+    expect(compute(bad)).toBe("fine");
+    expect(compute(n)).toBe("caught");
+    expect(seen).toEqual(["caught"]);
+    // A source it did read makes it run, and then it reads bad again.
+    set(other, 1);
+    expect(compute(n)).toBe("fine");
+    expect(seen).toEqual(["caught", "fine"]);
+  });
+});
+
 describe("W3 disposal during validation", () => {
   /** `a` disposes `b` when s = 1, returning `change ? s : 0`; `b` reads `a` directly or through `m`, then `t`. */
   const program = (through: boolean, change: boolean) => {
@@ -935,23 +1127,50 @@ describe("W3 self-disposal in a computed's own execution", () => {
     expect(idle()).toBe(true);
   });
 
-  it("commits the same way when a callback the execution calls disposes it", () => {
-    // d is read inside c's execution and disposes c there, not c itself.
+  /** `d` disposes `c` when s = 1. `c` reads s and d, in the given order, and `outer` demands it. */
+  const disposedByItsSource = (order: "s first" | "d first") => {
     const s = signal(0);
+    const log: string[] = [];
     const h: { c?: Computed<number> } = {};
     const d = computed(() => {
+      log.push("d");
       if (read(s) === 1) dispose(h.c!);
       return 0;
     });
-    const c = (h.c = computed(() => compute(d) + read(s) * 10));
+    const c = (h.c = computed(() => {
+      log.push("c");
+      return order === "s first" ? read(s) * 10 + compute(d) : compute(d) + read(s) * 10;
+    }));
     const outer = computed(() => compute(c) + 1);
     expect(compute(outer)).toBe(1);
+    log.length = 0;
     set(s, 1);
+    return { s, c, outer, log };
+  };
+
+  it("commits the same way when a callback the execution calls disposes it", () => {
+    // s decides that c runs (D1), so d runs, and disposes c, inside c's execution.
+    const { s, c, outer, log } = disposedByItsSource("s first");
     expect(compute(outer)).toBe(11);
+    expect(log).toEqual(["c", "d"]);
     set(s, 2);
     expect(compute(outer)).toBe(11);
     expect(compute(c)).toBe(10);
     expect(n(c).firstDep).toBe(null);
+  });
+
+  it("never executes again when a source its validation resolves first disposes it", () => {
+    // d comes first in read order, so it is resolved before s can decide
+    // (D1): c is disposed while it is validated, and keeps what it committed.
+    const { s, c, outer, log } = disposedByItsSource("d first");
+    expect(compute(outer)).toBe(1);
+    expect(log).toEqual(["d"]);
+    set(s, 2);
+    expect(compute(outer)).toBe(1);
+    expect(compute(c)).toBe(0);
+    expect(log).toEqual(["d"]);
+    expect(n(c).firstDep).toBe(null);
+    expect(idle()).toBe(true);
   });
 
   it("a watcher reading the computed sees the disposing execution's value", () => {

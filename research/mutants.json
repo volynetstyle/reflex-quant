@@ -142,6 +142,66 @@
     ]
   },
   {
+    "id": "write-beside-mark",
+    "mechanism": "D1: beside a marked source a write does not decide; the read order does",
+    "killed": true,
+    "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > never executes again when a source its validation resolves first disposes it"
+    ]
+  },
+  {
+    "id": "mark-beside-write",
+    "mechanism": "D1: a marked source takes back the DIRTY of a write that came first",
+    "killed": true,
+    "failed": [
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written after n's run",
+      "semantics.test.ts > an earlier source that throws is the answer: x is a signal written twice",
+      "semantics.test.ts > an earlier source that resolves unchanged runs before n, not inside it"
+    ]
+  },
+  {
+    "id": "write-after-interrupt",
+    "mechanism": "D1, D8: behind an interrupted validation a write does not decide",
+    "killed": true,
+    "failed": [
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > a write after an interrupted validation does not decide either (D8)",
+      "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)"
+    ]
+  },
+  {
+    "id": "write-in-interrupt",
+    "mechanism": "D1, D8: a write during a validation that is then interrupted owes no run",
+    "killed": true,
+    "failed": [
+      "semantics.test.ts > a write during an interrupted validation does not owe a run (D8)",
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation"
+    ]
+  },
+  {
+    "id": "failure-as-write",
+    "mechanism": "F1, D2: a run a failure owes is not taken back by a later mark, as a write's DIRTY is",
+    "killed": true,
+    "failed": [
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
+      "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "read-order.test.ts > bodies that read, fail and catch",
+      "read-order.test.ts > bodies that also write and dispose",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "semantics.test.ts > a run a failure owes needs no validation, whatever was written since (F1, D2)",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec"
+    ]
+  },
+  {
     "id": "no-woken",
     "mechanism": "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
     "killed": true,

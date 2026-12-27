@@ -15,6 +15,8 @@ Nothing outside this contract defines correctness: not explanatory documents, no
 
 P5, F5, W5 and W6 lie outside the executable spec: its program language has no write inside a computation, no batch, and creating a watcher there runs nothing. `test/contract/semantics.test.ts` executes them through the public API. D7 additionally describes automatic watcher delivery, which that spec leaves to its caller. `test/witness/watcher-validation.test.ts` executes D7 through the public API.
 
+L1–L3 lie outside it as well: the spec compares values, errors and effect events, not the runs of computeds. `test/contract/demand.test.ts` executes them through the public API against a model that predicts each run from what the program read (`test/support/demand.ts`).
+
 `test/witness/failure-boundary.test.ts` exercises D8 in the demand-based model and T3 for a caught exception in an enclosing callback. `test/witness/interrupted-validation.test.ts` exercises D8 through the public API.
 
 Graph and tracking
@@ -28,6 +30,16 @@ Change and propagation
 - **P3 glitch freedom.** Propagation of an established change exposes no partially propagated graph state, and executes each node at most once per wave. A synchronous write that user code performs during an execution or a validation is a new causal change, not part of the pass in progress: the pass keeps what it has already observed (D6). It sees the write only through a source it reaches afterwards; otherwise the write is observed by the work it makes owed (P5, F4).
 - **P4 validate is not execute.** A live watcher delivery validates its whole committed source set before rerun cleanup or execution.
 - **P5 in-pass invalidation.** Once a computation has observed a source in an execution, a later committed change to that source leaves it owing another execution; rereading the source in the same execution does not discharge the obligation.
+
+Demand
+
+Running a body is observable: it can have effects of its own, throw, write, or change the graph. Which bodies run is therefore part of the contract, not only the values they return.
+
+- **L1 origin of demand.** A computed runs only to answer a demand on it. A demand starts in what the program does: a read, or a delivery this contract requires of a live watcher. It is passed on only by the validation or the run that answers it.
+- **L2 no speculation.** The runtime makes no demand of its own. Creating a computed, writing one of its sources, and the chance that its value will be needed are not demands. A demand on a computed whose committed result still stands runs nothing (P2).
+- **L3 conditional demand.** If a source is needed only depending on how an earlier one resolves, the earlier one is resolved first. A validation demands its committed sources one at a time, in read order, and only while it is undecided. A computed's is decided by its first changed source (D1) or a failure (D8), a watcher's only by a failure (D7) or its disposal (W3). Sources after that point get no demand from it.
+
+L1–L3 leave one choice open: the order in which different watchers are delivered.
 
 Failure
 
@@ -69,7 +81,7 @@ A program that breaks a precondition is erroneous, and no invariant covers it. T
 
 ### Contract decisions
 
-- **D1 existential validation.** Computed validation stops at the first changed committed source, in read order, and executes: if an earlier source changed and a later one now throws, the computed executes rather than throwing from validation. The provenance spec validates the whole frontier and throws (research/REPORT.md).
+- **D1 existential validation.** Computed validation stops at the first changed committed source, in read order, and executes: if an earlier source changed and a later one now throws, the computed executes rather than throwing from validation. The order holds for every source, however it changed and whatever the runtime already knows about it: a later change, a direct write included, decides only once every source read before it has resolved unchanged. If one of those throws first, its error answers the demand and the computed does not execute; the change stays owed (P5, F4) and decides on a demand that reaches it. Only a first run and the run after a failed one skip the validation (F1, D2). The provenance spec validates the whole frontier and throws (research/REPORT.md).
 - **D2 failed computed re-entry.** A failed computed executes on its next demand without validating its old frontier first, even if that frontier now throws (F1). The provenance spec validates the old frontier first (research/REPORT.md).
 - **D6 in-pass invalidation.** A relation keeps the version of its source's first successful observation in an execution, and an execution is validated as of its start (P5). A validation follows the same rule in D1 order: each committed source is judged when the walk reaches it. A write a callback makes during the validation does not reopen a source the walk has already passed; the next demand observes that change (P3). A source the walk reaches after the write is judged at its version then, so the write can make the demand in progress execute. `test/contract/semantics.test.ts` ("a write during validation is a new change") executes the first case and `test/witness/evidence-lifetime.test.ts` ("a write during the resolution of a cause outlives the cause's proof") the second. The provenance spec refreshes the version on every reread and stamps its validation after the execution, so a change an execution makes to a source it already observed is never seen (research/REPORT.md).
 - **D7 failed watcher validation is a barrier.** Failed validation aborts that delivery before rerun lifecycle begins (P4). Invalidations already coalesced into it remain pending and create no independent retry obligation. A later delivered invalidation of a live watcher retries the full committed source set, using the latest states of pending branches and preserving any established execution obligation (F4). The barrier alone schedules no further attempt. F1 continues to require execution of a failed computed on its next demand.

@@ -97,9 +97,9 @@ import "../styles/incident.css";
   <p class="note">One model, one machine (Node 25.2.0, Quant 1.1.2), each port one reasonable way to write it. This is a probe of semantics and stack behaviour, not a ranking; the timings are in the folder's README.</p>
 
   <h2>After an error</h2>
-  <p>A computed throws once, because someone mistyped a price. Then the price is corrected. In alien-signals 3.2.1 an effect that was waiting for that computed is not run again, whatever is written later. A direct read throws the first time and returns the old value after that.</p>
+  <p>A computed throws once, because someone mistyped a price. Then the price is corrected. In alien-signals 3.2.1 the first effect to run into the error is not run again, whatever is written later; each further error takes out one more. A direct read throws the first time and returns the old value after that.</p>
   <Typo />
-  <p>Quant keeps the failed computation subscribed and runs it again on the next change or read (<a href={`${BLOB}/CONTRACT.md`}>F1, F4</a>). Preact Signals recovers here too.</p>
+  <p>Quant keeps the failed computation subscribed and runs it again on the next change or read (<a href={`${BLOB}/CONTRACT.md`}>F1, F4</a>). Preact Signals recovers here too. The checks run from <a href={`${REPO}/tree/main/bench/failure-matrix`}>bench/failure-matrix</a>.</p>
 
   <h2>Where alien-signals is faster</h2>
   <p>With many effects that each do very little. Waking 1,000 effects from one signal (<code>fan-out.effects-1000</code>) costs Quant {x("fan-out.effects-1000", "alien")} of alien-signals' time, and creating and disposing 100 of them (<code>lifecycle.mount-100</code>) {x("lifecycle.mount-100", "alien")}. On the other {AGG.n - 2} scenarios of this run Quant is ahead, and the gap grows as a program looks more like a graph: shared nodes, fan-in, changing read order.</p>
@@ -113,14 +113,14 @@ import "../styles/incident.css";
   <p>Per-scenario chart and method: <a href={href("/benchmarks/")}>benchmarks</a>.</p>
 
   <h2>What Quant leaves out on purpose</h2>
-  <p><code>effectScope</code>, nested-effect ownership and manual invalidation are real answers to real problems: who owns a group of effects, and how to tell the graph that a mutable container changed. They are answers to different questions from the one Quant asks. Its rule for admitting a mechanism is a named obligation and a minimal program that violates it without the mechanism. "Another runtime has it" is explicitly not a reason. So Quant has <code>dispose</code> for one node and no notion of a scope; ownership is left to the framework above it.</p>
-  <p>That is a cost if you want those features in the box, and the reason the runtime is small if you do not.</p>
+  <p><code>effectScope</code>, nested-effect ownership and manual invalidation are real answers to real problems: who owns a group of effects, and how to tell the graph that a mutable container changed. They are answers to different questions from the one Quant asks. Its rule for admitting a mechanism is a named obligation and a minimal program that violates it without the mechanism. "Another runtime has it" is explicitly not a reason. So Quant has <code>dispose</code> for one node, and ownership is built above the kernel, by the framework or in user code, without a scope primitive.</p>
+  <p>If you want a ready-made <code>effectScope()</code> in the library itself, alien-signals ships one and Quant does not.</p>
 
   <h2>What Quant writes down</h2>
   <p>What a computed depends on after it throws. Whether A → B → A is a change. What happens to a computation whose source is written while it runs. Whether an obligation to run survives a failure. Quant answers each of these in its <a href={`${BLOB}/CONTRACT.md`}>contract</a>, executes the answers against a specification on over 140,000 programs, and removes each mechanism in turn to check that a test notices. Apart from the cases shown above, this page makes no claim about how alien-signals behaves there.</p>
 
   <h2>When to choose which</h2>
-  <p>Choose alien-signals if you want effect scopes in the library, a large user base, or the cheapest way to create and wake a great many effects. Choose Reflex Quant if your graphs reorder and share, if you want behaviour under failure written down, or if you want a runtime small enough to read in an afternoon and argue with.</p>
+  <p>Choose alien-signals if you want a large user base, a longer production record, or the cheapest way to create and wake a great many effects. Choose Reflex Quant if your graphs reorder and share, if you want behaviour under failure written down, or if you want a runtime small enough to read in an afternoon and argue with.</p>
 
   <h2>Try Quant</h2>
   <Install />
