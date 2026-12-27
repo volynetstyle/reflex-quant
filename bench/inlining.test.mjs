@@ -18,15 +18,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { bundle as bundled } from "../scripts/bundle.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const require = createRequire(path.join(root, "package.json"));
-const esbuild = require("esbuild");
 // QUANT_SRC=<dir> measures another source tree (as in vitest.config.ts).
 const src = process.env.QUANT_SRC
   ? path.resolve(process.env.QUANT_SRC)
@@ -106,9 +104,8 @@ async function traced(use, program = driver) {
   try {
     const bundle = path.join(dir, "quant.mjs");
     // The benchmark build, with names kept so V8 can be asked about verify.
-    await esbuild.build({
+    await bundled({
       entryPoints: [path.join(src, "index.ts")],
-      bundle: true,
       format: "esm",
       platform: "neutral",
       minifySyntax: true,

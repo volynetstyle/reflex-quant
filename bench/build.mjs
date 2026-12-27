@@ -16,6 +16,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { bundler } from "./bundler.mjs";
 import { sha256 } from "./protocol.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -30,12 +31,12 @@ const alienEntry = require.resolve("alien-signals");
 const alienEsm = path.join(alienEntry.slice(0, alienEntry.lastIndexOf(path.sep + "alien-signals" + path.sep)), "alien-signals/esm");
 const alienVersion = JSON.parse(readFileSync(path.join(alienEsm, "../package.json"), "utf8")).version;
 
-async function bundle(name, entry, { stats = false, alias = {}, readable = false, plugins = [] } = {}) {
+// The other runtimes are bundled like Quant: what helps the engine helps them.
+async function bundle(name, entry, { stats = false, alias = {}, readable = false, plugins = [], checkout = root } = {}) {
   const dir = path.join(out, name);
   mkdirSync(dir, { recursive: true });
-  await esbuild.build({
+  await (await bundler(checkout))({
     entryPoints: [entry],
-    bundle: true,
     format: "esm",
     platform: "neutral",
     minifySyntax: true,
@@ -82,8 +83,8 @@ if (args.length !== 0) {
       });
     },
   };
-  await bundle("quant-main", quantAdapter, { plugins: [sources] });
-  await bundle("quant-main-readable", quantAdapter, { readable: true, plugins: [sources] });
+  await bundle("quant-main", quantAdapter, { plugins: [sources], checkout: main });
+  await bundle("quant-main-readable", quantAdapter, { readable: true, plugins: [sources], checkout: main });
   manifest.quant.commit = revision(root);
   manifest["quant-main"] = { commit: revision(main), version: JSON.parse(readFileSync(path.join(main, "package.json"), "utf8")).version, dirty: dirty(main, ["src"]), minifier: `esbuild ${esbuild.version}` };
 }

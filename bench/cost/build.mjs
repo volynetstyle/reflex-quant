@@ -15,12 +15,11 @@
 // dropped first, and each `find` must occur exactly once. Source copies stay
 // in .cache/cost/src/<id> (QUANT_SRC=<dir> runs the test suite against one).
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
+import { bundle as bundled } from "../../scripts/bundle.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const out = path.join(root, ".cache/cost");
-const esbuild = createRequire(path.join(root, "package.json"))("esbuild");
 const F = "graph.ts";
 const T = "kernel.ts";
 const K = "kernel.ts";
@@ -108,9 +107,8 @@ export const reorderVariants = {
 async function bundle(name, entry, plugins = [], stats = false) {
   const dir = path.join(out, name);
   mkdirSync(dir, { recursive: true });
-  await esbuild.build({
+  await bundled({
     entryPoints: [entry],
-    bundle: true,
     format: "esm",
     platform: "neutral",
     minify: true,
