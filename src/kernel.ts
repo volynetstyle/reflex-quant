@@ -184,9 +184,14 @@ function expire(n: Node): void {
     if (e.ver >= 0) e.ver = Seen.Expired | (e.ver & Seen.New);
 }
 
-/** Mark everything below the subscriber list `first` STALE, depth first. */
+/**
+ * Mark everything below the subscriber list `first` STALE, depth first. No
+ * user code runs in it, so nobody sees the stack in between: its top stays in
+ * a local, and what stands above `top` is null again at the end.
+ */
 function mark(first: Edge): void {
   const base = top;
+  let at = base;
   let e: Edge | null = first;
 
   for (;;) {
@@ -225,7 +230,7 @@ function mark(first: Edge): void {
         if (subs !== null) {
           const next = e.nextSub;
 
-          if (next !== null) stack[top++] = next;
+          if (next !== null) stack[at++] = next;
 
           e = subs;
           continue;
@@ -237,13 +242,13 @@ function mark(first: Edge): void {
       e = e.nextSub;
     }
 
-    if (top === base) {
+    if (at === base) {
       trim();
       return;
     }
 
-    e = stack[--top] as Edge;
-    stack[top] = null;
+    e = stack[--at] as Edge;
+    stack[at] = null;
   }
 }
 
