@@ -1,6 +1,7 @@
 // The causal certificate, on a fan of sensors under one alarm. `visits` replays `verify` and
 // `advance` of src/kernel.ts on the runtime's own nodes, just before a demand, and lists the edges
 // the validation will look at. site/scripts/validate-anatomy.mjs compares it with the kernel's counter.
+import { observed, version } from "./kernel-view.ts";
 interface QEdge { from: QNode; to: QNode; ver: number; nextDep: QEdge | null }
 interface QNode { flags: number; ver: number; firstDep: QEdge | null; witness: QEdge | null }
 const STALE = 1, DIRTY = 2, UNVERIFIED = 8, AMBIGUOUS = 64, PENDING = STALE | DIRTY | UNVERIFIED;
@@ -13,7 +14,7 @@ export function visits(n: QNode): number[] {
   for (let e = n.firstDep; e; e = e.nextDep) edges.push(e);
   const at = new Map(edges.map((e, k) => [e, k]));
   const fresh = new Set<QEdge>();                       // pending sources this walk has already run
-  const settled = (e: QEdge) => fresh.has(e) || ((e.from.flags & PENDING) === 0 && e.from.ver === e.ver);
+  const settled = (e: QEdge) => fresh.has(e) || ((e.from.flags & PENDING) === 0 && version(e.from) === observed(e));
   const out: number[] = [];
   for (let e: QEdge | null = edges[0] ?? null; e;) {
     out.push(at.get(e)!);

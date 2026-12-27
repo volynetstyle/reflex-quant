@@ -1,6 +1,6 @@
 // The tracking lab's engine: it runs real reflex-quant and records, read by read, what the kernel
 // did to a consumer's dependency list. A public handle is the graph node itself (src/index.ts), so
-// the recorder reads the runtime's own fields (firstDep, nextDep, firstSub, witness, ver, gen). They
+// the recorder reads the runtime's own fields (firstDep, nextDep, firstSub, witness, ver). They
 // are not an API: this file follows the kernel of the version the site ships, and
 // site/scripts/validate-tracking.mjs checks it against the kernel's research counters.
 //
@@ -9,6 +9,8 @@
 // It changes nothing. The recorder brings a computed source up to date with `peek` first, so the
 // state it explains is the state the read's tracking half sees.
 
+import { observed, tentative, version } from "./kernel-view.ts";
+
 /** A node's slot: its witness while that is an outward edge (an indexing reader's). */
 function slotOf(n: QNode): QEdge | null {
   const w = n.witness;
@@ -16,15 +18,15 @@ function slotOf(n: QNode): QEdge | null {
 }
 
 /** The kernel's constants (src/graph.ts). */
-export const UNREAD = -1, SKIPPED = -2, SCAN = 8, TAIL = 2, MASK = 0x3fffffff;
+export const UNREAD = -1, SKIPPED = -2, SCAN = 8, TAIL = 2;
 
 export interface QEdge {
-  from: QNode; to: QNode; ver: number; gen: number;
+  from: QNode; to: QNode; ver: number; gen?: number;
   prevDep: QEdge | null; nextDep: QEdge | null; prevSub: QEdge | null; nextSub: QEdge | null;
 }
 export interface QNode {
   flags: number; value: unknown; ver: number; fn: unknown;
-  firstDep: QEdge | null; lastDep: QEdge | null; firstSub: QEdge | null; witness: QEdge | null; gen: number;
+  firstDep: QEdge | null; lastDep: QEdge | null; firstSub: QEdge | null; witness: QEdge | null; gen?: number;
 }
 
 /** What a read did to the list. */
@@ -87,7 +89,7 @@ function miss(c: QNode, s: QNode, last: QEdge | null, next: QEdge | null): Step 
   const first = s.firstSub;
   if (first === null) return step("new", "nobody", { links: 1 });
   if (alien(first, c)) return step("new", "others", { links: 1 });
-  if (next !== null && next.ver === UNREAD) return settle(c, s, next, pair(first, c), { lookups: 1 }, "marked");
+  if (next !== null && observed(next) === UNREAD) return settle(c, s, next, pair(first, c), { lookups: 1 }, "marked");
   if (next !== null) {
     let e = next.nextDep;
     if (e !== null && e.from === s) return skip(next, "one-past", 1);
@@ -112,7 +114,7 @@ function near(c: QNode, s: QNode, last: QEdge | null, next: QEdge | null, first:
   if (p !== null && p.from === s) return step("repeat", "behind", { dups: 1 }, { at });
   if (e === null && p === null) return step("new", "ends", { links: 1 });
   const found = pair(first, c);
-  if (next !== null && found.edge?.ver === SKIPPED)
+  if (next !== null && found.edge && observed(found.edge) === SKIPPED)
     return step("move", "subs", { lookups: 1, moves: 1 }, { at: found.at });
   let counters: Step["counters"] = { lookups: 1 }, more: Partial<Step> = {}, unread: Set<QEdge> | undefined;
   if (found.edge && next !== null) {
@@ -133,7 +135,7 @@ function near(c: QNode, s: QNode, last: QEdge | null, next: QEdge | null, first:
 
 /** A skip: the first time the edge under the cursor is marked, the second time it goes to the end. */
 function skip(next: QEdge, proof: Proof, at: number): Step {
-  return step(next.ver === SKIPPED ? "defer" : "skip", proof, { scans: 1 }, { at, over: next });
+  return step(observed(next) === SKIPPED ? "defer" : "skip", proof, { scans: 1 }, { at, over: next });
 }
 
 /** The answer of a lookup through the source's subscribers. */
@@ -164,7 +166,7 @@ function suffix(next: QEdge) {
 }
 
 function take(e: QEdge, counters: Step["counters"], proof: Proof, more: Partial<Step>, unread?: Set<QEdge>): Step {
-  if (e.ver !== UNREAD && !unread?.has(e)) return step("repeat", proof, add(counters, { dups: 1 }), more);
+  if (observed(e) !== UNREAD && !unread?.has(e)) return step("repeat", proof, add(counters, { dups: 1 }), more);
   return step("move", proof, add(counters, { moves: 1 }), more);
 }
 
@@ -215,7 +217,7 @@ export interface EdgeView {
   /** The edge sits in its source's slot (an indexed pass). */
   slot: boolean;
 }
-export interface ListView { name: string; edges: EdgeView[]; /** Cursor position while its pass runs; null when idle. */ cursor: number | null; gen: number }
+export interface ListView { name: string; edges: EdgeView[]; /** Cursor position while its pass runs; null when idle. */ cursor: number | null }
 export interface SourceView { name: string; ver: number; subs: string[]; slot: { owner: string; id: number } | null }
 export interface Snapshot { lists: ListView[]; sources: SourceView[] }
 
@@ -263,31 +265,30 @@ export function record(api: Api, opts: RecordOptions, build: (lab: Lab) => LabSt
   const snapshot = (): Snapshot => {
     const lists = opts.lists.map((n) => {
       const c = byName.get(n);
-      if (!c) return { name: n, edges: [], cursor: null, gen: 0 };
+      if (!c) return { name: n, edges: [], cursor: null };
       const ctx = stack.find((x) => x.node === c);
       const cursor = ctx ? ctx.read.length : null;
-      const tentative = (c.gen + 1) & MASK;
       const edges: EdgeView[] = [];
       let k = 0;
       for (let e = c.firstDep; e !== null; e = e.nextDep, k++) {
         edges.push({
-          id: id(e), src: names.get(e.from) ?? "?", ver: e.ver, srcVer: e.from.ver,
+          id: id(e), src: names.get(e.from) ?? "?", ver: observed(e), srcVer: version(e.from),
           read: cursor !== null && k < cursor,
-          unread: e.ver === UNREAD, skipped: e.ver === SKIPPED,
+          unread: observed(e) === UNREAD, skipped: observed(e) === SKIPPED,
           // While a pass runs every edge it linked is new; after a failure they stay tentative.
-          tentative: e.gen === tentative, slot: slotOf(e.from) === e,
+          tentative: tentative(e, c), slot: slotOf(e.from) === e,
         });
       }
       const seenIds = seen.get(n) ?? new Map();
       for (const e of edges) seenIds.set(e.id, e.src);
       seen.set(n, seenIds);
-      return { name: n, edges, cursor, gen: c.gen };
+      return { name: n, edges, cursor };
     });
     const sources = (opts.sources ?? []).map((n) => {
       const s = byName.get(n)!;
       const subs: string[] = [];
       for (let e = s.firstSub; e !== null; e = e.nextSub) subs.push(names.get(e.to) ?? "?");
-      return { name: n, ver: s.ver, subs, slot: slotOf(s) ? { owner: names.get(slotOf(s)!.to) ?? "?", id: id(slotOf(s)!) } : null };
+      return { name: n, ver: version(s), subs, slot: slotOf(s) ? { owner: names.get(slotOf(s)!.to) ?? "?", id: id(slotOf(s)!) } : null };
     });
     return { lists, sources };
   };
