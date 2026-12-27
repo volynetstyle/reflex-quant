@@ -221,7 +221,8 @@ cursor). No cheaper certificate was found. Same status as G.
 
 **Since 1.6** there is one, because only a failure asks. A read stores a plain
 version, so a bit set at birth tells the edges a run has made from those it has
-found, and a failure moves them to a list that a success drops. The usual run
+found, and a failure tags them. A read writes over the tag, so the run after a
+failure holds the tagged edges on the work stack until it ends. The usual run
 writes nothing for it. See CONTRACT.md, "Implementation lemma for births".
 
 ### Similar changes searched

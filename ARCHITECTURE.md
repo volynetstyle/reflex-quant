@@ -72,9 +72,10 @@ kernel already tests at that point: `Indexed` shares one mask with what else a
 run may leave to do.
 
 - Nodes and edges retain graph relations, semantic state, observed versions
-  and committed/tentative evidence (the low bit of `Edge.ver` and, for a node
-  whose last run failed, the list of its tentative edges;
-  [lemma](CONTRACT.md#implementation-lemma-for-births)).
+  and committed/tentative evidence (the low bit of `Edge.ver` and, at rest, its
+  tag; [lemma](CONTRACT.md#implementation-lemma-for-births)). A read writes over
+  the tag, so a run after a failure holds the tagged edges on the shared work
+  stack. That is a fact of one run, and it ends with the run.
 - `Fell` says that a node's last run failed. No edge of a watcher tells whether
   a failed run left a committed computed pending, so the fact is kept.
 - `active` and `cursor` belong to one execution, and `cursor` is its first
@@ -93,8 +94,10 @@ run may leave to do.
   unread in the current execution, even after a failure or its source's
   version wrap.
   [Implementation lemma](CONTRACT.md#implementation-lemma-for-skipped)
-- The shared work stack stores an existing `Edge` for each suspended walk or
-  displaced slot. `edge.from` already identifies the displaced source.
+- The shared work stack stores an existing `Edge` for each suspended walk,
+  displaced slot or held tentative edge. `edge.from` already identifies the
+  displaced source, and `edge.to` tells a held edge of the running node from a
+  displaced slot, which belongs to another reader.
 
 These are implementation lemmas of the current construction, not a proof that
 every correct runtime must use this representation. `Edge.ver` carries an

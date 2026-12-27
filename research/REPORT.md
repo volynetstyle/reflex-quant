@@ -311,7 +311,7 @@ after its failure, the spec does.
 
 **Since 1.6** neither shape has `gen`: a node has 8 fields and an edge 7. The low
 bit of `edge.ver` says that the run which observed the version made the edge, and
-only a node whose last run failed has a list of its tentative edges. `cursor` is
+a failed run tags the edges that only failed runs have read. `cursor` is
 the first unread edge, no longer the last read one. INDEXED is a flag again,
 because the end of a run tests one mask for whatever it may leave to do (LOG
 "What 1.x takes from the kernel without versions"). The paragraphs below describe
@@ -370,10 +370,10 @@ feedback, grow-store and benchmark-sink deopts, none repeating.
   first observation (P5). A successful pass cuts the unread suffix.
 - **Failure:** nothing commits; the node is DIRTY; relations born since the
   last success are tentative: they wake but are not validated, and unread ones
-  from earlier failures are dropped. The failure that finds them puts them on a
-  list, and a success drops the list (CONTRACT.md, "Implementation lemma for
-  births"). A failed run looks at that list and at what it has read, never at the
-  rest of a wide reader. A failed watcher
+  from earlier failures are dropped. The failure that finds them tags them, and
+  the next run holds the tagged ones on the work stack while it reads
+  (CONTRACT.md, "Implementation lemma for births"). Failures look at what failed
+  runs have read, never at the rest of a wide reader. A failed watcher
   validates at its next delivery, whatever woke it (FELL, P4).
 - **Host:** a watcher runs as validate all committed sources → if owed,
   consume and run the cleanup untracked → execute. Deliveries run from a
@@ -449,7 +449,8 @@ recorded the work they save, not because they save none (LOG 30).
 | slot index + UNREAD marks | "random permutations of 64 shared sources: exact, no allocation, linear work" (`no-unread`) |
 | displaced-cell stack | "a nested indexed pass restores the outer pass's cells" (`no-displaced`: a duplicate relation) |
 | prune on success only | P5 (`cut-on-failure`) |
-| NEW and the list of tentative edges | P3 (`validate-tentative`), P4 (`keep-tentative`) |
+| NEW and the tags of tentative edges | P3 (`validate-tentative`), P4 (`keep-tentative`) |
+| a run after a failure holds the tentative edges, up to the last one | `test/witness/births.test.ts` (`not-held`, `all-last`, `held-as-slots`); "BARE: a failure looks at its reads …" (`held-past-last`) and "the edges a run holds after a failure leave the stack" (`held-after-success`, `held-after-disposal`, `no-trim-held`) in `test/structural/structure.test.ts` |
 | DIRTY after any failure | P9 (`idle-after-failure`) |
 | DIRTY after a failed validation | "after a failed validation the effect is re-delivered" (`validation-stale`) |
 | failed watcher stays STALE; host-side deduplication | historical fault `validation-history-dependence`, recovery language (`no-retry`); re-delivery test (`wake-guard`) |
@@ -465,7 +466,7 @@ recorded the work they save, not because they save none (LOG 30).
 | first error kept at a batch end and in a rollback (F5) | "a batch body's error survives a deferred watcher's error", "an inner batch's error passes through the outer batch end unchanged" (`batch-error-replaces`); "a failed effect() call reports its run's error, not its rollback's" (`rollback-error-replaces`) |
 | ring queue, shrunk at rest when four times too large (S8, LOG 48) | "a long drain holds O(queued watchers) slots, not O(deliveries)", "many watchers invalidating themselves stay within max(KEEP, 2W)" (the ring itself: a taken slot is free again); "a steady wave keeps its ring; a burst is given back by the next small drain" (`no-queue-shrink`) |
 | rollback of an `effect()` call that throws (W5) | "a failed first run leaves no live watcher and no relation", "a sibling's failure … rolls the new watcher back" (`construction-commits`) |
-| NEW is no part of the version and outlives a wrap; a success ends the list | `test/witness/births.test.ts` (`new-unmarked`, `new-is-a-change`, `expiry-loses-new`, `bare-kept`, `tentative-refreshed`) |
+| NEW is no part of the version and outlives a wrap; a success ends BARE | `test/witness/births.test.ts` (`new-unmarked`, `new-is-a-change`, `expiry-loses-new`, `bare-kept`, `tentative-refreshed`) |
 | the marks of a failed run hold for the next one (S3) | "a wide reader that fails early again and again costs what it reads, in whatever order" in `test/structural/structure.test.ts` (`mark-again`) |
 | a delivery after a failed run validates (FELL, P4) | `test/contract/failed-delivery.test.ts` (`fell-unchecked`) |
 | empty work stack releases oversized capacity at every producer exit | successful/failed validation, cold indexed runs, direct watchers and push without later demand (`no-trim`, placement ablations; LOG 40) |
@@ -478,7 +479,7 @@ recorded the work they save, not because they save none (LOG 30).
 | Class | Mechanisms |
 | --- | --- |
 | correctness | relation versions; read-ordered deps; uniqueness (index, UNREAD on an indexed or marked pass, displaced stack, repeat check); STALE/DIRTY; clear-before-pass; BUSY (cycles, deferred disposal); WATCH delivery |
-| failure semantics | prune on success only; NEW and the list of tentative relations; DIRTY after failure; STALE after failed validation (LOG 25); universal watcher validation (V3); first error kept at a batch end and in a rollback (F5, LOG 46) |
+| failure semantics | prune on success only; NEW and the tags of tentative relations; DIRTY after failure; STALE after failed validation (LOG 25); universal watcher validation (V3); first error kept at a batch end and in a rollback (F5, LOG 46) |
 | asymptotic | the slot index (exact O(1) per read after an O(d) walk, instead of Θ(d²) scans); iterative push and pull (depth not bounded by the stack); the empty work stack cut back to KEEP at producer exits, so retained memory does not follow the deepest walk ever (LOG 35, placement corrected in LOG 40); a ring queue that doubles only when full and is cut back at rest when four times too large, so host storage follows queued watchers, not deliveries (S8, LOG 45, LOG 48) |
 | resource correctness | sever detached intrusive pointers; keep the dependency cursor in execution context so disposed handles cannot root former dependencies through it (LOG 43, superseding LOG 39's final-detach reset) |
 | constant factor | DIRTY on direct writes (O2); WOKEN (no vacuous watcher validation); bounded scans before indexing (O1); the no-subscriber absence check; a marked pass finds pairs through subscribers instead of the slot index (LOG 28); `readSignal`; delivery on the STALE transition; no version compares once owed |
