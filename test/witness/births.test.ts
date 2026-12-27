@@ -5,7 +5,7 @@
 // and a success has nothing to do. Reads and other runs write over the bit, so
 // each witness starts after several numbers of runs.
 import { describe, expect, it } from "vitest";
-import { compute, batch, computed, dispose, effect, read, set, signal, type Signal } from "../../src/index";
+import { compute, batch, computed, dispose, effect, read, set, signal, type Computed, type Signal } from "../../src/index";
 import { CounterLimit } from "../../src/graph";
 import type { Node } from "../../src/graph";
 import { checkGraph, deps, resetStats, tentative } from "../support/graph";
@@ -141,6 +141,40 @@ function attempts(sources: readonly Signal<number>[]) {
 const range = (length: number) => Array.from({ length }, (_, i) => i);
 
 describe("a failure drops the edges only earlier failures have read (S5)", () => {
+  it("whatever the order of the attempts", () => {
+    const attempt = attempts(range(6).map((i) => signal(i)));
+    expect(attempt([0, 1, 2])).toEqual([0, 1, 2]);
+    expect(attempt([2, 0])).toEqual([2, 0]);
+    expect(attempt([3, 2, 1, 0])).toEqual([3, 2, 1, 0]);
+    expect(attempt([])).toEqual([]);
+    expect(attempt([5, 4])).toEqual([5, 4]);
+    expect(attempt([4, 5, 4])).toEqual([4, 5]);
+  });
+
+  it.each([false, true])("a node disposed in a run that throws keeps none of them (earlier failures: %s)", (failed) => {
+    const tick = signal(0);
+    const extra = signal(0);
+    const own: { c?: Computed<number> } = {};
+    const c = (own.c = computed((): number => {
+      if (read(tick) === 0) return 1;
+      read(extra);
+      if (read(tick) === 2) dispose(own.c!);
+      throw new Error("last");
+    }));
+    compute(c);
+    if (failed) {
+      set(tick, 1);
+      expect(() => compute(c)).toThrow("last");
+      expect(tentative(n(c))).toEqual([false, true]);
+    }
+    set(tick, 2);
+    expect(() => compute(c)).toThrow("last");
+    expect(deps(n(c))).toEqual([]);
+    expect([n(tick).firstSub, n(extra).firstSub]).toEqual([null, null]);
+    expect(compute(c)).toBe(1);
+    checkGraph([n(c), n(tick), n(extra)]);
+  });
+
   it("also one that this run has skipped", () => {
     const attempt = attempts(range(2).map((i) => signal(i)));
     expect(attempt([0, 1])).toEqual([0, 1]);
