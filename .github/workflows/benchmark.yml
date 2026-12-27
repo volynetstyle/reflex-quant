@@ -423,6 +423,13 @@ jobs:
       fail-fast: false
       matrix:
         family:
+          - near-w12
+          - near-w14
+          - near-w15
+          - near-w17
+          - near-w18
+          - near-w20
+          - near-w24
           - chain
           - chain-cutoff
           - frontier
