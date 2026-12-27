@@ -573,7 +573,6 @@ export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
 export function exec(n: Node): void {
   const prev = active;
   const prevCursor = cursor;
-  const base = top;
 
   if (__STATS__) stats.runs++;
   // Cleared before the run: a push during it marks the node again. In a
@@ -597,7 +596,7 @@ export function exec(n: Node): void {
     // so the flags are true before `fail` cleans up (truthful state).
     const f = n.flags;
     n.flags = (f & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
-    fail(n, base, last, (f & Flag.Fell) !== 0);
+    fail(n, last, (f & Flag.Fell) !== 0);
     throw error;
   }
   const last = cursor as Edge | null;
@@ -605,7 +604,7 @@ export function exec(n: Node): void {
   cursor = prevCursor;
   const f = n.flags;
 
-  if (last !== null && last.from.witness === last) unindex(n, base);
+  if (last !== null && last.from.witness === last) unindex(n);
 
   // The phase turns over: every edge this run leaves is committed (`Birth`).
   n.flags = (f & ~(Flag.Busy | Flag.Fell)) ^ Flag.Phase;
@@ -686,8 +685,8 @@ function disposed(n: Node, value: unknown): void {
  * failed as well (`again`): a success cuts every unread edge, and an edge this
  * run made stands among its reads.
  */
-function fail(n: Node, base: number, last: Edge | null, again: boolean): void {
-  if (last !== null && last.from.witness === last) unindex(n, base);
+function fail(n: Node, last: Edge | null, again: boolean): void {
+  if (last !== null && last.from.witness === last) unindex(n);
 
   if (n.fn === null) return detach(n);
 
@@ -751,9 +750,15 @@ function detach(n: Node): void {
 
 // ---------------------------------------------------------------- tracking
 
-/** Put every edge of `c` into its source's slot; mark the unread ones. */
+/**
+ * Put every edge of `c` into its source's slot; mark the unread ones. A null
+ * on the stack says where the cells it displaces begin: every other entry in
+ * use is an edge, so a run need not remember the place while its body runs.
+ */
 export function index(c: Node, next: Edge | null): void {
   if (__STATS__) stats.indexes++;
+
+  stack[top++] = null;
 
   let unread = false;
 
@@ -782,15 +787,16 @@ export function claim(s: Node, e: Edge): void {
 }
 
 /** Clear the run's slots, give back the cells it displaced. */
-function unindex(n: Node, base: number): void {
+function unindex(n: Node): void {
   for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.witness = null;
 
-  while (top > base) {
-    const cell = stack[--top] as Edge;
+  for (;;) {
+    const cell = stack[--top] as Edge | null;
+
+    if (cell === null) return trim();
     stack[top] = null;
     cell.from.witness = cell;
   }
-  trim();
 }
 
 /**
