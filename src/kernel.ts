@@ -131,35 +131,28 @@ export function write(s: Node, value: unknown): boolean {
 
     if (__STATS__) stats.marks++;
 
-    if ((f & Flag.Busy) !== 0) {
-      // Running: it may not have read s yet, so versions decide. The write
-      // is an obligation of its own (P5) that no marked cause covers.
-      if ((f & Flag.Watch) !== 0) {
-        if ((f & Flag.Stale) === 0) {
-          n.flags = f | Flag.Stale;
-          wake(n);
-        }
-      } else {
-        n.flags = f | Flag.Stale | Flag.Uncertified;
-
-        if ((f & Flag.Stale) === 0) {
-          const subs = n.firstSub;
-
-          if (subs !== null) mark(subs);
-        }
+    if ((f & Flag.Watch) !== 0) {
+      if ((f & Flag.Busy) === 0) {
+        n.flags = f | Flag.Dirty | Flag.Woken;
+        wake(n);
+      } else if ((f & Flag.Stale) === 0) {
+        // Running: it may not have read s yet, so versions decide.
+        n.flags = f | Flag.Stale;
+        wake(n);
       }
-    } else if ((f & Flag.Watch) !== 0) {
-      n.flags = f | Flag.Dirty | Flag.Woken;
-
-      wake(n);
-    } else if ((f & Flag.Stale) !== 0) {
-      n.flags = f | Flag.Dirty;
     } else {
-      n.flags = f | Flag.Dirty | Flag.Stale;
+      // Versions decide for a running computed as well. There the write is an
+      // obligation of its own (P5) that no marked cause covers.
+      n.flags =
+        (f & Flag.Busy) === 0
+          ? f | Flag.Stale | Flag.Dirty
+          : f | Flag.Stale | Flag.Uncertified;
 
-      const subs = n.firstSub;
+      if ((f & Flag.Stale) === 0) {
+        const subs = n.firstSub;
 
-      if (subs !== null) mark(subs);
+        if (subs !== null) mark(subs);
+      }
     }
   }
   return true;
