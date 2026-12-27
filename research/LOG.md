@@ -3577,13 +3577,21 @@ callable test alone, so the ablation still reads 79 of 82.
 
 `research/noesis` rebuilt the kernel without versions. Some of what it found does
 not depend on that construction. This branch starts at v1.5.1 and takes those
-parts alone, one commit each. The contract does not change.
+parts alone. The contract does not change.
 
-**An edge comes from a constructor.** Optimization. V8 keeps the class of the
-objects a field has held if a constructor stores them; an object literal forgets
-it at its second allocation. `from` and `to` hold nothing but nodes, and every
-walk steps through one of them, with a map check that was never needed. `Node`
-stays a literal: its fields start as null, so there is no class to keep.
+Every step was measured alone: counters and contract tests, then instructions,
+loads and stores a step (`bench/tools/counted.mjs`), then nine paired rounds
+against 1.5.1 and against the step before it. Ratios below are instructions a
+step on Node 22 unless they say "time".
+
+### Accepted
+
+**An edge comes from a constructor.** V8 keeps the class of the objects a field
+has held if a constructor stores them; an object literal forgets it at its second
+allocation. `from` and `to` hold nothing but nodes, and every walk steps through
+one of them, with a map check that was never needed. Alone: stable-64 0.936,
+two-causes@1024 0.927, cutoff-k256 0.963. The same for `Node` changed no count
+(branch `exp/1.6-node`): its fields start as null, so there is no class to keep.
 
 **P4 after a failed run.** Repair of a contract violation in 1.5.1.
 
@@ -3599,27 +3607,110 @@ stays a literal: its fields start as null, so there is no class to keep.
   it. It is no reason to run or to be delivered, so F3 and D7 are as before.
   Leaving STALE on the watcher instead would make a plain `run` retry it.
 - *Witness.* `test/contract/failed-delivery.test.ts`; `fell-unchecked`.
+- *Price.* None that can be measured: with the constructor, against 1.5.1 on the
+  same runner, the medians are 0.957, 0.993, 0.962 and 0.967 and no row is worse.
 
-**The first failure walks nothing.** Structural. `fail` looked through every
-unread edge for tentative ones. After a success there are none, and FELL says
-which case it is. A reader of n sources that fails early now pays O(reads) for
-its first failure instead of O(n). A repeated failure still walks the suffix.
+**Births without generations.** `Node.gen`, `Edge.gen`, SETTLE and the restamping
+walk are gone; a node has 8 fields and an edge 7. The argument LOG 43 asked for is
+in CONTRACT.md, "Implementation lemma for births": only a failure asks which
+edges are tentative, so only a failure keeps account of them.
 
-**No generations.** Representation. `Node.gen`, `Edge.gen`, SETTLE and the
-restamping walk are gone; a node has 8 fields and an edge 7. LOG 43 left this
-open: moving the fact into `ver` needed a new argument for the UNREAD
-certificate and the retry bound. The argument is in CONTRACT.md,
-"Implementation lemma for births": markers and marks are independent.
+- *First form, replaced.* A phase bit on the node and a birth mark in two bits of
+  `edge.ver`. It made the usual read load the version it had only stored before
+  and compare it, and gave back most of what the constructor had won
+  (two-causes@1024 0.927 to 1.034, validations mask the mark at every edge).
+- *Now.* One bit, `NEW`. A read stores a plain version and asks nothing. A
+  failure looks at the list of tentative edges and at what the run has read,
+  never at the rest of a wide reader.
+- *Price.* A failed run that finds a new source allocates 337 bytes instead of
+  193: the list.
 
-- *Where the facts are.* The phase is a bit of the node's flags, turned over by
-  the store that ends a successful run. The mark is in the low two bits of
-  `edge.ver`, so versions advance by 4 and wrap after 2^28 changes.
-- *Price.* A comparison with an observed version masks two bits. The stable read
-  loads the edge's version, which it only stored before, and stores nothing if
-  the source has not changed.
+**The cursor is the first unread edge.** It was the last read one, so every read
+in order went through a null test and one more pointer. stable-64 0.933 to 0.807.
 
-**Not taken.** Edges that keep their place, causes with names, open and shut
-edges, and the retry rule of D7 and D8 belong to the other construction. A
-commit without versions tells every reader, where a version is one store. A
-first source that has changed already ends a walk of this kernel at its first
-step. Signals without versions remain an experiment of their own.
+**A read in order takes the source from its edge.** `next.from` is the same node
+as the argument, and V8 knows its shape from the field, so the checks of the
+argument go. duplicate-64 0.713, stable.wide-8 0.779 and swap-32 0.838 of the
+time of the step before.
+
+**Markers and limits are enums.** esbuild inlines them, a module constant it
+does not. Read below why that matters.
+
+**A validation leaves NEW out by a mask.** `s.ver === (e.ver & Seen.Version)`
+instead of a call that also knew the markers: they equal no version anyway.
+two-causes@1024 1.034 to 0.998.
+
+**The host loads the ring's registers once.** `queue`, `head` and `size` are
+module variables, and V8 never merges two loads of one. effects-1000 0.968 to
+0.920.
+
+**Bindings that nothing assigns are constants in the bundle.** esbuild turns
+every `const`, class and function at the top of a bundle into `var`. V8 12.4
+folds a constant binding and does not fold a variable: each use loads it, and
+each call compares the callee before the body that has been inlined, about three
+instructions. `scripts/bundle.mjs` joins the modules, turns the bindings back
+where nothing assigns or needs them earlier, and minifies then. two-causes@1024
+0.999 to 0.853, form-autofill 0.992 to 0.874, chain-cutoff-100 0.971 to 0.905,
+stable-1 0.927 to 0.859. An application that bundles Quant with esbuild again
+gets variables again, which is what every user of 1.5.1 has.
+
+**INDEXED is a flag.** The end of a run asked `last.from.witness === last`: two
+dependent loads. LOG 43 removed the flag because the fact can be recovered. New
+premise: `exec` tests one mask anyway for a node disposed in its run and for
+tentative edges, and the flag costs one bit of it. stable-1 0.859 to 0.810,
+effect.rerun-1 0.924 to 0.897.
+
+**A failed run's marks hold.** Marked edges stand together at the end of the
+list, so a marking walk ends at the first one it meets. A reader of n sources
+that fails early in every attempt pays for what it reads; it paid for n
+(`mark-again`). Growth, not a constant.
+
+**A write has one branch for computeds.** The same stores in the same cases, 42
+bytes of bytecode less: with constant bindings `write` and `mark` were over their
+budget of 560, and are 530 now.
+
+### Rejected
+
+| what | why |
+|---|---|
+| settled sources are looked at before `verify` (`exp/1.6-front`, `-walk`, `-first-source`) | validate-wide 1.066 to 1.155 of the time in nine rounds of nine; where it helps, `advance` already answers |
+| the climb compares the node at hand (`-climb`) | no count moves; ACCESS-AUDIT.md has the same result |
+| the top of the work stack in a local (`-top`, `-verify-top`) | no count moves in `mark`; `verify` spills it, 513 stack loads instead of 211 in chain-cutoff-100 |
+| `Object.is` named or spelled out in `exec` (`-object-is`) | no gain, and constant bindings fold `compare` now |
+| a read in order stores only what differs (`-one-hot`, `-one-hot-store`) | the load costs what the store costs |
+| the place of an indexed run on the stack itself (`-frame`) | no count moves |
+| a class for `Node` (`-node`) | no count moves |
+| two flags on one bit | saves bytes of bytecode, no instruction |
+
+### What the kernel without versions has found, and where it stands here
+
+| finding | here |
+|---|---|
+| the constructor of an edge | taken |
+| `from` is known on the hit path (R5, R5b) | taken: the source comes from its edge |
+| the usual read makes no call (E3, E3b, E3c) | was so |
+| no store where nothing changes (E3b) | rejected here: a plain store costs what the test costs |
+| one question at the end of a run (S7) | taken: the mask `After` |
+| a watcher that only signals have woken runs without a check (S1) | was so (WOKEN); repaired after a failed run |
+| one comparison instead of a wide mask (S4) | does not apply: the pull mask fits into a byte |
+| a run after a failed one walks through nothing (S2) | taken: `fail` and the marks |
+| a failed run that has read everything walks its list once | does not apply: there is one walk, over what was read |
+| a read out of order fits into one function's budget (S2, R5b) | was so; its budget of 880 is tested (729 at most) |
+| a source without readers needs no lookup, in any order | was so (`miss`) |
+| the way back up of a validation is in the nodes (S6) | does not apply: `witness` holds the cause, and the stack holds one edge a level |
+| one validation loop down and up (S6r) | was so (`verify`) |
+| one cause: no walk, no look for a next one (E1, E4, S3) | was so: the certificate and `advance` |
+| a cause that has settled needs no walk (S6r) | rejected here: `front`, `walk`, `first-source` |
+| a first source that has changed needs no walk (P1) | does not apply: a changed source ends the walk at that edge |
+| a few causes are put in order by hand (N1) | does not apply: no list of causes |
+| a count at the source and on the edge (E2b) | this kernel is that variant |
+| a flag at the source (E2a) | rejected there, and nothing here asks for it |
+| places on demand, shut edges, news on the edge | belong to the other construction |
+| the rules of D7 and F3 for a failure | a contract decision, not taken |
+| a delivery that never ended | does not apply: a read here moves the cursor last |
+| counting instructions, the verdict on every row, factorial runs | taken: the tools |
+
+**Flags after this.** Bits 0 to 7 are what a pull, a mark or a delivery tests, so
+their masks stay within a byte. FELL is 8. BARE, GONE and INDEXED, 9 to 11, are
+the mask `After` and exist only for the end of a run. CHECKING shares WOKEN's bit
+and UNCERTIFIED shares AUTO's, because no node is both a watcher and a computed.
