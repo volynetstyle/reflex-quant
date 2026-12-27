@@ -593,8 +593,9 @@ export function exec(n: Node): void {
     cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
-    n.flags = (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty : 0);
-    fail(n, base, last);
+    const f = n.flags;
+    n.flags = (f & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
+    fail(n, base, last, (f & Flag.Fell) !== 0);
     throw error;
   }
   const last = cursor as Edge | null;
@@ -604,7 +605,7 @@ export function exec(n: Node): void {
 
   if (last !== null && last.from.witness === last) unindex(n, base);
 
-  n.flags = f & ~Flag.Busy;
+  n.flags = f & ~(Flag.Busy | Flag.Fell);
 
   if (n.fn === null) return disposed(n, value);
   // Commit only after a successful run. Dropping the unread suffix removes
@@ -682,16 +683,22 @@ function disposed(n: Node, value: unknown): void {
 /**
  * A failed run's cleanup, after `exec` ended the activation and owed a run:
  * keep committed edges and this run's reads as the wake set, drop unread
- * edges earlier failed runs left behind.
+ * edges earlier failed runs left behind. There are none unless the run before
+ * failed as well (`again`): a success cuts every unread edge, and an edge this
+ * run made stands among its reads.
  */
-function fail(n: Node, base: number, last: Edge | null): void {
+function fail(n: Node, base: number, last: Edge | null, again: boolean): void {
   if (last !== null && last.from.witness === last) unindex(n, base);
 
   if (n.fn === null) return detach(n);
 
+  if (!again) return;
+
   const tentative = (n.gen + 1) & CounterLimit.Mask;
   for (let e = last === null ? n.firstDep : last.nextDep; e !== null;) {
     const after: Edge | null = e.nextDep;
+
+    if (__STATS__) stats.pruned++;
 
     if (e.gen === tentative) {
       const before = e.prevDep;
@@ -740,7 +747,7 @@ function detach(n: Node): void {
       e = next;
     }
   }
-  n.flags &= ~Flag.PendingMarked;
+  n.flags &= ~(Flag.PendingMarked | Flag.Fell);
 }
 
 // ---------------------------------------------------------------- tracking

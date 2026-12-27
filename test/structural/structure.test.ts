@@ -222,6 +222,50 @@ describe("structural bounds", () => {
     expect(early.firstSub!.ver).toBe(early.ver);
   });
 
+  it("FELL: the first failure after a success walks no unread edge, a repeated one walks them once", () => {
+    const n = 1024;
+    const ps = range(n).map(signal);
+    const tick = signal(0);
+    const c = computed(() => {
+      if ((read(tick) as number) % 4 !== 0) throw new Error("early");
+      let sum = 0;
+      for (const p of ps) sum += read(p) as number;
+      return sum;
+    });
+    const attempt = (t: number) => {
+      write(tick, t);
+      resetStats();
+      if (t % 4 === 0) read(c);
+      else expect(() => read(c)).toThrow("early");
+      return stats.pruned;
+    };
+    read(c);
+    // Again after a success: it ends FELL.
+    for (const t of [0, 4]) {
+      expect([1, 2, 3, 4].map((k) => attempt(t + k))).toEqual([0, n, n, 0]);
+      expect(edgeCount([c])).toBe(n + 1);
+    }
+  });
+
+  it("FELL: a watcher that has recovered is woken by signals without the universal validation", () => {
+    const ps = range(512).map(signal);
+    const w = createNode(() => {
+      for (const p of ps) if (read(p) === -1) throw new Error("w");
+    }, undefined, Flag.Watch | Flag.Stale | Flag.Dirty);
+    run(w);
+    const wake = (v: number) => {
+      write(ps[300]!, v);
+      resetStats();
+      if (v === -1) expect(() => run(w)).toThrow("w");
+      else run(w);
+      return stats.checks;
+    };
+    expect(wake(-1)).toBe(0);
+    // Its committed sources may be pending: all of them are looked at.
+    expect(wake(1)).toBe(ps.length);
+    expect(wake(2)).toBe(0);
+  });
+
   it("O1: new private sources are proven absent without indexing", () => {
     const cond = signal(true);
     const a = range(100).map(signal);

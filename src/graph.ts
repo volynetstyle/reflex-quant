@@ -135,6 +135,15 @@ export const enum Flag {
   Uncertified = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
+  /**
+   * The last run failed (F1, F3). Until one succeeds, a watcher's committed
+   * computeds can be pending without a mark on it: the failed run cleared the
+   * mark its cleanup left (no hot retry), and a computed that failed itself
+   * leaves none. So the next delivery validates, whatever woke it (P4). And
+   * only while it stands can an unread edge be tentative (`fail`). Not a
+   * reason to run or to be delivered: no mask of those has it.
+   */
+  Fell = 1 << 8,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
