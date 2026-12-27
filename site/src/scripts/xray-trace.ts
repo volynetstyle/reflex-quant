@@ -2,6 +2,7 @@
 // (flags, ver, witness, the edges' observed versions) at the points user code can see: after the
 // write inside batch(), and at the start and the end of every callback.
 // Checked by site/scripts/validate-anatomy.mjs.
+import { observed, version } from "./kernel-view.ts";
 export interface Api {
   signal<T>(v: T): any; computed<T>(fn: () => T): any; effect(fn: () => void): any;
   read(x: any): any; set(x: any, v: any): void; batch(fn: () => void): void;
@@ -43,8 +44,8 @@ export function trace(q: Api): XFrame[] {
     const view: Record<string, NodeView> = {}, edges: XFrame["edges"] = [];
     for (const [id, n] of nodes) {
       const w = n.witness;
-      view[id] = { flags: n.flags, value: id === "page" ? "" : String(n.value), ver: n.ver, cause: w !== null && w.to === n ? names.get(w.from)! : null };
-      for (let e = n.firstDep; e !== null; e = e.nextDep) edges.push({ from: names.get(e.from)!, to: id, saw: e.ver, now: e.from.ver });
+      view[id] = { flags: n.flags, value: id === "page" ? "" : String(n.value), ver: version(n), cause: w !== null && w.to === n ? names.get(w.from)! : null };
+      for (let e = n.firstDep; e !== null; e = e.nextDep) edges.push({ from: names.get(e.from)!, to: id, saw: observed(e), now: version(e.from) });
     }
     frames.push({ act, line, note, plain, nodes: view, edges, running: [...running], log: [...log] });
   };
@@ -80,7 +81,7 @@ export function trace(q: Api): XFrame[] {
     const ran = frames.length;
     q.batch(() => {
       q.set(count, v);
-      snap(`a${k}`, `The write stored ${v}, moved count to v${nodes.get("count")!.ver} and only marked. Direct readers are DIRTY: they must run. Below them, STALE: something may have changed. The effect is QUEUED. No callback has run.`,
+      snap(`a${k}`, `The write stored ${v}, moved count to v${version(nodes.get("count")!)} and only marked. Direct readers are DIRTY: they must run. Below them, STALE: something may have changed. The effect is QUEUED. No callback has run.`,
         `There are ${v} seats now. Quant marked everything that might be affected. Nothing has run yet.`);
     });
     const did = [...new Set(frames.slice(ran).flatMap((f) => f.running))];
