@@ -272,9 +272,8 @@ export function read(n: Node): unknown {
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
 
-    // An unchanged source leaves nothing to store. A birth mark differs from
-    // every version, so it goes through `accept` as well.
-    if (next.ver !== n.ver) accept(c, next, n);
+    // `accept`, spelled out: this is every read of a stable run.
+    if (next.ver !== n.ver) next.ver = n.ver | (next.ver & born(c.flags));
     cursor = next;
 
     return n.value;
@@ -317,9 +316,8 @@ export function track(n: Node): unknown {
   if (next !== null && next.from === n) {
     if (__STATS__) stats.hits++;
 
-    // An unchanged source leaves nothing to store. A birth mark differs from
-    // every version, so it goes through `accept` as well.
-    if (next.ver !== n.ver) accept(c, next, n);
+    // `accept`, spelled out: this is every read of a stable run.
+    if (next.ver !== n.ver) next.ver = n.ver | (next.ver & born(c.flags));
     cursor = next;
 
     return n.value;
@@ -610,7 +608,7 @@ export function exec(n: Node): void {
   if (last !== null && last.from.witness === last) unindex(n, base);
 
   // The phase turns over: every edge this run leaves is committed (`Birth`).
-  n.flags = (f & ~(Flag.Busy | Flag.Fell)) ^ Flag.Odd;
+  n.flags = (f & ~(Flag.Busy | Flag.Fell)) ^ Flag.Phase;
 
   if (n.fn === null) return disposed(n, value);
   // Commit only after a successful run. Dropping the unread suffix removes
@@ -801,9 +799,7 @@ function unindex(n: Node, base: number): void {
  * edge committed since its birth goes (`Birth`).
  */
 function accept(c: Node, e: Edge, s: Node): void {
-  const birth = e.ver & Birth.Mask;
-
-  e.ver = birth === born(c.flags) ? s.ver | birth : s.ver;
+  e.ver = s.ver | (e.ver & born(c.flags));
 }
 
 /** Attach a new observation after a successful peek. */

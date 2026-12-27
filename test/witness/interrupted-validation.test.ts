@@ -5,7 +5,7 @@ import { compute, computed, dispose, effect, read, set, signal } from "../../src
 import { idle } from "../../src/kernel";
 
 /** The flags without the phase, which every successful run turns over. */
-const pendingFlags = (n: Node) => n.flags & ~Flag.Odd;
+const pendingFlags = (n: Node) => n.flags & ~Flag.Phase;
 
 function interruptedChain() {
   const source = signal(0);

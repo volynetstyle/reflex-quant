@@ -141,8 +141,13 @@ export const enum Flag {
    * reason to run or to be delivered: no mask of those has it.
    */
   Fell = 1 << 8,
-  /** Turned over by every successful run: which births are tentative (`born`). */
-  Odd = 1 << 9,
+  /**
+   * The phase, one of the two: every successful run turns it over. The births
+   * of the present phase are tentative (`born`). A signal's means nothing.
+   */
+  Even = 1 << 9,
+  Odd = 1 << 10,
+  Phase = Even | Odd,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
@@ -163,15 +168,17 @@ export const enum CounterLimit {
 /**
  * The low bits of edge.ver: whether failed runs alone have read this edge, so
  * that it is tentative. An edge is born with the mark of its reader's phase
- * (ODD, `born`), and is tentative while the two agree. A success turns the
- * phase over, which commits every edge at once, and the next read takes the
- * mark off. A success cuts what it has not read, so no mark lives through two
- * of them, and two phases are enough: there is no counter to wrap.
+ * (`born`), and is tentative while the two agree. A success turns the phase
+ * over, which commits every edge at once, and the next read takes the mark
+ * off. A success cuts what it has not read, so no mark lives through two of
+ * them, and two phases are enough: there is no counter to wrap. Each phase has
+ * a bit of its own, so `ver & born(flags)` is the mark if it is of the present
+ * phase, and nothing otherwise.
  */
 export const enum Birth {
-  Even = 1,
-  Odd = 2,
   Mask = 3,
+  /** From the phase in a node's flags to the mark. */
+  Shift = 9,
   /** The rest of edge.ver: a version, or one of the markers below. */
   Rest = ~3,
 }
@@ -209,7 +216,7 @@ export const TRIM = 512;
 
 export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
   return {
-    flags,
+    flags: flags | Flag.Even,
     value,
     ver: 0,
     fn,
@@ -221,8 +228,8 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
 }
 
 /** The mark of an edge a run with these flags makes: tentative until a success. */
-export function born(f: Flags): Birth {
-  return (f & Flag.Odd) === 0 ? Birth.Even : Birth.Odd;
+export function born(f: Flags): number {
+  return (f >> Birth.Shift) & Birth.Mask;
 }
 
 /** Move an unread edge (strictly after `next`) up to the cursor. */
