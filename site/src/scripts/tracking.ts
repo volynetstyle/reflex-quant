@@ -9,7 +9,7 @@
 // It changes nothing. The recorder brings a computed source up to date with `peek` first, so the
 // state it explains is the state the read's tracking half sees.
 
-import { marksHold, observed, tentative, version } from "./kernel-view.ts";
+import { SKIPPED, UNREAD, observed, tentative, version } from "./kernel-view.ts";
 
 /** A node's slot: its witness while that is an outward edge (an indexing reader's). */
 function slotOf(n: QNode): QEdge | null {
@@ -17,24 +17,24 @@ function slotOf(n: QNode): QEdge | null {
   return w !== null && w.from === n ? w : null;
 }
 
-/** The kernel's constants (src/graph.ts). */
-export const UNREAD = -1, SKIPPED = -2, SCAN = 8, TAIL = 2;
+/** The kernel's scan budgets (src/graph.ts). */
+export const SCAN = 8, TAIL = 2;
 
 export interface QEdge {
-  from: QNode; to: QNode; ver: number; gen?: number;
+  from: QNode; to: QNode; ver: number;
   prevDep: QEdge | null; nextDep: QEdge | null; prevSub: QEdge | null; nextSub: QEdge | null;
 }
 export interface QNode {
   flags: number; value: unknown; ver: number; fn: unknown;
-  firstDep: QEdge | null; lastDep: QEdge | null; firstSub: QEdge | null; witness: QEdge | null; gen?: number;
+  firstDep: QEdge | null; lastDep: QEdge | null; firstSub: QEdge | null; witness: QEdge | null;
 }
 
 /** What a read did to the list. */
 export type Kind = "hit" | "repeat" | "new" | "skip" | "defer" | "tail" | "move";
 /** Which proof settled it, in the kernel's order. */
 export type Proof =
-  | "cursor"      // the edge after the cursor is this source's
-  | "own"         // the cursor's own source again
+  | "cursor"      // the edge under the cursor is this source's
+  | "own"         // the source read last, again
   | "empty"       // the first read of an empty list
   | "slot"        // an indexed pass: the source's slot decides
   | "nobody"      // the source has no subscribers
@@ -170,7 +170,7 @@ function suffix(next: QEdge) {
 function markWalk(next: QEdge) {
   let walked = 0;
   for (let u: QEdge | null = next; u !== null; u = u.nextDep) {
-    if (marksHold(u) && observed(u) === UNREAD) break;
+    if (observed(u) === UNREAD) break;
     walked++;
   }
   return walked;
@@ -282,12 +282,13 @@ export function record(api: Api, opts: RecordOptions, build: (lab: Lab) => LabSt
       const edges: EdgeView[] = [];
       let k = 0;
       for (let e = c.firstDep; e !== null; e = e.nextDep, k++) {
+        const read = cursor !== null && k < cursor;
         edges.push({
           id: id(e), src: names.get(e.from) ?? "?", ver: observed(e), srcVer: version(e.from),
-          read: cursor !== null && k < cursor,
+          read,
           unread: observed(e) === UNREAD, skipped: observed(e) === SKIPPED,
           // While a pass runs every edge it linked is new; after a failure they stay tentative.
-          tentative: tentative(e, c, cursor !== null), slot: slotOf(e.from) === e,
+          tentative: tentative(e, read), slot: slotOf(e.from) === e,
         });
       }
       const seenIds = seen.get(n) ?? new Map();

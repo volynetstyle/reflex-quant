@@ -22,7 +22,7 @@ export const RUN = {
   url: `https://github.com/volynetstyle/reflex-quant/actions/runs/${data.run}`,
   commit: data.commit,
   version: data.version,
-  date: "2026-12-04",
+  date: "2026-12-27",
   machine: `Node ${data.node.slice(1)}, ${data.rounds} rounds; every ratio pairs the same round on one runner`,
   rivals: `Reflex ${data.reflex}, alien-signals ${data.alien}`,
   alien: data.alien,
@@ -64,6 +64,8 @@ export const AGG = {
   faster: ROWS.filter((r) => r.reflex[2] < 1 && r.alien[2] < 1).length,
   /** The whole interval is above 1 against at least one rival. */
   slower: ROWS.filter((r) => r.reflex[1] > 1 || r.alien[1] > 1).length,
+  /** The whole interval is below 1 against alien-signals. */
+  aheadOfAlien: ROWS.filter((r) => r.alien[2] < 1).length,
   worst: fmt(Math.max(...ROWS.map((r) => r.best[0]))),
 };
 
@@ -73,4 +75,10 @@ export const scaling = (family: string) => {
   const f = (data.scaling as Record<string, { note: string; points: number[][] }>)[family];
   if (!f) throw new Error(`no scaling family ${family} in bench.json`);
   return f.points as Point[];
+};
+
+/** Quant's time divided by a rival's at the largest size of a growth family. */
+export const atLargest = (family: string, rival: "reflex" | "alien") => {
+  const p = scaling(family).at(-1)!;
+  return fmt(p[1] / p[rival === "reflex" ? 2 : 3]);
 };

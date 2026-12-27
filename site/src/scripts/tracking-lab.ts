@@ -21,7 +21,7 @@ function say(f: Frame, sc: Scenario, indexed: boolean): string {
   if (f.type === "run") {
     const l = f.snap.lists.find((x) => x.name === f.consumer)!;
     return l.edges.length
-      ? `<b>${f.consumer}</b> runs. Its list is what its last run left, in that run's read order; the cursor starts before the first edge.`
+      ? `<b>${f.consumer}</b> runs. Its list is what its last run left, in that run's read order; the cursor starts at the first edge.`
       : `<b>${f.consumer}</b> runs for the first time: its list is empty.`;
   }
   if (f.type === "end") {
@@ -52,8 +52,8 @@ function sayRead(c: string, s: string, ex: Step, over?: string): string {
       ? ` ${C} indexes its ${ex.walked} edges into their sources' slots, once in this run${ex.displaced ? `; ${ex.displaced} cells an outer run held there go on the work stack` : ""}: from now on every out-of-place read is one load of the source's slot.`
       : "";
   switch (ex.proof) {
-    case "cursor": return `${k} ${S} is the edge after the cursor: one comparison, the cursor moves on. No lookup, no allocation.`;
-    case "own": return `${k} ${S} again, the cursor's own source: nothing moves, and the edge keeps the version of the first read.`;
+    case "cursor": return `${k} ${S} is the edge under the cursor: one comparison, the cursor moves on. No lookup, no allocation.`;
+    case "own": return `${k} ${S} again, the source read last: nothing moves, and the edge keeps the version of the first read.`;
     case "empty": return `${k} The list is empty: the first edge, appended to ${S}'s subscribers.`;
     case "nobody": return `${k} Nobody reads ${S}, so no edge to it can exist: a new one goes in at the cursor, without any search.`;
     case "others": return `${k} ${S} has one or two readers and ${C} is not one of them: its first and last subscribers are one load apart, so absence is proven from the source's side. A new edge at the cursor.`;
@@ -103,7 +103,7 @@ function mount(root: HTMLElement) {
     const cls = `tl-e${e.read ? " read" : ""}${ahead}${e.unread ? " u" : ""}${e.skipped ? " sk" : ""}${e.tentative ? " tent" : ""}${e.slot ? " slot" : ""}${now}${over}${born}`;
     const ver = sc.versions ? `<i class="tl-v">v${e.ver < 0 ? "?" : e.ver}</i>` : "";
     const marks = `${e.unread ? '<i class="tl-m">u</i>' : ""}${e.skipped ? '<i class="tl-m">s</i>' : ""}`;
-    const title = `edge #${e.id}: ${e.src} → ${l.name}; ${e.unread ? "unread (marked)" : e.skipped ? "skipped once" : `saw ${e.src} at v${e.ver}`}${e.tentative ? "; not committed" : ""}${e.slot ? `; in ${e.src}'s slot` : ""}`;
+    const title = `edge #${e.id}: ${e.src} → ${l.name}; ${e.unread ? "unread (marked)" : e.skipped ? "skipped once" : e.ver < 0 ? "read by a failed run" : `saw ${e.src} at v${e.ver}`}${e.tentative ? "; not committed" : ""}${e.slot ? `; in ${e.src}'s slot` : ""}`;
     return `<span class="${cls}" data-key="${e.id}" title="${esc(title)}"><b>${esc(e.src)}</b><sub>#${e.id}</sub>${marks}${ver}</span>`;
   };
 

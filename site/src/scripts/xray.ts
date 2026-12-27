@@ -13,7 +13,7 @@ const NODES: GNode[] = [
   { id: "page", x: 746, y: 130, kind: "effect" },
 ];
 const BIT_NAMES = Object.entries(BITS);
-const name = (bit: string, kind: string) => bit === "checking" && kind === "effect" ? "woken" : bit === "ambiguous" && kind === "effect" ? "auto" : bit;
+const name = (bit: string, kind: string) => bit === "checking" && kind === "effect" ? "woken" : bit === "uncertified" && kind === "effect" ? "auto" : bit;
 
 const state = (id: string, f: XFrame) => {
   const b = f.nodes[id].flags;
@@ -31,7 +31,7 @@ function mount(root: HTMLElement) {
     svg("text", { x: 50, y: -17, "text-anchor": "end", class: "x-ver" }, g);
     svg("text", { x: -50, y: 5, class: "x-val" }, g);
     BIT_NAMES.forEach(([bit], k) => {
-      const r = svg("rect", { x: -50 + k * 12.6, y: 17, width: 10, height: 10, class: "x-bit", "data-bit": bit }, g);
+      const r = svg("rect", { x: -50 + k * 8.5, y: 17, width: 6.5, height: 10, class: "x-bit", "data-bit": bit }, g);
       svg("title", {}, r).textContent = name(bit, n.kind).toUpperCase();
     });
   }
@@ -42,7 +42,7 @@ function mount(root: HTMLElement) {
 
   const draw = () => {
     const f = frames[at], prev = frames[at - 1];
-    const cause = new Set(NODES.filter((n) => f.nodes[n.id].cause && f.nodes[n.id].flags & BITS.stale && !(f.nodes[n.id].flags & BITS.ambiguous)).map((n) => `${f.nodes[n.id].cause}→${n.id}`));
+    const cause = new Set(NODES.filter((n) => f.nodes[n.id].cause && f.nodes[n.id].flags & BITS.stale && !(f.nodes[n.id].flags & BITS.uncertified)).map((n) => `${f.nodes[n.id].cause}→${n.id}`));
     view.draw({ state: Object.fromEntries(NODES.map((n) => [n.id, state(n.id, f)])), edges: f.edges.map((e) => [e.from, e.to]), cause });
     for (const n of NODES) {
       const v = f.nodes[n.id], g = view.group(n.id), was = prev?.nodes[n.id];

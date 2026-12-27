@@ -4,7 +4,7 @@
 import { observed, version } from "./kernel-view.ts";
 interface QEdge { from: QNode; to: QNode; ver: number; nextDep: QEdge | null }
 interface QNode { flags: number; ver: number; firstDep: QEdge | null; witness: QEdge | null }
-const STALE = 1, DIRTY = 2, UNVERIFIED = 8, AMBIGUOUS = 64, PENDING = STALE | DIRTY | UNVERIFIED;
+const STALE = 1, DIRTY = 2, UNVERIFIED = 8, UNCERTIFIED = 64, PENDING = STALE | DIRTY | UNVERIFIED;
 
 export interface Api { signal<T>(v: T): any; computed<T>(fn: () => T): any; read(x: any): any; peek(x: any): any; set(x: any, v: any): void; batch(fn: () => void): void }
 
@@ -23,7 +23,7 @@ export function visits(n: QNode): number[] {
     e = e.nextDep;
     if (!was || !e) continue;                           // ran a source: the plain ordered walk goes on
     const w = n.witness;
-    if (w && w.to === n && (n.flags & AMBIGUOUS) === 0) {
+    if (w && w.to === n && (n.flags & UNCERTIFIED) === 0) {
       if (!settled(w)) e = w;
       else { out.push(at.get(w)!); e = null; }
     } else while (e && settled(e)) { out.push(at.get(e)!); e = e.nextDep; }
