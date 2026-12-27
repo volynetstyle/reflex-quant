@@ -1,4 +1,4 @@
-import { Flag } from "../../src/graph";
+import { Birth, Flag, born } from "../../src/graph";
 // Structural checks over the quant graph. Failures throw plain Errors with
 // indices and counts only: never hand a node or edge to an assertion library
 // (inspecting one walks the whole cyclic graph).
@@ -33,6 +33,14 @@ export function indexAfter(c: Node, s: Node): Edge {
   throw new Error("indexAfter requires an accepted source read");
 }
 
+/** Which relations of `n` only failed runs have read, in read order. */
+export function tentative(n: Node): boolean[] {
+  const out: boolean[] = [];
+  for (let e = n.firstDep; e !== null; e = e.nextDep)
+    out.push((e.ver & Birth.Mask) === born(n.flags));
+  return out;
+}
+
 export function subs(n: Node): Node[] {
   const out: Node[] = [];
   for (let e = n.firstSub; e !== null; e = e.nextSub) out.push(e.to);
@@ -63,7 +71,8 @@ export function edgeCount(nodes: readonly Node[]): number {
  * - freshness: a live node that is neither STALE nor DIRTY has only clean
  *   sources, and every relation carries its source's current version, so a
  *   read at rest cannot return a value its sources have moved past (P3).
- *   It holds for a program that keeps the preconditions (C1, SPEC).
+ *   It holds for a program that keeps the preconditions (C1, SPEC);
+ * - a node whose last run succeeded has no tentative relation (Birth).
  */
 export function checkGraph(nodes: readonly Node[], label = "graph"): void {
   const all = new Set<Node>();
@@ -124,6 +133,11 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       n.firstSub === null || n.firstSub.prevSub === prev,
       `${label}: first subscriber of ${id(n)} does not point at its last one`,
     );
+    if ((n.flags & Flag.Fell) === 0)
+      check(
+        tentative(n).every((is) => !is),
+        `${label}: node ${id(n)} has a tentative relation after a success`,
+      );
     if (n.fn !== null && (n.flags & Flag.Pending) === 0) {
       for (let e = n.firstDep; e !== null; e = e.nextDep) {
         const f = e.from.flags;
@@ -132,7 +146,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
           `${label}: clean node ${id(n)} has an invalidated source ${id(e.from)}`,
         );
         check(
-          e.ver === e.from.ver,
+          (e.ver & Birth.Rest) === e.from.ver,
           `${label}: clean node ${id(n)} holds a stale version of source ${id(e.from)}`,
         );
       }

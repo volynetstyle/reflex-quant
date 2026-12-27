@@ -77,6 +77,9 @@ A program that breaks a precondition is erroneous, and no invariant covers it. T
 
 ### Implementation lemma for SKIPPED
 
+In this lemma `e.ver` stands for the value without its birth mark (the low two
+bits, see the next lemma): `e.ver & Birth.Rest`. No step below reads the mark.
+
 Before the version-tagged tracker resolves a read in an active execution
 of `c`, its accepted prefix records the first observations of this
 attempt. It runs from `c.firstDep` through `cursor` and is empty when
@@ -122,6 +125,38 @@ before `next` and advance the cursor. Record the observed version in
 both cases. This preserves first-read order for D1 and the first version
 for P5. Given the exact pair, acceptance costs O(1) and needs no
 Θ(u) marking pass over the unread suffix.
+
+### Implementation lemma for births
+
+A relation is **tentative** if only failed executions since the last successful
+one have read it: it wakes its reader (F3), but P4 does not validate it, and a
+later failure that does not read it drops it (S5). A node has a phase, one bit
+that a successful execution turns over. An edge has a mark: none, or the phase
+in which it was born.
+
+```text
+e is tentative  ⇔  e carries the mark of the present phase of e.to
+```
+
+1. **Birth.** An edge is made with the mark of the present phase.
+2. **First acceptance.** The first read of an edge in an execution keeps the
+   mark of the present phase and removes the other one.
+3. **Success.** It cuts every edge it has not read, and turns the phase over.
+4. **Markers.** `UNREAD`, `SKIPPED` and `EXPIRED` replace the version and keep
+   the mark. A repeat writes nothing.
+
+**Proof.** The claim holds for a node without edges. Failed executions leave the
+phase alone. A new edge gets the present mark and is tentative; a read keeps
+that mark, and gives it to no edge that lacks it, so both sides stay as they
+were. After a successful execution every remaining edge is committed. Each was
+born or accepted in it, so by 1 and 2 it carries the mark of the phase that has
+just ended, or none. The phase has turned over, so no edge carries the present
+mark. ∎
+
+**Consequence.** One store commits every edge, as a generation counter did, and
+nothing wraps. An unread edge can be tentative only if the execution before
+failed as well, because a new edge stands in the accepted prefix. So the first
+failure after a success looks at no unread edge.
 
 ### Structural bounds
 

@@ -7,7 +7,7 @@ it("retains an in-pass obligation across a signal version wrap (RQ5, P5)", () =>
   const source = signal(0);
   const other = signal(null);
   const node = source as unknown as Node;
-  node.ver = 1;
+  node.ver = CounterLimit.Unit;
   const seen: number[] = [];
   const watcher = effect(() => {
     const value = read(source);
@@ -21,7 +21,7 @@ it("retains an in-pass obligation across a signal version wrap (RQ5, P5)", () =>
       set(source, 2);
     }
   });
-  expect(node.ver).toBe(1);
+  expect(node.ver).toBe(CounterLimit.Unit);
   expect(seen).toEqual([0, 2]);
   dispose(watcher);
 });
@@ -32,13 +32,13 @@ it("expires an unvalidated computed observation when its source wraps (RQ5, P1)"
   const consumer = computed(() => compute(producer));
   const node = producer as unknown as Node;
   expect(compute(consumer)).toBe(0);
-  expect(node.ver).toBe(1);
+  expect(node.ver).toBe(CounterLimit.Unit);
 
   node.ver = CounterLimit.Mask;
   set(source, 1);
   expect(compute(producer)).toBe(1);
   set(source, 2);
   expect(compute(producer)).toBe(2);
-  expect(node.ver).toBe(1);
+  expect(node.ver).toBe(CounterLimit.Unit);
   expect(compute(consumer)).toBe(2);
 });

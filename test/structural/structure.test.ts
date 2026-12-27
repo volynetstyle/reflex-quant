@@ -1,4 +1,4 @@
-import { CounterLimit, EXPIRED, Flag, KEEP, SKIPPED, TRIM } from "../../src/graph";
+import { Birth, CounterLimit, EXPIRED, Flag, KEEP, SKIPPED, TRIM } from "../../src/graph";
 // Structural layer (test/README.md): work bounds that are not semantics.
 // Each assertion pins an optimization (O1, O2) or an asymptotic property;
 // removing the mechanism keeps every value correct and fails here.
@@ -159,7 +159,7 @@ describe("structural bounds", () => {
 
     write(tick, 1);
     expect(() => read(c)).toThrow("retry after the skips");
-    expect(edge.ver).toBe(SKIPPED);
+    expect(edge.ver & Birth.Rest).toBe(SKIPPED);
 
     write(tick, 2);
     resetStats();
@@ -212,7 +212,7 @@ describe("structural bounds", () => {
     write(tick, 1);
     resetStats();
     expect(read(c)).toBe(sum + change);
-    expect(tag).toBe(SKIPPED);
+    expect(tag! & Birth.Rest).toBe(SKIPPED);
     expect(source.firstSub === edge).toBe(true);
     expect(edge.ver).toBe(0);
     expect(early.firstSub!.ver).toBe(EXPIRED);

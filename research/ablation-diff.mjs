@@ -9,7 +9,10 @@
 import { readFileSync } from "node:fs";
 
 /** Retired mutant id -> why its obligation is gone or which mutant has it now. */
-const SUPERSEDED = {};
+const SUPERSEDED = {
+  "no-settle": "edges have no generation that could wrap; no-phase and birth-kept",
+  "settle-once-a-cycle": "the same; birth-kept",
+};
 
 const [nowFile, ...baseFiles] = process.argv.slice(2);
 if (baseFiles.length === 0) throw new Error("usage: ablation-diff.mjs <now.json> <base.json> [<base.json> ...]");

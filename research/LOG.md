@@ -3572,3 +3572,54 @@ apart from the comment on `effect()`; W6 and the research gates stay. Where
 this entry speaks of the callable entry, `core.ts` or a test through them, it
 describes `feat/callable-handles` and 1.5.0. No mutant was killed by a
 callable test alone, so the ablation still reads 79 of 82.
+
+## What 1.x takes from the kernel without versions (branch `release/1.6.0`)
+
+`research/noesis` rebuilt the kernel without versions. Some of what it found does
+not depend on that construction. This branch starts at v1.5.1 and takes those
+parts alone, one commit each. The contract does not change.
+
+**An edge comes from a constructor.** Optimization. V8 keeps the class of the
+objects a field has held if a constructor stores them; an object literal forgets
+it at its second allocation. `from` and `to` hold nothing but nodes, and every
+walk steps through one of them, with a map check that was never needed. `Node`
+stays a literal: its fields start as null, so there is no class to keep.
+
+**P4 after a failed run.** Repair of a contract violation in 1.5.1.
+
+- *Two histories.* A watcher has committed a signal `a` and a computed `c`. Its
+  cleanup writes a source of `c`. (1) The body then fails before it reads `c`.
+  (2) The body reads `c` and gets its error. Next `a` is written. P4 wants the
+  committed set validated before anything runs; the kernel started the body.
+- *Cause.* A watcher that only signals have woken skips `check` (WOKEN), because
+  every computed source is taken to be settled. After a failed run that does not
+  follow: `exec` clears the STALE its cleanup left (F3, no hot retry), and a
+  computed that failed itself leaves no mark on its reader.
+- *Change.* FELL, one bit: the last run failed. `deliver` validates if it finds
+  it. It is no reason to run or to be delivered, so F3 and D7 are as before.
+  Leaving STALE on the watcher instead would make a plain `run` retry it.
+- *Witness.* `test/contract/failed-delivery.test.ts`; `fell-unchecked`.
+
+**The first failure walks nothing.** Structural. `fail` looked through every
+unread edge for tentative ones. After a success there are none, and FELL says
+which case it is. A reader of n sources that fails early now pays O(reads) for
+its first failure instead of O(n). A repeated failure still walks the suffix.
+
+**No generations.** Representation. `Node.gen`, `Edge.gen`, SETTLE and the
+restamping walk are gone; a node has 8 fields and an edge 7. LOG 43 left this
+open: moving the fact into `ver` needed a new argument for the UNREAD
+certificate and the retry bound. The argument is in CONTRACT.md,
+"Implementation lemma for births": markers and marks are independent.
+
+- *Where the facts are.* The phase is a bit of the node's flags, turned over by
+  the store that ends a successful run. The mark is in the low two bits of
+  `edge.ver`, so versions advance by 4 and wrap after 2^28 changes.
+- *Price.* A comparison with an observed version masks two bits. The stable read
+  loads the edge's version, which it only stored before, and stores nothing if
+  the source has not changed.
+
+**Not taken.** Edges that keep their place, causes with names, open and shut
+edges, and the retry rule of D7 and D8 belong to the other construction. A
+commit without versions tells every reader, where a version is one store. A
+first source that has changed already ends a walk of this kernel at its first
+step. Signals without versions remain an experiment of their own.

@@ -4,6 +4,9 @@ import type { Node } from "../../src/graph";
 import { compute, computed, dispose, effect, read, set, signal } from "../../src/index";
 import { idle } from "../../src/kernel";
 
+/** The flags without the phase, which every successful run turns over. */
+const pendingFlags = (n: Node) => n.flags & ~Flag.Odd;
+
 function interruptedChain() {
   const source = signal(0);
   const direct = signal(0);
@@ -95,31 +98,31 @@ describe("Interrupted validation representation", () => {
     "consumes overlapping pending flags after a causal push (direct %s)",
     (direct) => {
       const chain = interruptedChain();
-      expect(chain.node.flags).toBe(Flag.Unverified);
+      expect(pendingFlags(chain.node)).toBe(Flag.Unverified);
       expect(() => compute(chain.root)).toThrow(chain.failure);
-      expect(chain.node.flags).toBe(Flag.Unverified);
+      expect(pendingFlags(chain.node)).toBe(Flag.Unverified);
       chain.repair();
       if (direct) set(chain.direct, 1);
       else set(chain.source, 2);
 
       const validation = Flag.Unverified | Flag.Stale;
-      expect(chain.node.flags).toBe(
+      expect(pendingFlags(chain.node)).toBe(
         direct ? validation | Flag.Dirty : validation,
       );
       expect(compute(chain.root)).toBe(direct ? 1 : 0);
       expect(chain.counts()).toEqual([4, direct ? 2 : 1]);
-      expect(chain.node.flags).toBe(0);
+      expect(pendingFlags(chain.node)).toBe(0);
     },
   );
 
   it("clears interrupted validation on disposal", () => {
     const chain = interruptedChain();
-    expect(chain.node.flags).toBe(Flag.Unverified);
+    expect(pendingFlags(chain.node)).toBe(Flag.Unverified);
     dispose(chain.root);
     set(chain.source, 2);
     expect(compute(chain.root)).toBe(0);
     expect(chain.counts()).toEqual([2, 1]);
-    expect(chain.node.flags).toBe(0);
+    expect(pendingFlags(chain.node)).toBe(0);
   });
 
   it("keeps DIRTY from a write during the interrupted validation", () => {
@@ -137,7 +140,7 @@ describe("Interrupted validation representation", () => {
     expect(compute(root)).toBe(0);
     set(source, true);
     expect(() => compute(root)).toThrow(failure);
-    expect((root as unknown as Node).flags).toBe(Flag.Dirty);
+    expect(pendingFlags(root as unknown as Node)).toBe(Flag.Dirty);
     set(source, false);
     expect(compute(root)).toBe(1);
   });

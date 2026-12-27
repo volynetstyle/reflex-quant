@@ -97,7 +97,7 @@ export const reorderVariants = {
     // Both copies of the tracking body: kernel read and track (readSignal).
     [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
     [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
-    [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
+    [T, "  if ((e.ver & Birth.Rest) !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if ((e.ver & Birth.Rest) !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
   ],
   "mark-any": [
     "release 7b14509: a pair found anywhere within the budget marks the pass (deeper pairs walk other readers' edges per read)",

@@ -68,7 +68,10 @@ within the structural bounds. A recoverable phase fact does not need a node
 field or flag (research/LOG.md, entry 43).
 
 - Nodes and edges retain graph relations, semantic state, observed versions
-  and committed/tentative evidence (`Node.gen`, `Edge.gen`, `SETTLE`).
+  and committed/tentative evidence (the phase `Odd` of a node and the birth mark
+  in the low bits of `Edge.ver`; [lemma](CONTRACT.md#implementation-lemma-for-births)).
+- `Fell` says that a node's last run failed. No edge of a watcher tells whether
+  a failed run left a committed computed pending, so the fact is kept.
 - `active` and `cursor` belong to one execution. Nested execution saves and
   restores both on success and failure; `untracked` suspends `active` while
   preserving the enclosing cursor.
@@ -76,7 +79,8 @@ field or flag (research/LOG.md, entry 43).
   `cursor !== null && cursor.from.slot === cursor`. The displaced-edge stack
   restores this certificate before an enclosing execution resumes.
 - All remaining `UNREAD` edges form a continuous dependency suffix. Its head's
-  `ver === UNREAD` certifies that it is already marked. Consuming, moving or
+  `ver`, without its birth mark, is then `UNREAD` and certifies that it is
+  already marked. Consuming, moving or
   inserting an edge preserves this shape; failure prunes tentative edges
   without breaking it.
 - Once the live pair is identified, its `SKIPPED` tag certifies that it is
@@ -86,10 +90,11 @@ field or flag (research/LOG.md, entry 43).
 - The shared work stack stores an existing `Edge` for each suspended walk or
   displaced slot. `edge.from` already identifies the displaced source.
 
-These are implementation lemmas of the current generation-based construction,
-not a proof that every correct runtime must use this representation. In
-particular, overloading `Edge.ver` with tentative state would require a new
-proof of the unread-suffix certificate and S3. Watcher delivery remains a
+These are implementation lemmas of the current construction, not a proof that
+every correct runtime must use this representation. `Edge.ver` carries three
+facts: an observed version or a marker, and a birth mark. The marker and the
+mark are independent: every store of one keeps the other, except the first read
+of a run, which replaces the marker and settles the mark. Watcher delivery remains a
 separate kernel/host protocol: `Woken` and `Queued` are not merged by these
 tracking lemmas.
 

@@ -2,11 +2,11 @@ import { stats } from "./instrumentation";
 
 // Graph types, constants and intrusive list operations.
 
-// The aliases name different facts but do not brand numbers: counters wrap at
-// MASK and edge versions can carry tracking and expiration markers.
+// The aliases name different facts but do not brand numbers: versions wrap at
+// MASK, and an edge's `ver` can carry a tracking or expiration marker instead.
 export type Flags = number;
+/** A multiple of CounterLimit.Unit: the low bits belong to edges (`Birth`). */
 export type Version = number;
-export type Generation = number;
 
 /** A computed's or watcher's body; a signal has none. */
 export type NodeFn = (prev: unknown) => unknown;
@@ -29,8 +29,6 @@ export interface Node {
    * ends at null); a backward walk must stop at firstSub, or it loops.
    */
   firstSub: Edge | null;
-  /** Successful runs; edges born since the last one are tentative. */
-  gen: Generation;
   /**
    * An exact edge certificate; its immutable ends tell which.
    * - `witness.from === this` (slot): while a reader indexes, this node's
@@ -61,8 +59,11 @@ export interface Node {
  */
 export class Edge {
   declare readonly from: Node;
-  /** Observed version, EXPIRED after wrap, or an unread tracking marker. */
-  declare ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
+  /**
+   * Observed version, EXPIRED after wrap, or an unread tracking marker; in the
+   * low bits, whatever the rest says, the edge's birth (`Birth`).
+   */
+  declare ver: number;
   /** Neighbours in the consumer's dependency list: nextDep and prevDep. */
   declare nextDep: Edge | null;
   declare readonly to: Node;
@@ -72,17 +73,14 @@ export class Edge {
    * subscriber (the tail: attach appends there). Null only on a detached edge.
    */
   declare nextSub: Edge | null;
-  /** to.gen + 1 at birth: tentative while it still equals to.gen + 1. */
-  declare gen: Generation;
   declare prevDep: Edge | null;
   declare prevSub: Edge | null;
 
   constructor(
     from: Node,
-    ver: Version,
+    ver: number,
     nextDep: Edge | null,
     to: Node,
-    gen: Generation,
     prevDep: Edge | null,
     prevSub: Edge | null,
   ) {
@@ -91,7 +89,6 @@ export class Edge {
     this.nextDep = nextDep;
     this.to = to;
     this.nextSub = null;
-    this.gen = gen;
     this.prevDep = prevDep;
     this.prevSub = prevSub;
   }
@@ -144,6 +141,8 @@ export const enum Flag {
    * reason to run or to be delivered: no mask of those has it.
    */
   Fell = 1 << 8,
+  /** Turned over by every successful run: which births are tentative (`born`). */
+  Odd = 1 << 9,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,
@@ -155,29 +154,40 @@ export const enum Flag {
   AutoQueued = Auto | Queued,
 }
 
-/** Counters wrap inside the SMI range. */
+/** Versions wrap inside the SMI range, and leave the low bits to `Birth`. */
 export const enum CounterLimit {
-  Mask = 0x3fffffff,
+  Unit = 1 << 2,
+  Mask = 0x3fffffff & ~3,
 }
 
+/**
+ * The low bits of edge.ver: whether failed runs alone have read this edge, so
+ * that it is tentative. An edge is born with the mark of its reader's phase
+ * (ODD, `born`), and is tentative while the two agree. A success turns the
+ * phase over, which commits every edge at once, and the next read takes the
+ * mark off. A success cuts what it has not read, so no mark lives through two
+ * of them, and two phases are enough: there is no counter to wrap.
+ */
+export const enum Birth {
+  Even = 1,
+  Odd = 2,
+  Mask = 3,
+  /** The rest of edge.ver: a version, or one of the markers below. */
+  Rest = ~3,
+}
+
+// Markers are negative, with the low bits clear for `Birth`.
 /** edge.ver of an edge the marked or indexed run has not read yet. */
-export const UNREAD = -1;
+export const UNREAD = -4;
 /**
  * edge.ver of an unread edge a read has skipped once in this pass (`skip` in
  * the kernel). Like UNREAD it only stands where the old version is never
  * read: a read overwrites it, a successful run cuts what is left unread, and
  * a failed one leaves its node DIRTY.
  */
-export const SKIPPED = -2;
+export const SKIPPED = -8;
 /** An observation from before the producer's current version cycle. */
-export const EXPIRED = -3;
-/**
- * A committed edge keeps its birth generation, and generations wrap: an edge
- * 2^30 - 1 commits old would read as born in the next run (tentative). So a
- * node restamps its edges with its own generation whenever a commit makes
- * `gen & SETTLE` zero, twice a cycle, and no edge falls that far behind.
- */
-export const SETTLE = 0x1fffffff;
+export const EXPIRED = -12;
 /** Scan budget of every bounded search: a constant keeps a run linear. */
 export const SCAN = 8;
 /**
@@ -206,9 +216,13 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
     firstDep: null,
     lastDep: null,
     firstSub: null,
-    gen: 0,
     witness: null,
   };
+}
+
+/** The mark of an edge a run with these flags makes: tentative until a success. */
+export function born(f: Flags): Birth {
+  return (f & Flag.Odd) === 0 ? Birth.Even : Birth.Odd;
 }
 
 /** Move an unread edge (strictly after `next`) up to the cursor. */
@@ -246,7 +260,8 @@ export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   tail.nextDep = next;
   c.lastDep = next;
   // A failed marked pass can leave a marked suffix behind: stay inside it.
-  if (tail.ver === UNREAD) next.ver = UNREAD;
+  if ((tail.ver & Birth.Rest) === UNREAD)
+    next.ver = UNREAD | (next.ver & Birth.Mask);
 
   if (e !== after) moveDep(c, e, last, after);
 }
@@ -265,13 +280,6 @@ export function cutDeps(c: Node, last: Edge | null): void {
   e.prevDep = null;
 
   for (; e !== null; e = e.nextDep) unlinkSub(e);
-}
-
-/** Restamp every edge of `c`, all of them committed, with its generation (SETTLE). */
-export function settleDeps(c: Node): void {
-  const gen = c.gen;
-
-  for (let e = c.firstDep; e !== null; e = e.nextDep) e.gen = gen;
 }
 
 /** Take an edge out of its source's subscriber list. */

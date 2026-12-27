@@ -73,9 +73,9 @@ export function watcher(fn: NodeFn, auto: boolean): Node {
 
 /**
  * Check every committed source unless only signals woke it after a run that
- * succeeded, then, if a run is owed, consume the previous cleanup and run. A failed check leaves the
- * watcher STALE. A later delivered invalidation checks the committed sources
- * again. Already coalesced invalidations need not reschedule it (D7).
+ * succeeded, then, if a run is owed, consume the previous cleanup and run. A
+ * failed check leaves the watcher STALE. A later delivered invalidation checks
+ * the committed sources again. Already coalesced invalidations need not reschedule it (D7).
  * Precondition: its own run is not on the stack (flush is not reentrant).
  */
 export function run(w: Node): void {
