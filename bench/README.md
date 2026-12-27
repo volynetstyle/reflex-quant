@@ -102,7 +102,8 @@ gh workflow run benchmark.yml --ref <branch> -f baseline=<commit> -f seed=7 -f r
 
 ### What a row is worth
 
-Correctness has no price. Time counts by how often a program spends it:
+Correctness has no price. Time counts by how often a program spends it
+([ARCHITECTURE.md](../ARCHITECTURE.md), "Exceptional paths"):
 
 | operation | how often | what is asked of it |
 |---|---|---|

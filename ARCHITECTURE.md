@@ -395,6 +395,27 @@ First determine whether the performance problem exists under Quant's own obligat
 
 > Benchmarks select among admissible implementations; they do not define the admissible semantics.
 
+### Exceptional paths
+
+> Exceptional paths must be correct and free of pathological complexity, but they must not dictate the design of the hot path.
+
+An exceptional path is one that programs do not live on: a run that throws, the
+same run throwing again, recovery, disposal inside a run.
+
+- **Correct** without exception: the contract holds there as it does everywhere.
+- **No pathological complexity:** its work is bounded by what the exceptional runs
+  themselves have read or made, it retains nothing, and it gives back the
+  capacity it took. Counters and tests hold this, not timings.
+- **No say in the hot path:** no field, load, test or store is added to a usual
+  read, write or run to make an exceptional path faster. If only correctness needs
+  one, the admission rule applies.
+
+A constant factor lost there is recorded and not repaired. Example: a run after a
+failure holds each tentative edge in a slot of the work stack. Holding them in
+rows made wide repeated failures faster and was taken out again: it cost a flag, a
+second walk and one more rule, and nothing was wrong without it
+(research/LOG.md, "Tentative edges on the work stack").
+
 ## Examples
 
 `effectScope` and nested-effect ownership solve lifetime-management problems. They are not implied by Quant's dependency-graph contract.
