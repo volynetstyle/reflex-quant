@@ -42,10 +42,14 @@ export function wake(w: Node): void {
   const flags = w.flags;
 
   if ((flags & Flag.AutoQueued) !== Flag.Auto) return;
-  // QUEUED means the watcher holds a slot: grow, take the slot, then flag.
-  if (size > mask) grow();
 
-  queue[(head + size++) & mask] = w;
+  const at = size;
+
+  // QUEUED means the watcher holds a slot: grow, take the slot, then flag.
+  if (at > mask) grow();
+
+  queue[(head + at) & mask] = w;
+  size = at + 1;
   w.flags = flags | Flag.Queued;
 }
 
@@ -184,11 +188,15 @@ export function start(w: Node): void {
 function drain(failed: boolean, first: unknown): void {
   let taken = 0;
 
-  for (; size !== 0; taken++) {
-    const queuedWatcher = queue[head]!;
-    queue[head] = null;
-    head = (head + 1) & mask;
-    size--;
+  // The registers go through locals: V8 loads and checks a module's `let` at
+  // every use, also twice in a row.
+  for (let left = size; left !== 0; left = size, taken++) {
+    const ring = queue;
+    const at = head;
+    const queuedWatcher = ring[at]!;
+    ring[at] = null;
+    head = (at + 1) & mask;
+    size = left - 1;
     // Off the ring means not QUEUED, before the delivery runs user code.
     const flags = queuedWatcher.flags & ~Flag.Queued;
     queuedWatcher.flags = flags;
