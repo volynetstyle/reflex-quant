@@ -569,7 +569,6 @@ export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
 export function exec(n: Node): void {
   const prev = active;
   const prevCursor = cursor;
-  const base = top;
 
   if (__STATS__) stats.runs++;
   // Cleared before the run: a push during it marks the node again. In a
@@ -593,7 +592,7 @@ export function exec(n: Node): void {
     // so the flags are true before `fail` cleans up (truthful state).
     n.flags =
       (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
-    fail(n, base, next !== null ? next.prevDep : n.lastDep);
+    fail(n, next !== null ? next.prevDep : n.lastDep);
     throw error;
   }
   const next = cursor as Edge | null;
@@ -603,7 +602,7 @@ export function exec(n: Node): void {
   n.flags = f & ~(Flag.Busy | Flag.Fell | Flag.Bare);
 
   if ((f & Flag.After) !== 0) {
-    if ((f & Flag.Indexed) !== 0) unindex(n, base);
+    if ((f & Flag.Indexed) !== 0) unindex(n);
 
     if ((f & Flag.Bare) !== 0) tentative.delete(n);
 
@@ -691,8 +690,8 @@ const tentative = new WeakMap<Node, Edge[]>();
  * only earlier failed runs have read. It looks at the edges they left and at
  * what this run has read, never at the rest of the list.
  */
-function fail(n: Node, base: number, last: Edge | null): void {
-  if ((n.flags & Flag.Indexed) !== 0) unindex(n, base);
+function fail(n: Node, last: Edge | null): void {
+  if ((n.flags & Flag.Indexed) !== 0) unindex(n);
 
   if (n.fn === null) return detach(n);
 
@@ -786,10 +785,15 @@ function detach(n: Node): void {
 
 // ---------------------------------------------------------------- tracking
 
-/** Put every edge of `c` into its source's slot; mark the unread ones. */
+/**
+ * Put every edge of `c` into its source's slot; mark the unread ones. A null
+ * on the stack says where the cells it displaces begin: every other entry in
+ * use is an edge, so a run need not remember the place while its body runs.
+ */
 export function index(c: Node, next: Edge | null): void {
   if (__STATS__) stats.indexes++;
 
+  stack[top++] = null;
   c.flags |= Flag.Indexed;
   let unread = false;
 
@@ -818,17 +822,18 @@ export function claim(s: Node, e: Edge): void {
 }
 
 /** Clear the run's slots, give back the cells it displaced. */
-function unindex(n: Node, base: number): void {
+function unindex(n: Node): void {
   n.flags &= ~Flag.Indexed;
 
   for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.witness = null;
 
-  while (top > base) {
-    const cell = stack[--top] as Edge;
+  for (;;) {
+    const cell = stack[--top] as Edge | null;
+
+    if (cell === null) return trim();
     stack[top] = null;
     cell.from.witness = cell;
   }
-  trim();
 }
 
 /** Attach a new observation after a successful peek. */
