@@ -10,7 +10,7 @@
 // `write` and `mark` are inlined into the caller of `set`, and V8 stops
 // inlining there after --max-inlined-bytecode-size-cumulative (920 in V8
 // 12-14). A version of the pair 48 bytes larger pushed `pull` out of a step
-// that writes and then demands.
+// that writes and then demands (research/LOG.md, "D1: a write waits its turn").
 //
 // A read out of order shares that room with the loop that reads. Where its way
 // passes 920 bytes, V8 leaves a call in every read, and near the limit the
