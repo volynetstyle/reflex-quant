@@ -18,4 +18,4 @@ export const version = (n: Counted): number => (n.gen === undefined ? n.ver >> 1
 
 /** Whether only runs that failed, or the one on the stack, have read `e`, an edge of `c`. */
 export const tentative = (e: Counted, c: Counted, running: boolean): boolean =>
-  c.gen === undefined ? e.ver === -8 || (running && (e.ver & 1) !== 0) : e.gen === ((c.gen + 1) & 0x3fffffff);
+  c.gen === undefined ? e.ver <= -8 || (running && (e.ver & 1) !== 0) : e.gen === ((c.gen + 1) & 0x3fffffff);

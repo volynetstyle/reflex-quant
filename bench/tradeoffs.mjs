@@ -15,6 +15,8 @@
 //   move-later        one source moved d places later: two misses, was d
 //   burst-waves       one wave of W effects, then four of one effect: the
 //                     ring's give-back policy (LOG 48)
+//   retry-*           runs that throw: which edges only failed runs have read
+//                     has to be known when the next one fails (F3, S5)
 import { range, SMI } from "./scaling.mjs";
 
 const L = 1024;
@@ -149,6 +151,88 @@ export const families = {
     },
   },
 };
+
+/** Runs that throw, again and again: `way(i)` is what run i reads, and whether it throws. */
+function retries(api, way) {
+  const error = new Error("retry");
+  const tick = api.signal(0);
+  const c = api.computed(() => {
+    const { sources, fails } = way(api.readSignal(tick));
+    let t = 0;
+    for (let k = 0; k < sources.length; k++) t = (t + api.readSignal(sources[k])) & SMI;
+    if (fails) throw error;
+    return t;
+  });
+  api.compute(c);
+  let failures = 0;
+  return (i) => {
+    api.set(tick, i + 1);
+    try {
+      return (api.compute(c) + failures) & SMI;
+    } catch (thrown) {
+      if (thrown !== error) throw thrown;
+      return (failures = (failures + 1) & 0xffff);
+    }
+  };
+}
+
+const RETRIES = [1, 16, 256, 4096];
+const signals = (api, n, from = 0) => range(n).map((k) => api.signal(from + k));
+
+Object.assign(families, {
+  "retry-known": {
+    sizes: RETRIES,
+    note: "every run reads the N sources the last success has read, then throws",
+    build(api, n) {
+      const sources = signals(api, n);
+      const ways = [{ sources, fails: false }, { sources, fails: true }];
+      return retries(api, (i) => ways[i === 0 ? 0 : 1]);
+    },
+  },
+  "retry-new": {
+    sizes: RETRIES,
+    note: "every run reads the same N sources no success has read, then throws",
+    build(api, n) {
+      const ways = [{ sources: [], fails: false }, { sources: signals(api, n), fails: true }];
+      return retries(api, (i) => ways[i === 0 ? 0 : 1]);
+    },
+  },
+  "retry-one-new": {
+    sizes: RETRIES,
+    note: "every run reads the N sources of the last success and one more, then throws",
+    build(api, n) {
+      const sources = signals(api, n);
+      const ways = [{ sources, fails: false }, { sources: [...sources, api.signal(1)], fails: true }];
+      return retries(api, (i) => ways[i === 0 ? 0 : 1]);
+    },
+  },
+  "retry-early": {
+    sizes: RETRIES,
+    note: "the last success has read N sources; every run reads one other and throws",
+    build(api, n) {
+      const ways = [{ sources: signals(api, n), fails: false }, { sources: [api.signal(1)], fails: true }];
+      return retries(api, (i) => ways[i === 0 ? 0 : 1]);
+    },
+  },
+  "retry-other": {
+    sizes: RETRIES,
+    note: "runs read two disjoint sets of N sources in turn and throw: N relations made, N dropped",
+    build(api, n) {
+      const [a, b] = [signals(api, n), signals(api, n, n)];
+      const ways = [{ sources: a, fails: true }, { sources: b, fails: true }];
+      const first = { sources: [], fails: false };
+      return retries(api, (i) => (i === 0 ? first : ways[i & 1]));
+    },
+  },
+  "retry-recover": {
+    sizes: RETRIES,
+    note: "a run reads N new sources and throws, the next one reads none of them and succeeds",
+    build(api, n) {
+      const ways = [{ sources: [], fails: false }, { sources: signals(api, n), fails: true }];
+      return retries(api, (i) => ways[i & 1]);
+    },
+  },
+});
 
 function replaceAll(api, n, others) {
   const cond = api.signal(true);

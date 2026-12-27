@@ -140,7 +140,7 @@ export const enum Flag {
    * reason to run or to be delivered: no mask of those has it.
    */
   Fell = 1 << 8,
-  /** It has tentative edges, and a list of them (`fail` in the kernel). */
+  /** It has tentative edges, the last of them tagged as such (`Seen`). */
   Bare = 1 << 9,
   /** Disposed in its own run, which still has to detach it. */
   Gone = 1 << 10,
@@ -191,8 +191,13 @@ export const enum Seen {
    * failed one leaves its node DIRTY.
    */
   Skipped = -6,
-  /** A tentative edge at rest: only failed runs have read it. */
+  /**
+   * A tentative edge at rest: only failed runs have read it. The last failed
+   * run read every one that is left, so they stand among its reads.
+   */
   Tentative = -8,
+  /** The last of them in read order, where a walk that collects them ends. */
+  LastTentative = -10,
 }
 
 /** Constants of the walks. An enum, so that a bundle holds literals. */

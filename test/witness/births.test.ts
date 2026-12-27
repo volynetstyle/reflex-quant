@@ -1,15 +1,15 @@
 // Witness layer (test/README.md): births. An edge only failed runs have read is
 // tentative: it wakes, it is not validated, and a later failure that does not
 // read it drops it. The run that makes an edge says so on it (NEW), a failed
-// run lists what it has made or found on the list (`fail` in src/kernel.ts),
-// and a success has nothing to do. Reads and other runs write over the bit, so
+// run tags what it has made, and the next run holds the tagged edges aside
+// while it reads (`hold` and `fail` in src/kernel.ts). Reads and other runs write over the bit, so
 // each witness starts after several numbers of runs.
 import { describe, expect, it } from "vitest";
 import { compute, batch, computed, dispose, effect, read, set, signal, type Computed, type Signal } from "../../src/index";
 import { CounterLimit } from "../../src/graph";
 import type { Node } from "../../src/graph";
 import { checkGraph, deps, resetStats, tentative } from "../support/graph";
-import { stats } from "../../src/kernel";
+import { idle, stats } from "../../src/kernel";
 
 const n = (x: object) => x as unknown as Node;
 
@@ -173,6 +173,47 @@ describe("a failure drops the edges only earlier failures have read (S5)", () =>
     expect([n(tick).firstSub, n(extra).firstSub]).toEqual([null, null]);
     expect(compute(c)).toBe(1);
     checkGraph([n(c), n(tick), n(extra)]);
+  });
+
+  it.each([false, true])("also with another reader failing in the middle of the run (indexed: %s)", (indexed) => {
+    const sources = range(64).map((i) => signal(i));
+    // An older reader of each: the pair is not the source's first subscriber.
+    if (indexed) compute(computed(() => sources.reduce((sum, s) => sum + read(s), 0)));
+    const tick = signal(0);
+    const ways = [range(64), [40, 8, 40], [8, 63, 40, 1], range(64).reverse(), [], [63]];
+    const wayOf = (t: number, shift: number) => ways[(t + shift) % ways.length]!;
+    const reader = (shift: number, middle: () => void) =>
+      computed((): number => {
+        const t = read(tick);
+        if (t === 0) return 0;
+        const way = wayOf(t, shift);
+        way.forEach((i, at) => {
+          if (at === way.length >> 1) middle();
+          read(sources[i]!);
+        });
+        throw new Error("attempt");
+      });
+    const inner = reader(2, () => {});
+    const outer = reader(0, () => expect(() => compute(inner)).toThrow("attempt"));
+    compute(inner);
+    compute(outer);
+    resetStats();
+    for (let t = 1; t <= 4 * ways.length; t++) {
+      set(tick, t);
+      expect(() => compute(outer)).toThrow("attempt");
+      expect(() => compute(inner)).toThrow("attempt");
+      for (const [c, shift] of [[outer, 0], [inner, 2]] as const) {
+        const made = [...new Set(wayOf(t, shift))].map((i) => n(sources[i]!));
+        // By position: a failed comparison of nodes would print the graph.
+        expect(deps(n(c)).map((s) => sources.findIndex((x) => n(x) === s))).toEqual(
+          [n(tick), ...made].map((s) => sources.findIndex((x) => n(x) === s)),
+        );
+        expect(tentative(n(c))).toEqual([false, ...made.map(() => true)]);
+      }
+      checkGraph([n(outer), n(inner), n(tick), ...sources.map(n)]);
+      expect(idle()).toBe(true);
+    }
+    if (indexed) expect(stats.indexes).toBeGreaterThan(0);
   });
 
   it("also one that this run has skipped", () => {

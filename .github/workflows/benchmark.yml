@@ -6,7 +6,7 @@ name: Benchmark
 # same runner. Ratios use measurements from one job.
 #
 #   mechanisms  one job per mechanism (bench/mechanisms.mjs): read, write,
-#               track, push, pull, effect, batch, lifecycle
+#               track, push, pull, effect, batch, lifecycle, failure
 #   scenarios   graph workloads (bench/scenarios.mjs), sharded by group
 #   scaling     the same families at N = 16..4096 (bench/scaling.mjs), one
 #               job per family so all sizes of a family share a runner;
@@ -204,7 +204,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [mechanisms, scenarios, scaling, topologies]
+        suite: [mechanisms, scenarios, scaling, topologies, tradeoffs]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -344,7 +344,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mechanism: [read, write, track, push, pull, effect, batch, lifecycle]
+        mechanism: [read, write, track, push, pull, effect, batch, lifecycle, failure]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -532,7 +532,7 @@ jobs:
           IFS=';' read -ra sets <<< "$NODE_FLAGS"
           if [ "${#sets[@]}" -eq 0 ]; then sets=(""); fi
           for i in "${!sets[@]}"; do
-            for suite in mechanisms scenarios scaling topologies; do
+            for suite in mechanisms scenarios scaling topologies tradeoffs; do
               BENCH_NODE_FLAGS="${sets[$i]}" node bench/run.mjs --suite "$suite" --only "$ONLY" --allow-empty $PAIR --rounds "$ROUNDS" --seed "$BENCH_SEED" --out "artifacts/again-$i-$suite.json"
             done
           done

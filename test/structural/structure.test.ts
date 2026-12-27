@@ -247,12 +247,13 @@ describe("structural bounds", () => {
       return stats.pruned;
     };
     read(c);
-    // Twice, with successes between. Every run reads `tick`.
+    // Twice, with successes between. Every run reads `tick`. The fifth looks at
+    // what the fourth has read, at the one tentative edge and at its own reads.
     for (const t of [0, 8]) {
-      expect([1, 2, 3, 4, 5].map((k) => attempt(t + k))).toEqual([1, 1, 1, 2, 3]);
+      expect([1, 2, 3, 4, 5].map((k) => attempt(t + k))).toEqual([1, 1, 1, 2, 5]);
       expect(edgeCount([c])).toBe(n + 2);
       checkGraph([c]);
-      expect([6, 7, 8].map((k) => attempt(t + k))).toEqual([2, 0, 0]);
+      expect([6, 7, 8].map((k) => attempt(t + k))).toEqual([4, 0, 0]);
       expect(edgeCount([c])).toBe(n + 1);
       checkGraph([c]);
     }
@@ -607,6 +608,39 @@ describe("work stack at rest", () => {
     expect(stackLength()).toBe(KEEP);
     expect(read(end)).toBe(2001);
     expect(stackLength()).toBe(KEEP);
+  });
+
+  it.each([
+    ["fails", true, false],
+    ["succeeds", false, false],
+    ["fails, disposed", true, true],
+    ["succeeds, disposed", false, true],
+  ])("the edges a run holds after a failure leave the stack when it %s", (_, fails, disposed) => {
+    const ps = range(2 * TRIM).map(signal);
+    const tick = signal(0);
+    let during = 0;
+    const c: Node = computed(() => {
+      const t = read(tick);
+      if (t === 0) return 0;
+      for (const p of ps) read(p);
+      if (t === 1) throw new Error("retry");
+      during = stackLength();
+      if (disposed) publicDispose(c as never);
+      if (fails) throw new Error("retry");
+      return 1;
+    });
+    read(c);
+    write(tick, 1);
+    expect(() => read(c)).toThrow("retry");
+    // Between runs the edges say it themselves: nothing waits on the stack.
+    expect(idle()).toBe(true);
+    write(tick, 2);
+    if (fails) expect(() => read(c)).toThrow("retry");
+    else expect(read(c)).toBe(1);
+    expect(during).toBeGreaterThan(TRIM);
+    expect(stackLength()).toBe(KEEP);
+    expect(idle()).toBe(true);
+    checkGraph([c, tick, ...ps]);
   });
 
   it("a validation no deeper than TRIM leaves the stack as it is", () => {

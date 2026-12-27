@@ -32,7 +32,7 @@ const out = option(args, "--out", null);
 const refs = checkouts(args);
 if (refs.length !== 4) throw new Error("name four builds: the control, one change, the other, both");
 
-const SUITES = ["mechanisms", "scenarios", "topologies", "scaling"];
+const SUITES = ["mechanisms", "scenarios", "topologies", "scaling", "tradeoffs"];
 const rows = SUITES.flatMap((suite) => suites[suite].filter(({ id }) => only.test(id)).map(({ id }) => ({ suite, id, times: [[], [], [], []] })));
 if (rows.length === 0) throw new Error(`no row matches ${only}`);
 

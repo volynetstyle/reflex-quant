@@ -31,7 +31,8 @@ let active: Node | null = null;
 let cursor: Edge | null = null;
 /**
  * One LIFO work stack shared by all walks: sibling edges to resume (mark),
- * edges to climb back through (pull), and slot cells an indexed run displaced.
+ * edges to climb back through (pull), slot cells an indexed run displaced, and
+ * below those the tentative edges a run after a failure started with (`hold`).
  * Every walk pops back to its own base before returning. Once the stack is
  * empty, an oversized buffer is cut back (`trim`).
  */
@@ -81,9 +82,10 @@ export function stackLength(): number {
  * array stays packed.
  *
  * Only walks that push check at their exits: mark, verify (also on failure),
- * and unindex. An empty stack has no entries to preserve even if a user
- * callback or a graph cursor is suspended in local variables. `active`
- * is a tracking context, not a call-depth counter (untracked clears it).
+ * unindex, and the end of a run that held edges. An empty stack has no entries
+ * to preserve even if a user callback or a graph cursor is suspended in local
+ * variables. `active` is a tracking context, not a call-depth counter
+ * (untracked clears it).
  * The length test comes first: a small buffer pays no load of `top`.
  */
 function trim(): void {
@@ -519,7 +521,7 @@ export function check(w: Node, flags: Flags): Flags {
 
       if (
         (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||
-        e.ver === Seen.Tentative
+        e.ver <= Seen.Tentative
       ) {
         e = e.nextDep;
         continue;
@@ -570,15 +572,18 @@ export function exec(n: Node): void {
   const prev = active;
   const prevCursor = cursor;
   const base = top;
+  const due = n.flags;
 
   if (__STATS__) stats.runs++;
+
+  if ((due & Flag.Bare) !== 0) hold(n);
   // Cleared before the run: a push during it marks the node again. In a
   // development build a computed's validation ends here, BUSY taking over
   // from CHECKING; on a watcher the bit is WOKEN, which this run discharges.
   // Also consume a watcher's pre-run WOKEN in production. A cleanup write
   // preceded this attempt; retaining its wake would hot-retry a failed body.
   // Writes during the body set a fresh wake and still survive (W2/F4).
-  n.flags = (n.flags & ~Flag.PendingMarked) | Flag.Busy;
+  n.flags = (due & ~Flag.PendingMarked) | Flag.Busy;
   active = n;
   cursor = n.firstDep;
   let value: unknown;
@@ -605,7 +610,7 @@ export function exec(n: Node): void {
   if ((f & Flag.After) !== 0) {
     if ((f & Flag.Indexed) !== 0) unindex(n, base);
 
-    if ((f & Flag.Bare) !== 0) tentative.delete(n);
+    if ((f & Flag.Bare) !== 0) release(base);
 
     if (n.fn === null) return disposed(n, value);
   }
@@ -678,12 +683,29 @@ function disposed(n: Node, value: unknown): void {
 }
 
 /**
- * The edges only failed runs have read, for every node that has some (BARE).
- * They wake their node (F3), but no validation covers them, and a failure that
- * has not read one drops it. In a map, because only a failure asks: a read
- * stores its version over whatever the edge says.
+ * The edges only failed runs have read are tentative: they wake their node
+ * (F3), but no validation covers them, and a failure that has not read one
+ * drops it. At rest `ver` says so (TENTATIVE). A read stores its version over
+ * whatever the edge says, so the next run holds them on the work stack while
+ * it reads. The walk ends at the last of them, and the last failed run has
+ * read everything up to there, so it costs no more than that run has read.
  */
-const tentative = new WeakMap<Node, Edge[]>();
+function hold(n: Node): void {
+  for (let e = n.firstDep; e !== null; e = e.nextDep) {
+    if (__STATS__) stats.pruned++;
+
+    if (e.ver > Seen.Tentative) continue;
+    stack[top++] = e;
+
+    if (e.ver === Seen.LastTentative) return;
+  }
+}
+
+/** The run succeeded or its node is gone: nothing it held is tentative. */
+function release(base: number): void {
+  while (top > base) stack[--top] = null;
+  trim();
+}
 
 /**
  * A failed run's cleanup, after `exec` ended the activation and owed a run:
@@ -694,43 +716,35 @@ const tentative = new WeakMap<Node, Edge[]>();
 function fail(n: Node, base: number, last: Edge | null): void {
   if ((n.flags & Flag.Indexed) !== 0) unindex(n, base);
 
-  if (n.fn === null) return detach(n);
-
-  let edges = (n.flags & Flag.Bare) !== 0 ? tentative.get(n)! : null;
-
-  if (edges !== null) {
-    let kept = 0;
-
-    for (const e of edges) {
-      if (__STATS__) stats.pruned++;
-
-      // Not read in this run: its marker still stands, or another one does.
-      if (e.ver < Seen.Expired) drop(n, e);
-      else {
-        e.ver = Seen.Tentative;
-        edges[kept++] = e;
-      }
-    }
-    edges.length = kept;
+  if (n.fn === null) {
+    release(base);
+    return detach(n);
   }
+
+  while (top > base) {
+    const e = stack[--top] as Edge;
+    stack[top] = null;
+
+    if (__STATS__) stats.pruned++;
+
+    // Not read in this run: its tag still stands, or another marker does. One
+    // it has read is still an edge that only failed runs have made and read.
+    if (e.ver < Seen.Expired) drop(n, e);
+    else e.ver |= Seen.New;
+  }
+  trim();
+
+  let tag = Seen.LastTentative;
 
   for (let e = last; e !== null; e = e.prevDep) {
     if (__STATS__) stats.pruned++;
 
     if ((e.ver & Seen.New) === 0) continue;
-    e.ver = Seen.Tentative;
-
-    if (edges === null) tentative.set(n, (edges = [e]));
-    else edges.push(e);
+    e.ver = tag;
+    tag = Seen.Tentative;
   }
-
-  if (edges === null) return;
-
-  if (edges.length !== 0) n.flags |= Flag.Bare;
-  else {
-    n.flags &= ~Flag.Bare;
-    tentative.delete(n);
-  }
+  if (tag === Seen.Tentative) n.flags |= Flag.Bare;
+  else n.flags &= ~Flag.Bare;
 }
 
 /** Take one edge out of its reader's list and out of its source's. */
@@ -780,7 +794,6 @@ function detach(n: Node): void {
       e = next;
     }
   }
-  if ((n.flags & Flag.Bare) !== 0) tentative.delete(n);
   n.flags &= ~(Flag.PendingMarked | Flag.Fell | Flag.After);
 }
 
@@ -817,15 +830,21 @@ export function claim(s: Node, e: Edge): void {
   s.witness = e;
 }
 
-/** Clear the run's slots, give back the cells it displaced. */
+/**
+ * Clear the run's slots, give back the cells it displaced. A cell belongs to
+ * another reader; an edge of `n` itself is one the run holds (`hold`), and
+ * those lie below the cells.
+ */
 function unindex(n: Node, base: number): void {
   n.flags &= ~Flag.Indexed;
 
   for (let e = n.firstDep; e !== null; e = e.nextDep) e.from.witness = null;
 
   while (top > base) {
-    const cell = stack[--top] as Edge;
-    stack[top] = null;
+    const cell = stack[top - 1] as Edge;
+
+    if (cell.to === n) break;
+    stack[--top] = null;
     cell.from.witness = cell;
   }
   trim();

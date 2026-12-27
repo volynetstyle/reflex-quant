@@ -37,7 +37,7 @@ export function indexAfter(c: Node, s: Node): Edge {
 export function tentative(n: Node): boolean[] {
   const out: boolean[] = [];
   for (let e = n.firstDep; e !== null; e = e.nextDep)
-    out.push(e.ver === Seen.Tentative);
+    out.push(e.ver <= Seen.Tentative);
   return out;
 }
 
@@ -72,7 +72,8 @@ export function edgeCount(nodes: readonly Node[]): number {
  *   sources, and every relation carries its source's current version, so a
  *   read at rest cannot return a value its sources have moved past (P3).
  *   It holds for a program that keeps the preconditions (C1, SPEC);
- * - a node is BARE if it has a tentative relation, and only after a failure.
+ * - a node is BARE if it has a tentative relation, and only after a failure;
+ *   the last such relation in read order, and no other, says that it is.
  */
 export function checkGraph(nodes: readonly Node[], label = "graph"): void {
   const all = new Set<Node>();
@@ -136,6 +137,16 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
     check(
       tentative(n).some((is) => is) === ((n.flags & Flag.Bare) !== 0),
       `${label}: BARE of node ${id(n)} disagrees with its tentative relations`,
+    );
+    const tags: number[] = [];
+    for (let e = n.firstDep; e !== null; e = e.nextDep)
+      if (e.ver <= Seen.Tentative) tags.push(e.ver);
+    check(
+      tags.every(
+        (tag, i) =>
+          (tag === Seen.LastTentative) === (i === tags.length - 1),
+      ),
+      `${label}: the tags of node ${id(n)} do not end at its last tentative relation`,
     );
     check(
       (n.flags & (Flag.Busy | Flag.Indexed)) !== Flag.Indexed,

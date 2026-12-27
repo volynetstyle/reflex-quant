@@ -82,6 +82,30 @@ const probes = {
       return cs;
     });
   }],
+  // What is kept for a run that failed: the same relations as above, but only a failed run has made them.
+  "held: a relation of a wide reader that failed": ["bytes", (api) => {
+    const sources = range(1000).map((i) => api.signal(i));
+    return held(20 * 1000, () => {
+      const readers = range(20).map(() => api.computed(() => {
+        sum(api, sources);
+        throw new Error("held");
+      }));
+      for (const c of readers) quietly(() => api.compute(c));
+      return readers;
+    });
+  }],
+  "held: a failed computed with its one relation": ["bytes", (api) => {
+    const s = api.signal(1);
+    const error = new Error("held");
+    return held(N, () => {
+      const cs = range(N).map(() => api.computed(() => {
+        api.readSignal(s);
+        throw error;
+      }));
+      for (const c of cs) quietly(() => api.compute(c));
+      return cs;
+    });
+  }],
   "allocated: a write and a read in order of 64": ["bytes", (api) => {
     const sources = range(64).map((i) => api.signal(i));
     const c = api.computed(() => sum(api, sources));
@@ -143,6 +167,30 @@ const probes = {
     });
     api.compute(c);
     return allocated((i) => (api.set(at, (i & 1023) + 1), quietly(() => api.compute(c)), 0));
+  }],
+  "allocated: a failed run reads 64 new sources again": ["bytes", (api) => {
+    const at = api.signal(0);
+    const sources = range(64).map((i) => api.signal(i));
+    const error = new Error("again");
+    const c = api.computed(() => {
+      if (api.readSignal(at) === 0) return 0;
+      sum(api, sources);
+      throw error;
+    });
+    api.compute(c);
+    return allocated((i) => (api.set(at, (i & 1023) + 1), quietly(() => api.compute(c)), 0));
+  }],
+  "allocated: a failure with 64 new sources, then a success": ["bytes", (api) => {
+    const at = api.signal(0);
+    const sources = range(64).map((i) => api.signal(i));
+    const error = new Error("then");
+    const c = api.computed(() => {
+      if ((api.readSignal(at) & 1) === 0) return 0;
+      sum(api, sources);
+      throw error;
+    });
+    api.compute(c);
+    return allocated((i) => (api.set(at, i & 1023), quietly(() => api.compute(c)), 0));
   }],
   "collector: effects of 16 sources come and go": ["ms", async (api) => {
     const sources = range(16).map((i) => api.signal(i));
