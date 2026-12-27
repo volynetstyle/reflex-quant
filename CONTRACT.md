@@ -77,13 +77,10 @@ A program that breaks a precondition is erroneous, and no invariant covers it. T
 
 ### Implementation lemma for SKIPPED
 
-In this lemma `e.ver` stands for the value without its birth mark (the low two
-bits, see the next lemma): `e.ver & Birth.Rest`. No step below reads the mark.
-
 Before the version-tagged tracker resolves a read in an active execution
 of `c`, its accepted prefix records the first observations of this
-attempt. It runs from `c.firstDep` through `cursor` and is empty when
-`cursor` is null.
+attempt. `cursor` is the first unread edge: the prefix ends before it, and is
+the whole list when `cursor` is null.
 
 The lemma relies on five premises.
 
@@ -98,7 +95,8 @@ The lemma relies on five premises.
    including when `s.ver` has since changed (D6 and P5).
 5. **Expiry.** The only other write that can reach an accepted edge is the
    version wrap of its source (RQ5). It turns a nonnegative version into
-   `EXPIRED` and leaves every negative tag in place.
+   `EXPIRED`, keeps the low bit (`NEW`, see the next lemma) and leaves every
+   negative tag in place.
 
 Let `exactPair(e, s, c)` denote the first two premises.
 
@@ -111,8 +109,8 @@ exactPair(e, s, c) and e.ver == SKIPPED  ⇒  e is in c's unread suffix
 nonnegative version, a repeat writes nothing, and expiry writes `EXPIRED`,
 never `SKIPPED`. `skip` assigns `SKIPPED` only to the first unread edge.
 The other sentinel writes (`UNREAD` in a mark, an index or a deferral)
-also stay in the unread suffix, and nested passes preserve the enclosing
-prefix (T3). So an exact live edge tagged `SKIPPED` lies outside the
+also stay in the unread suffix, a failure tags edges only after its execution
+has ended (`TENTATIVE`), and nested passes preserve the enclosing prefix (T3). So an exact live edge tagged `SKIPPED` lies outside the
 prefix. A tag that survived a failed execution gives the same evidence in
 the new attempt, whose prefix starts empty again, and so does a tag that
 survived its source's wrap. The implication is one-way: unread edges can
@@ -130,33 +128,42 @@ for P5. Given the exact pair, acceptance costs O(1) and needs no
 
 A relation is **tentative** if only failed executions since the last successful
 one have read it: it wakes its reader (F3), but P4 does not validate it, and a
-later failure that does not read it drops it (S5). A node has a phase, one bit
-that a successful execution turns over. An edge has a mark: none, or the phase
-in which it was born.
+later failure that does not read it drops it (S5). Only a failure asks which
+relations are tentative, so a failure pays for the answer.
+
+Versions are even. The low bit of `e.ver` is `NEW`; markers are even and
+negative, below `EXPIRED` when the edge has not been read. A node with tentative
+edges has a list of them and the flag `BARE`.
+
+1. **Birth.** An edge is made with the observed version and `NEW`.
+2. **First acceptance.** The first read of an existing edge stores a plain
+   version, over whatever stood there. A repeat writes nothing, and expiry keeps
+   the bit.
+3. **Success.** It cuts every edge it has not read and drops the list.
+4. **Failure.** It drops the listed edges that this execution has not read, adds
+   the edges of the accepted prefix that carry `NEW`, and tags every listed edge
+   `TENTATIVE`.
 
 ```text
-e is tentative  ⇔  e carries the mark of the present phase of e.to
+in the accepted prefix:   e carries NEW         ⇔  this execution made e
+at rest, for a node c:    e is in the list of c  ⇔  e is tentative
 ```
 
-1. **Birth.** An edge is made with the mark of the present phase.
-2. **First acceptance.** The first read of an edge in an execution keeps the
-   mark of the present phase and removes the other one.
-3. **Success.** It cuts every edge it has not read, and turns the phase over.
-4. **Markers.** `UNREAD`, `SKIPPED` and `EXPIRED` replace the version and keep
-   the mark. A repeat writes nothing.
+**Proof.** The first claim follows from 1 and 2: each edge of the prefix was made
+by this execution or accepted by it. The bit outlives a success, and outside the
+prefix it says nothing; nobody reads it there. The second claim holds for a node
+without edges. After a success every remaining edge is committed, and the list is
+gone. A failure starts from a list that holds the tentative edges, each tagged
+`TENTATIVE`. The execution could give a listed edge only another marker of an
+unread edge or, by reading it, a version, which a wrap turns into `EXPIRED`. So
+`e.ver < EXPIRED` holds exactly for the listed edges it has not read, and those
+are dropped. An edge it made has been read by no other execution, so it is
+tentative and joins the list; every other edge of the prefix was in the list
+already or is committed. ∎
 
-**Proof.** The claim holds for a node without edges. Failed executions leave the
-phase alone. A new edge gets the present mark and is tentative; a read keeps
-that mark, and gives it to no edge that lacks it, so both sides stay as they
-were. After a successful execution every remaining edge is committed. Each was
-born or accepted in it, so by 1 and 2 it carries the mark of the phase that has
-just ended, or none. The phase has turned over, so no edge carries the present
-mark. ∎
-
-**Consequence.** One store commits every edge, as a generation counter did, and
-nothing wraps. An unread edge can be tentative only if the execution before
-failed as well, because a new edge stands in the accepted prefix. So the first
-failure after a success looks at no unread edge.
+**Consequence.** A stable read stores one version and asks nothing. A failure
+looks at the list and at the accepted prefix, never at the unread suffix, so it
+costs what failed executions have read, whatever the width of the reader.
 
 ### Structural bounds
 

@@ -65,24 +65,28 @@ A mechanism belongs here only when a semantic or structural obligation forces so
 Persistent state must carry a fact needed after the current phase that cannot
 be reconstructed from graph topology, execution context or committed evidence
 within the structural bounds. A recoverable phase fact does not need a node
-field or flag (research/LOG.md, entry 43).
+field (research/LOG.md, entry 43). It may be a flag where a flag is what the
+kernel already tests at that point: `Indexed` shares one mask with what else a
+run may leave to do.
 
 - Nodes and edges retain graph relations, semantic state, observed versions
-  and committed/tentative evidence (the phase `Odd` of a node and the birth mark
-  in the low bits of `Edge.ver`; [lemma](CONTRACT.md#implementation-lemma-for-births)).
+  and committed/tentative evidence (the low bit of `Edge.ver` and, for a node
+  whose last run failed, the list of its tentative edges;
+  [lemma](CONTRACT.md#implementation-lemma-for-births)).
 - `Fell` says that a node's last run failed. No edge of a watcher tells whether
   a failed run left a committed computed pending, so the fact is kept.
-- `active` and `cursor` belong to one execution. Nested execution saves and
+- `active` and `cursor` belong to one execution, and `cursor` is its first
+  unread edge. Nested execution saves and
   restores both on success and failure; `untracked` suspends `active` while
   preserving the enclosing cursor.
-- An indexed pass owns its cursor's source slot:
-  `cursor !== null && cursor.from.slot === cursor`. The displaced-edge stack
-  restores this certificate before an enclosing execution resumes.
-- All remaining `UNREAD` edges form a continuous dependency suffix. Its head's
-  `ver`, without its birth mark, is then `UNREAD` and certifies that it is
-  already marked. Consuming, moving or
-  inserting an edge preserves this shape; failure prunes tentative edges
-  without breaking it.
+- An indexed pass owns the slots of all sources in its list, which `Indexed`
+  says while it runs. The displaced-edge stack restores the slots of an
+  enclosing execution before that one resumes.
+- All remaining `UNREAD` edges form a continuous dependency suffix. An `UNREAD`
+  edge therefore certifies that everything after it is marked as well: a read
+  asks the edge at the cursor, and a marking walk ends at the first one it meets.
+  Consuming, moving or inserting an edge preserves this shape; failure prunes
+  tentative edges without breaking it.
 - Once the live pair is identified, its `SKIPPED` tag certifies that it is
   unread in the current execution, even after a failure or its source's
   version wrap.
@@ -91,10 +95,9 @@ field or flag (research/LOG.md, entry 43).
   displaced slot. `edge.from` already identifies the displaced source.
 
 These are implementation lemmas of the current construction, not a proof that
-every correct runtime must use this representation. `Edge.ver` carries three
-facts: an observed version or a marker, and a birth mark. The marker and the
-mark are independent: every store of one keeps the other, except the first read
-of a run, which replaces the marker and settles the mark. Watcher delivery remains a
+every correct runtime must use this representation. `Edge.ver` carries an
+observed version or a marker, and with a version the bit that says whether the
+run which observed it made the edge. Watcher delivery remains a
 separate kernel/host protocol: `Woken` and `Queued` are not merged by these
 tracking lemmas.
 

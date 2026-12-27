@@ -107,6 +107,25 @@ without inlining), and its timings are no evidence for a step.
 The job `structural counters` also prints the bytes of bytecode of every function
 of both builds, the measure of V8's inlining budgets.
 
+Every checkout is bundled the way its own release is (`bench/bundler.mjs`): with
+its `scripts/bundle.mjs` if it has one, with esbuild alone if not. So dispatch a
+run on a branch that has `bench/bundler.mjs`; an older branch builds the newer
+ones without their constants, and its numbers say nothing about them.
+
+Two inputs replace timing with counting. `instructions` runs a list of refs
+under a counter of executed instructions, loads and stores
+(`bench/tools/counted.mjs`; with `machine`, also the optimized code of a few
+rows). The counts repeat to a fraction of a percent, so they say what a step
+costs in work, and only timing says what the work costs. `memory` weighs the
+graph (`bench/tools/memory.mjs`): bytes held by a node and a relation, bytes
+allocated by an event, the collector's share, what is left after a deep walk
+and after repeated failures.
+
+```sh
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f instructions='v1.5.1 <branch>'
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f memory='v1.5.1 <branch> reflex alien'
+```
+
 ## Correctness before timing
 
 Protocol `isolated-blocks-v2` verifies each runtime in a fresh process. A SHA-256

@@ -219,9 +219,10 @@ needs an O(d) clearing walk on every success; a positional certificate fails
 because tentative edges can sit before committed ones (links happen at the
 cursor). No cheaper certificate was found. Same status as G.
 
-**Since 1.6** there is one: the epoch needs one bit, not a counter, because a
-success cuts what it has not read and the next read takes an old mark off. See
-CONTRACT.md, "Implementation lemma for births".
+**Since 1.6** there is one, because only a failure asks. A read stores a plain
+version, so a bit set at birth tells the edges a run has made from those it has
+found, and a failure moves them to a list that a success drops. The usual run
+writes nothing for it. See CONTRACT.md, "Implementation lemma for births".
 
 ### Similar changes searched
 
