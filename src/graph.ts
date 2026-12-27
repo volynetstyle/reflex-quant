@@ -13,22 +13,22 @@ export type NodeFn = (prev: unknown) => unknown;
 /** A watcher's cleanup, run untracked. */
 export type Cleanup = () => unknown;
 
-export interface Node {
-  flags: Flags;
-  value: unknown;
+export class Node {
+  declare flags: Flags;
+  declare value: unknown;
   /** Bumps on every Object.is-visible change of value. */
-  ver: Version;
+  declare ver: Version;
   /** null for a signal and for a disposed node. */
-  fn: NodeFn | null;
+  declare fn: NodeFn | null;
   /** First and last dependency edges, in read order. */
-  firstDep: Edge | null;
-  lastDep: Edge | null;
+  declare firstDep: Edge | null;
+  declare lastDep: Edge | null;
   /**
    * First subscriber edge, in birth order. Its prevSub is the LAST subscriber,
    * not null: the list is circular backwards only. Walk it forwards (nextSub
    * ends at null); a backward walk must stop at firstSub, or it loops.
    */
-  firstSub: Edge | null;
+  declare firstSub: Edge | null;
   /**
    * An exact edge certificate; its immutable ends tell which.
    * - `witness.from === this` (slot): while a reader indexes, this node's
@@ -47,7 +47,18 @@ export interface Node {
    * former source (T1, D1). The drop also retains nothing (S4).
    * UNCERTIFIED decides whether a live cause is trusted.
    */
-  witness: Edge | null;
+  declare witness: Edge | null;
+
+  constructor(fn: NodeFn | null, value: unknown, flags: Flags) {
+    this.flags = flags;
+    this.value = value;
+    this.ver = 0;
+    this.fn = fn;
+    this.firstDep = null;
+    this.lastDep = null;
+    this.firstSub = null;
+    this.witness = null;
+  }
 }
 
 /**
@@ -205,16 +216,7 @@ export const TRIM = 512;
 // Intrusive graph operations independent of the execution context.
 
 export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
-  return {
-    flags,
-    value,
-    ver: 0,
-    fn,
-    firstDep: null,
-    lastDep: null,
-    firstSub: null,
-    witness: null,
-  };
+  return new Node(fn, value, flags);
 }
 
 /** Move an unread edge (strictly after `next`) up to the cursor. */
