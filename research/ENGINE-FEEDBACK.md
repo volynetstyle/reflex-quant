@@ -126,19 +126,38 @@ range proof: those casts impose a finite wraparound domain on an otherwise
 unmasked work-stack index. An invariant trusted by the researcher is not
 automatically a fact known to the compiler.
 
+## What the bundle and the constructor tell the engine (1.6)
+
+Both were found by counting instructions, not in the feedback itself: nothing
+is unstable, a check is simply there.
+
+- **The class of a field.** V8 records with a field which class of objects it
+  has held, and omits the map check after loading it. An object literal keeps
+  that until its second allocation, a constructor for good. `Edge.from` and
+  `Edge.to` hold only nodes, so `Edge` is a class.
+- **Bindings of a bundle.** esbuild makes a `var` of every top-level `const`,
+  class and function. V8 12.4 keeps such a binding in a context slot and does not
+  treat it as constant: optimized code loads `stack` and checks its shape at
+  every use, and compares the callee before every body it has inlined. A second
+  load of the same binding is not merged with the first either. The release
+  bundle turns the bindings that nothing assigns into `const` again
+  (`scripts/bundle.mjs`), and module variables that change are loaded once into
+  a local where a loop uses them.
+
 ## Practical conclusions
 
-- Keep the current one-literal Node and Edge allocation shapes. Type/shape
-  feedback is already stable; adding brands, constructors or runtime type
-  assertions has no demonstrated benefit here.
+- Keep one literal for `Node` and one constructor for `Edge`. A constructor for
+  `Node` changed no count: its fields start as null, so no class is recorded.
+  Brands and runtime type assertions have no demonstrated benefit here.
 - Preserve immutable edge endpoints and heap-reference/null fields. The
   engine records the actual field types; TypeScript assertions do not
   replace its guards. Do not narrow the arbitrary `value` payload.
 - Do not cache mutable flags, versions, cursors or `fn` across user calls.
   Valid callbacks can write and dispose nodes, so reloads after a call can
   be required for correctness, not merely compiler conservatism.
-- Treat module constants versus emitted literals as a genuine optimization
-  axis, with IR, machine-code and workload evidence required before adoption.
+- A numeric constant is a member of a `const enum`: a literal in the bundle
+  whatever bundles it. Anything else at the top of a module relies on the
+  release build to stay constant.
 - Do not add range assertions or dummy initialization writes just to placate
   the optimizer. The tested assertions added work without removing bounds
   checks; observed initialization generalization does not repeat steadily.

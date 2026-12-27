@@ -43,7 +43,9 @@ dependency tracking, propagation and validation, including the work stack.
 The release build bundles these into a standalone module per format, with
 research instrumentation and development diagnostics eliminated; a separate
 development build keeps the diagnostics. The release check verifies these
-properties and that only the development build diagnoses a precondition.
+properties and that only the development build diagnoses a precondition. It also
+verifies that every binding nothing assigns is a constant in the bundle
+(`scripts/bundle.mjs`), which the engine folds.
 
 The kernel mechanism owns facts intrinsic to maintaining the reactive dependency graph and satisfying the selected contract:
 
