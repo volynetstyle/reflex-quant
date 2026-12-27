@@ -3,6 +3,8 @@
 // deletion; the failing test is its smallest known counterexample.
 //
 //   node research/mutants.mjs [id ...]      results -> research/mutants.json
+//   node research/mutants.mjs --part 1/4 --out <file.json>
+//        one of four parts of the list; the parts together, in order, are it
 //   node research/mutants.mjs --validation [--mode production]
 //        requires each validation mutant to fail its named public witness
 //   node research/mutants.mjs --emulate-reflex
@@ -173,7 +175,7 @@ export const mutants = [
   ["watcher-detach-keeps-chain", "W3: a disposed watcher's teardown ends the dependency chain, so its validation pulls no further source",
     [K, "  if ((n.flags & Flag.Watch) === 0) cutDeps(n, null);", "  if (true) cutDeps(n, null);"]],
   ["eager-dispose", "disposal deferred to the end of the node's own run",
-    [K, "  n.fn = null;\n  if ((n.flags & Flag.Busy) === 0) detach(n);", "  n.fn = null;\n  detach(n);"]],
+    [K, "  if ((n.flags & Flag.Busy) === 0) detach(n);\n  else n.flags |= Flag.Gone;\n", "  detach(n);\n"]],
   ["no-cursor-restore", "T3: nested execution restores the enclosing pass's cursor on success and failure",
     [K, "    cursor = prevCursor;\n    // The activation has ended", "    // The activation has ended"],
     [K, "  cursor = prevCursor;\n  const f = n.flags;", "  const f = n.flags;"]],
@@ -406,9 +408,20 @@ if (process.argv.includes("--emulate-reflex")) {
   process.exit();
 }
 
-const only = new Set(process.argv.slice(2));
+const args = process.argv.slice(2);
+/** The value after `name`, taken out of `args`. */
+const taken = (name) => {
+  const at = args.indexOf(name);
+  return at < 0 ? undefined : args.splice(at, 2)[1];
+};
+const [part, parts] = (taken("--part") ?? "1/1").split("/").map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error("--part takes <number>/<of>, from 1");
+const out = taken("--out");
+if (parts > 1 && out === undefined) throw new Error("a part is not the record: name a file with --out");
+const only = new Set(args);
+const chosen = mutants.slice(Math.floor(((part - 1) * mutants.length) / parts), Math.floor((part * mutants.length) / parts));
 const results = [];
-for (const [id, mechanism, ...edits] of mutants) {
+for (const [id, mechanism, ...edits] of chosen) {
   if (only.size && !only.has(id)) continue;
   const dir = build(id, edits);
   const { failed, total, error } = runSuite(dir, id);
@@ -416,4 +429,4 @@ for (const [id, mechanism, ...edits] of mutants) {
   console.log(`${error ? "ERROR   " : failed.length ? "KILLED  " : "SURVIVED"} ${id.padEnd(20)} ${failed.length}/${total}  ${error || failed.slice(0, 3).join(" | ")}`);
   if (error) process.exitCode = 1;
 }
-if (!only.size) writeFileSync(path.join(root, "research/mutants.json"), JSON.stringify(results, null, 2) + "\n");
+if (out !== undefined || !only.size) writeFileSync(out ?? path.join(root, "research/mutants.json"), JSON.stringify(results, null, 2) + "\n");

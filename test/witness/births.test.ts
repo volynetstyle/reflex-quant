@@ -209,4 +209,28 @@ describe("a failure drops the edges only earlier failures have read (S5)", () =>
     expect(n(sources[1]!).ver).toBe(0);
     expect(attempt([0])).toEqual([0]);
   });
+
+  it("also one whose source's version wraps in the run that finds it (RQ5)", () => {
+    const tick = signal(0);
+    const found = signal(0);
+    const c = computed((): number => {
+      const t = read(tick);
+      if (t === 0) return 0;
+      if (t === 1) {
+        read(found);
+        n(found).ver = CounterLimit.Mask;
+        set(found, 1);
+      }
+      throw new Error("attempt");
+    });
+    compute(c);
+    set(tick, 1);
+    expect(() => compute(c)).toThrow("attempt");
+    expect(n(found).ver).toBe(0);
+    expect(tentative(n(c))).toEqual([false, true]);
+    set(tick, 2);
+    expect(() => compute(c)).toThrow("attempt");
+    expect(deps(n(c))).toEqual([n(tick)]);
+    expect(n(found).firstSub).toBe(null);
+  });
 });
