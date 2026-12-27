@@ -2,7 +2,7 @@
 //
 //   scenarios   graph shapes: mixed workloads (scenarios.mjs)
 //   mechanisms  one mechanism per scenario: read, write, track, push, pull,
-//               effect, batch, lifecycle, failure (mechanisms.mjs)
+//               effect, batch, lifecycle (mechanisms.mjs)
 //   scaling     the same families at N = 16..4096 (scaling.mjs)
 //   cost        cost-model probes, per bundle (cost/scenarios.mjs, cost/run.mjs)
 //   tradeoffs   the costs LOG 47-49 accepted, along their load axes (tradeoffs.mjs)

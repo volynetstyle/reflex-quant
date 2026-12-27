@@ -76,6 +76,13 @@ export function pairedRatio(candidate, reference) {
 export const LIMIT = 1.03;
 
 /**
+ * Rows without a threshold: runs that throw, again and again. No program lives
+ * there, so what counts is that the cost is bounded, in time and in memory. The
+ * verdict shows them with their absolute cost and does not judge them.
+ */
+export const DIAGNOSTIC = /^retry-/;
+
+/**
  * The verdict on one row: candidate / baseline, one ratio for each paired round
  * (bench/README.md, "A step of an A/B series").
  *

@@ -233,6 +233,22 @@ test("a step of an A/B series times two builds, verifies all, and is judged by i
   assert.equal(judged.status, 0, judged.stderr);
   assert.match(judged.stdout, /\*\*Not accepted:\*\* 1 rows/);
   assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "verdict.json"), "utf8")).rows[0].ratios, Array(9).fill(2));
+
+  // A row of repeated failures is shown with its cost, and never judged.
+  const pair = JSON.parse(readFileSync(path.join(dir, "pair.json"), "utf8"));
+  const verdictOf = (rows) => {
+    writeFileSync(path.join(dir, "rows.json"), JSON.stringify({ ...pair, rows }));
+    const run = spawnSync(process.execPath, [path.join(import.meta.dirname, "tools/verdict.mjs"), path.join(dir, "rows.json")], { encoding: "utf8", timeout: 10_000 });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout;
+  };
+  const retry = { ...pair.rows[0], id: "retry-new@16" };
+  const both = verdictOf([pair.rows[0], retry]);
+  assert.match(both, /\*\*Not accepted:\*\* 1 rows/);
+  assert.match(both, /\*\*Diagnostic rows\*\*[^]*\| retry-new@16 \|.* 2\.000 .* ns \|.* ns \|/);
+  const alone = verdictOf([retry]);
+  assert.match(alone, /\*\*No row to judge\.\*\*/);
+  assert.doesNotMatch(alone, /Not accepted|Measure again|regression/);
 });
 
 test("a suite without a selected row is an error unless that is allowed", (t) => {

@@ -9,7 +9,7 @@
 // that was measured again can be judged by the rounds of both runs.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { median, option, verdict } from "../protocol.mjs";
+import { DIAGNOSTIC, median, option, verdict } from "../protocol.mjs";
 
 const args = process.argv.slice(2);
 const out = option(args, "--out", undefined);
@@ -30,11 +30,18 @@ for (const file of files) {
   const rows = groups.get(name) ?? [];
   for (const row of data.rows) {
     const { rounds } = row.comparisons["quant-main"];
-    rows.push({ id: row.id, ns: row["quant-main"].median, ratios: rounds, median: median(rounds), verdict: verdict(rounds) });
+    rows.push({ id: row.id, ns: row["quant-main"].median, candidate: row.quant.median, ratios: rounds, median: median(rounds), verdict: verdict(rounds) });
   }
   groups.set(name, rows);
 }
-if (groups.size === 0) throw new Error("no timing against a baseline among the files");
+const diagnostic = [];
+for (const [name, rows] of groups) {
+  diagnostic.push(...rows.filter(({ id }) => DIAGNOSTIC.test(id)).map((row) => ({ suite: name, ...row, verdict: "diagnostic" })));
+  const judged = rows.filter(({ id }) => !DIAGNOSTIC.test(id));
+  if (judged.length !== 0) groups.set(name, judged);
+  else groups.delete(name);
+}
+if (groups.size === 0 && diagnostic.length === 0) throw new Error("no timing against a baseline among the files");
 
 const { quant, "quant-main": main } = env.manifest;
 const count = (rows, name) => rows.filter((row) => row.verdict === name).length;
@@ -55,7 +62,8 @@ const lines = [
 ];
 const blocked = all.filter((row) => row.verdict === "regression");
 const again = all.filter((row) => row.verdict === "likely regression" || (row.verdict === "unclear" && row.median > 1));
-lines.push(blocked.length !== 0 ? `**Not accepted:** ${blocked.length} rows are more than 3 % slower in every round.` : "**No regression.**");
+if (all.length === 0) lines.push("**No row to judge.**");
+else lines.push(blocked.length !== 0 ? `**Not accepted:** ${blocked.length} rows are more than 3 % slower in every round.` : "**No regression.**");
 if (again.length !== 0) lines.push("", `**Measure again** (input \`rows\`): \`^(${[...new Set(again.map((row) => escaped(row.id)))].join("|")})$\``);
 lines.push("", "| row | suite | ratio | range | rounds over 3 % slower / faster | baseline | verdict |", "| --- | --- | ---: | ---: | ---: | ---: | --- |");
 for (const row of all.sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || b.median - a.median)) {
@@ -63,10 +71,14 @@ for (const row of all.sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.
   const under = row.ratios.filter((r) => 1 / r > 1.03).length;
   lines.push(`| ${row.id} | ${row.suite} | ${row.median.toFixed(3)} | ${Math.min(...row.ratios).toFixed(2)}..${Math.max(...row.ratios).toFixed(2)} | ${over} / ${under} | ${row.ns.toFixed(0)} ns | ${row.verdict} |`);
 }
+if (diagnostic.length !== 0) {
+  lines.push("", "**Diagnostic rows**, not judged: what counts is how their cost grows with N and what it is.", "", "| row | suite | ratio | range | baseline | candidate |", "| --- | --- | ---: | ---: | ---: | ---: |");
+  for (const row of diagnostic) lines.push(`| ${row.id} | ${row.suite} | ${row.median.toFixed(3)} | ${Math.min(...row.ratios).toFixed(2)}..${Math.max(...row.ratios).toFixed(2)} | ${row.ns.toFixed(0)} ns | ${row.candidate.toFixed(0)} ns |`);
+}
 const text = lines.join("\n");
 if (out !== undefined) {
   if (!out.endsWith(".md")) throw new Error("--out must end in .md (the ratios use the same stem)");
   writeFileSync(out, text + "\n");
-  writeFileSync(out.replace(/\.md$/, ".json"), JSON.stringify({ candidate: quant.commit, baseline: main.commit, rounds: env.rounds, seed: env.seed, rows: all }, null, 1) + "\n");
+  writeFileSync(out.replace(/\.md$/, ".json"), JSON.stringify({ candidate: quant.commit, baseline: main.commit, rounds: env.rounds, seed: env.seed, rows: [...all, ...diagnostic] }, null, 1) + "\n");
 }
 console.log(text);

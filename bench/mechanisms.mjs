@@ -15,7 +15,6 @@
 //   effect.*     effect scheduling and re-run
 //   batch.*      write coalescing
 //   lifecycle.*  node creation and disposal
-//   failure.*    runs that throw, and the run after one
 //
 // A public API cannot run push without pull or vice versa; where both occur,
 // the scenario is shaped so that the named mechanism dominates the step.
@@ -408,11 +407,4 @@ export const scenarios = [
       };
     },
   },
-  // ------------------------------------------------------------ failure
-  ...["retry-known", "retry-new", "retry-one-new", "retry-other", "retry-recover"].map((family) => ({
-    id: `failure.${family}-64`,
-    group: "failure",
-    note: tradeoffs[family].note.replaceAll(/\bN\b/g, "64"),
-    setup: (api) => tradeoffs[family].build(api, 64),
-  })),
 ];

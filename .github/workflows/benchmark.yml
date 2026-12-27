@@ -6,7 +6,7 @@ name: Benchmark
 # same runner. Ratios use measurements from one job.
 #
 #   mechanisms  one job per mechanism (bench/mechanisms.mjs): read, write,
-#               track, push, pull, effect, batch, lifecycle, failure
+#               track, push, pull, effect, batch, lifecycle
 #   scenarios   graph workloads (bench/scenarios.mjs), sharded by group
 #   scaling     the same families at N = 16..4096 (bench/scaling.mjs), one
 #               job per family so all sizes of a family share a runner;
@@ -344,7 +344,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mechanism: [read, write, track, push, pull, effect, batch, lifecycle, failure]
+        mechanism: [read, write, track, push, pull, effect, batch, lifecycle]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

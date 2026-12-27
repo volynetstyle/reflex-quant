@@ -19,7 +19,7 @@ counters per step (`bench/structure.mjs`, machine-independent), and timing
 | growth | How does cost per step grow with N? The slope, not the level. | `scaling.mjs`, `scaling-report.mjs` | one job per family |
 | mechanism | Which mechanism costs what, one at a time? | `mechanisms.mjs` | one job per mechanism |
 | cost model | Where does the CPU bill a pass? Internals, layout, lower-bound and candidate variants. | `cost/` | one job per probe |
-| trade-off | Does a cost that LOG 47–49 accepted stay constant along its load axis? | `tradeoffs.mjs` | verified only |
+| trade-off | Does a cost that was accepted (LOG 47–49, repeated failures) stay constant along its load axis? | `tradeoffs.mjs` | verified only |
 | application | Application shapes against the causal certificate. | `topologies.mjs` | two shards and an A/A |
 | isolated probe | One data-structure cost with no runtime around it. | `edge-churn.mjs` | one job |
 | tools | Diagnostics: JIT traces, retention, CI history, the historical adapter A/B. No evidence of their own. | `tools/` | no |
@@ -99,6 +99,24 @@ runner, and then the rounds of both runs are judged together:
 ```sh
 gh workflow run benchmark.yml --ref <branch> -f baseline=<commit> -f seed=7 -f rows='^replace-half'
 ```
+
+### What a row is worth
+
+Correctness has no price. Time counts by how often a program spends it:
+
+| operation | how often | what is asked of it |
+|---|---|---|
+| read, write, tracking that does not change | all the time | the fewest instructions, no allocation, no row worse |
+| validation, dependencies that change | often | the same rule for every row |
+| the first error | seldom | no cost while nothing fails |
+| the same error again and again, recovery | very seldom | right, and bounded in time and in memory |
+
+So the `retry-*` families have no threshold (`DIAGNOSTIC` in `protocol.mjs`): the
+verdict lists their absolute cost and does not judge it. Growth is held by
+counters (`test/structural/held-edges.test.ts`: a failed run looks at no more
+than failed runs have read) and memory by `bench/tools/memory.mjs`. A change
+that makes repeated failures faster and adds an instruction to the usual read is
+not taken.
 
 `node_flags` adds engine flags to the timed processes, several sets separated by
 `;`. It asks what a loss is made of (for example, whether it is still there
