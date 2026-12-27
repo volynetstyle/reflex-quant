@@ -61,7 +61,7 @@ import { AGG, BROAD, RUN, atLargest, reorders, x } from "../bench";
   <p><a href={`${BLOB}/bench/README.md`}>Reproduce it, and the statistical limits</a>.</p>
 
   <h2>What these numbers are not</h2>
-  <p>The {AGG.n} scenarios are this project's own, so they are not a ranking of signals libraries. Reorders weigh heavily in the mean against alien-signals: there Quant takes {reorders("alien")} of its time. These are primitives, not applications, and rendering usually costs far more. Numbers also move between runs; <a href={`${BLOB}/research/HISTORY.md`}>HISTORY.md</a> has every one.</p>
+  <p>The {AGG.n} scenarios are this project's own, so they are not a ranking of signals libraries. Reorders weigh heavily in the mean against alien-signals: there Quant takes {reorders("alien")} of its time. These are primitives, not applications, and rendering usually costs far more. Numbers also move between runs; <a href={`${BLOB}/research/HISTORY.md`}>HISTORY.md</a> shows by how much, over the runs of November 2026.</p>
   <p>Benchmarks reward skipped work, too. Quant's timings count only for a build that passes its differential tests. A benchmark may choose between two correct implementations, and may not change what correct means.</p>
   <EvidenceLinks items={["bench", "report", "history"]} />
 </Base>
