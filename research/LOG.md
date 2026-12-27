@@ -3997,3 +3997,78 @@ gone in the case where orders change. Nothing is wrong without it.
 but they do not dictate the design of the hot path (ARCHITECTURE.md, "Exceptional
 paths"). The rows `retry-*` are shown with their absolute cost and have no
 threshold; the counters of property 3 hold the growth.
+
+### 1.6.0 against 1.5.1, Noesis, Reflex and alien-signals (2026-12-27)
+
+The code is `d3d6010`; the release commit changes the version and a check of the
+site. Two full runs on Node 22, nine rounds each, four runtimes next to each other
+on one runner: 52174148103 with 1.5.1 (seed 101) and 52174151397 with Noesis at
+`56ea322` (seed 202). Reflex is the frozen `bf71877`, alien-signals 3.2.1; both were
+in each run, so they have 18 rounds. Every ratio is 1.6.0 over the other within one
+round, below 1 is faster, and the verdicts are those of `bench/protocol.mjs`.
+Every row was verified on all runtimes before it was timed: the same values and the
+same number of callback runs.
+
+| 1.6.0 against | suite | rows | median | geometric mean | faster in every round | slower in every round |
+|---|---|---:|---:|---:|---:|---:|
+| 1.5.1 | graph shapes | 18 | 0.812 | 0.833 | 16 | 0 |
+| 1.5.1 | one mechanism at a time | 26 | 0.882 | 0.857 | 21 | 0 |
+| 1.5.1 | growth, N = 16 to 4,096 | 100 | 0.855 | 0.856 | 71 | 0 |
+| 1.5.1 | applications and causal axes | 27 | 0.886 | 0.876 | 15 | 0 |
+| **1.5.1** | all | 171 | **0.858** | 0.857 | 123 | 0 |
+| Noesis | graph shapes | 18 | 0.813 | 0.818 | 15 | 0 |
+| Noesis | one mechanism at a time | 26 | 0.862 | 0.934 | 19 | 2 |
+| Noesis | growth, N = 16 to 4,096 | 100 | 0.852 | 1.097 | 62 | 14 |
+| Noesis | applications and causal axes | 27 | 0.920 | 1.482 | 11 | 5 |
+| **Noesis** | all | 171 | **0.859** | 1.088 | 107 | 21 |
+| Reflex | graph shapes | 18 | 0.733 | 0.687 | 16 | 0 |
+| Reflex | one mechanism at a time | 26 | 0.693 | 0.617 | 22 | 0 |
+| Reflex | growth, N = 16 to 4,096 | 100 | 0.753 | 0.539 | 69 | 0 |
+| Reflex | applications and causal axes | 27 | 0.919 | 0.536 | 12 | 0 |
+| **Reflex** | all | 171 | **0.752** | 0.564 | 119 | 0 |
+| alien-signals | graph shapes | 18 | 0.391 | 0.334 | 16 | 1 |
+| alien-signals | one mechanism at a time | 26 | 0.765 | 0.654 | 20 | 1 |
+| alien-signals | growth, N = 16 to 4,096 | 100 | 0.567 | 0.370 | 79 | 0 |
+| alien-signals | applications and causal axes | 27 | 0.701 | 0.441 | 15 | 0 |
+| **alien-signals** | all | 171 | **0.619** | 0.410 | 130 | 2 |
+
+A geometric mean over rows says how these rows went, not how an application will:
+the suites hold families that differ by growth, and one of them can move it alone.
+
+**Where 1.6.0 is slower.** Rows that are slower in at least 7 rounds of 9:
+
+- *1.5.1:* one of 171, frontier-one@4096, 1.148 here. It is the row described above;
+  no other size of the family is slower.
+- *Noesis:* 21, and they are no constants. One write reaches a few sources out of
+  many, or many readers of which one is asked, and nothing changes in the end.
+  frontier-one is 1.2 at 16 readers, 24 at 256 and 370 at 4,096 (58 ns against 21 us):
+  Noesis does not grow there, 1.6.0 does. two-causes 1.4 at 64 and 77 at 4,096,
+  cutoff-k2 77, join-w2 80, frontier-256-cutoff 15, form-autofill 4.6. Where all
+  readers are asked (`frontier`) it is 1.14 to 1.30. This is the causal frontier with
+  its places and shut edges, another construction with contract decisions of its
+  own, and it was left out of 1.x on purpose. It also makes the geometric mean 1.088
+  while the median is 0.859: the ordinary paths of 1.6.0 are the faster ones.
+- *Reflex:* none in all 18 rounds. Likely ones: two-causes@1024 1.312 and @256 1.056,
+  diamonds@1024 1.102, topo.diamonds-256 1.092, frontier-narrow@4096 1.050 and @256
+  1.043. All of them have two causes at a join, or one source and nothing to skip.
+- *alien-signals:* lifecycle.mount-100 1.152 and lifecycle.computed-create 1.084 in all
+  18 rounds; likely ones: read.signal 1.118, frontier-one 1.13 to 1.27 from 256 readers
+  on, mount-dispose@256 1.049. Making nodes and an untracked read are what
+  alien-signals does cheaper.
+
+**Memory** (bytes; CI run 52174158135):
+
+| | 1.6.0 | 1.5.1 | Noesis | Reflex | alien |
+|---|---:|---:|---:|---:|---:|
+| a signal | 96 | 104 | 104 | 96 | 120 |
+| a computed that has read nothing | 152 | 160 | 160 | 152 | 192 |
+| a computed with its one relation | 232 | 248 | 240 | 232 | 272 |
+| a relation of a wide reader | 80.2 | 88.4 | 80.6 | 80.3 | 80.3 |
+| allocated: 64 reads in another order | 9 | 9 | 9 | 9 | 4,910 |
+| allocated: an effect runs again | 9 | 9 | 9 | 161 | 9 |
+| allocated: a cut-off chain of 100 | 9 | 9 | 9 | 9 | 4,009 |
+
+**Repeated failures against Noesis** (CI run 52174154969, not judged): 23 rows of
+26 are between 0.79 and 1.10. The others read what only failed runs have read, which
+1.6.0 holds in a slot an edge: retry-new 1.16 at 256 and 1.49 at 4,096, retry-one-new
+1.19 at 4,096.
