@@ -138,6 +138,10 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       `${label}: BARE of node ${id(n)} disagrees with its tentative relations`,
     );
     check(
+      (n.flags & (Flag.Busy | Flag.Indexed)) !== Flag.Indexed,
+      `${label}: node ${id(n)} is INDEXED outside a run`,
+    );
+    check(
       (n.flags & Flag.Bare) === 0 || (n.flags & Flag.Fell) !== 0,
       `${label}: node ${id(n)} has a tentative relation after a success`,
     );
