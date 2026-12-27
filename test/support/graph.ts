@@ -1,4 +1,4 @@
-import { Flag, NEW, TENTATIVE } from "../../src/graph";
+import { Flag, Seen } from "../../src/graph";
 // Structural checks over the quant graph. Failures throw plain Errors with
 // indices and counts only: never hand a node or edge to an assertion library
 // (inspecting one walks the whole cyclic graph).
@@ -37,7 +37,7 @@ export function indexAfter(c: Node, s: Node): Edge {
 export function tentative(n: Node): boolean[] {
   const out: boolean[] = [];
   for (let e = n.firstDep; e !== null; e = e.nextDep)
-    out.push(e.ver === TENTATIVE);
+    out.push(e.ver === Seen.Tentative);
   return out;
 }
 
@@ -149,7 +149,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
           `${label}: clean node ${id(n)} has an invalidated source ${id(e.from)}`,
         );
         check(
-          (e.ver & ~NEW) === e.from.ver,
+          (e.ver & ~Seen.New) === e.from.ver,
           `${label}: clean node ${id(n)} holds a stale version of source ${id(e.from)}`,
         );
       }

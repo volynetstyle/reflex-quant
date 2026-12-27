@@ -5,16 +5,9 @@
 import {
   Edge,
   Flag,
-  KEEP,
   CounterLimit,
-  EXPIRED,
-  NEW,
-  SCAN,
-  SKIPPED,
-  TAIL,
-  TENTATIVE,
-  TRIM,
-  UNREAD,
+  Limit,
+  Seen,
   cutDeps,
   moveDep,
   skipDep,
@@ -94,10 +87,10 @@ export function stackLength(): number {
  * The length test comes first: a small buffer pays no load of `top`.
  */
 function trim(): void {
-  if (stack.length > TRIM && top === 0) {
+  if (stack.length > Limit.Trim && top === 0) {
     if (__STATS__ && stack.length > peak) peak = stack.length;
 
-    stack.length = KEEP;
+    stack.length = Limit.Keep;
   }
 }
 
@@ -188,7 +181,7 @@ function bump(n: Node): void {
 /** The wrap's scan, kept out of `bump` so that `bump` stays inlinable. */
 function expire(n: Node): void {
   for (let e = n.firstSub; e !== null; e = e.nextSub)
-    if (e.ver >= 0) e.ver = EXPIRED | (e.ver & NEW);
+    if (e.ver >= 0) e.ver = Seen.Expired | (e.ver & Seen.New);
 }
 
 /** Mark everything below the subscriber list `first` STALE, depth first. */
@@ -533,7 +526,7 @@ export function check(w: Node, flags: Flags): Flags {
 
       if (
         (s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0 ||
-        e.ver === TENTATIVE
+        e.ver === Seen.Tentative
       ) {
         e = e.nextDep;
         continue;
@@ -672,7 +665,7 @@ function advance(n: Node, e: Edge): Edge | null {
  * committed, since nothing is validated after a failed one, so the bit goes.
  */
 function unchanged(e: Edge, s: Node): boolean {
-  if ((e.ver ^ s.ver) !== NEW) return false;
+  if ((e.ver ^ s.ver) !== Seen.New) return false;
   e.ver = s.ver;
   return true;
 }
@@ -732,9 +725,9 @@ function fail(n: Node, base: number, last: Edge | null): void {
       if (__STATS__) stats.pruned++;
 
       // Not read in this run: its marker still stands, or another one does.
-      if (e.ver < EXPIRED) drop(n, e);
+      if (e.ver < Seen.Expired) drop(n, e);
       else {
-        e.ver = TENTATIVE;
+        e.ver = Seen.Tentative;
         edges[kept++] = e;
       }
     }
@@ -742,8 +735,8 @@ function fail(n: Node, base: number, last: Edge | null): void {
   }
 
   for (let e = last; e !== null; e = e.prevDep) {
-    if ((e.ver & NEW) === 0) continue;
-    e.ver = TENTATIVE;
+    if ((e.ver & Seen.New) === 0) continue;
+    e.ver = Seen.Tentative;
 
     if (edges === null) tentative.set(n, (edges = [e]));
     else edges.push(e);
@@ -822,7 +815,7 @@ export function index(c: Node, next: Edge | null): void {
 
     if (e === next) unread = true;
 
-    if (unread) e.ver = UNREAD;
+    if (unread) e.ver = Seen.Unread;
 
     claim(e.from, e);
   }
@@ -859,7 +852,7 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
   const first = s.firstSub;
   const tail = first !== null ? first.prevSub : null;
-  const e = new Edge(s, s.ver | NEW, next, c, last, tail);
+  const e = new Edge(s, s.ver | Seen.New, next, c, last, tail);
 
   if (last !== null) last.nextDep = e;
   else c.firstDep = e;
@@ -907,7 +900,7 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (first === null || alien(first, c)) return attach(c, s, last, next);
 
   // Marking, moves and links preserve a continuous UNREAD suffix.
-  if (next !== null && next.ver === UNREAD)
+  if (next !== null && next.ver === Seen.Unread)
     return settle(c, s, last, next, pair(first, c));
 
   if (next !== null) {
@@ -922,7 +915,7 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     // The end of the list holds the edges reads skipped twice (`skip`), the
     // latest last: read after all, or a source moved to the front. A match
     // is the pair's only edge.
-    let budget = TAIL;
+    let budget = Limit.Tail;
     e = c.lastDep!;
 
     while (e !== next && e.from !== s && --budget !== 0) e = e.prevDep!;
@@ -955,7 +948,7 @@ function near(
   let e: Edge | null = null;
 
   if (next !== null) {
-    let budget = SCAN;
+    let budget = Limit.Scan;
     e = next.nextDep;
 
     while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;
@@ -967,7 +960,7 @@ function near(
     }
   }
   let p = last !== null ? last.prevDep : null;
-  let budget = SCAN;
+  let budget = Limit.Scan;
 
   while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;
 
@@ -993,12 +986,12 @@ function near(
 function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
   e.ver = s.ver;
 
-  if (next.ver === SKIPPED) {
+  if (next.ver === Seen.Skipped) {
     skipDep(c, last, next, e);
     cursor = e.nextDep;
     return;
   }
-  next.ver = SKIPPED;
+  next.ver = Seen.Skipped;
   moveDep(c, e, last, next);
 }
 
@@ -1020,7 +1013,7 @@ function lookup(
   const found = pair(first, c);
 
   if (found !== null && found !== undefined) {
-    if (found.ver === SKIPPED) {
+    if (found.ver === Seen.Skipped) {
       if (__STATS__) stats.moves++;
       found.ver = s.ver;
       return moveDep(c, found, last, next!);
@@ -1080,7 +1073,7 @@ function alien(first: Edge, c: Node): boolean {
 function pair(first: Edge | null, c: Node): Edge | null | undefined {
   if (__STATS__) stats.lookups++;
 
-  let budget = SCAN;
+  let budget = Limit.Scan;
 
   for (let e = first; e !== null; e = e.nextSub) {
     if (e.to === c) return e;
@@ -1105,7 +1098,7 @@ function begin(c: Node, e: Edge, first: Edge | null, next: Edge | null): void {
   for (let u: Edge | null = next; u !== null; u = u.nextDep) {
     if (__STATS__) stats.indexed++;
 
-    u.ver = UNREAD;
+    u.ver = Seen.Unread;
   }
 }
 
@@ -1120,7 +1113,7 @@ function take(
   last: Edge | null,
   next: Edge | null,
 ): void {
-  if (e.ver !== UNREAD) {
+  if (e.ver !== Seen.Unread) {
     if (__STATS__) stats.dups++;
 
     return;

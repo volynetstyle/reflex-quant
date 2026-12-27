@@ -3,9 +3,9 @@ import { stats } from "./instrumentation";
 // Graph types, constants and intrusive list operations.
 
 // The aliases name different facts but do not brand numbers: versions wrap at
-// MASK, and an edge's `ver` can carry a tracking or expiration marker instead.
+// their mask, and an edge's `ver` can carry a marker instead (`Seen`).
 export type Flags = number;
-/** Even: the low bit belongs to edges (`NEW`). */
+/** Even: the low bit belongs to edges (`Seen.New`). */
 export type Version = number;
 
 /** A computed's or watcher's body; a signal has none. */
@@ -157,50 +157,59 @@ export const enum Flag {
   AutoQueued = Auto | Queued,
 }
 
-/** Versions are even (`NEW`) and wrap inside the SMI range. */
+/** Versions are even (`Seen.New`) and wrap inside the SMI range. */
 export const enum CounterLimit {
   Unit = 2,
   Mask = 0x3ffffffe,
 }
 
-/**
- * The low bit of edge.ver: the run that has observed this version made the
- * edge. A read that finds its edge stores a plain version, so among the reads
- * of a failed run the bit tells the edges it made from those it found (`fail`
- * in the kernel). After a success it says nothing, and the first validation
- * takes it off (`unchanged` in the kernel).
- */
-export const NEW = 1;
-// Markers are even and negative. Below EXPIRED stand those of an unread edge.
-/** An observation from before the producer's current version cycle. */
-export const EXPIRED = -2;
-/** edge.ver of an edge the marked or indexed run has not read yet. */
-export const UNREAD = -4;
-/**
- * edge.ver of an unread edge a read has skipped once in this pass (`skip` in
- * the kernel). Like UNREAD it only stands where the old version is never
- * read: a read overwrites it, a successful run cuts what is left unread, and
- * a failed one leaves its node DIRTY.
- */
-export const SKIPPED = -6;
-/** edge.ver of a tentative edge at rest: only failed runs have read it. */
-export const TENTATIVE = -8;
-/** Scan budget of every bounded search: a constant keeps a run linear. */
-export const SCAN = 8;
-/**
- * Budget of the scan from the end of a reader's list (LOG 47). Skipped edges
- * go to the end in skip order, so the latest is last: a swap, a reversal and
- * a source moved to the front find theirs there. Each absent source pays the
- * whole budget, so it is small.
- */
-export const TAIL = 2;
-/**
- * Work-stack (and host-queue) slots kept at rest, and the length past which the outermost
- * walk's end cuts the stack back to them. The gap keeps walks only a little
- * deeper than KEEP from cutting and regrowing on every pass.
- */
-export const KEEP = 256;
-export const TRIM = 512;
+/** What edge.ver says besides a version. Markers are even and negative. */
+export const enum Seen {
+  /**
+   * The low bit: the run that has observed this version made the edge. A read
+   * that finds its edge stores a plain version, so among the reads of a failed
+   * run the bit tells the edges it made from those it found (`fail` in the
+   * kernel). After a success it says nothing, and the first validation takes
+   * it off (`unchanged` in the kernel).
+   */
+  New = 1,
+  /**
+   * An observation from before the producer's current version cycle. The
+   * markers below it are those of an unread edge.
+   */
+  Expired = -2,
+  /** An edge the marked or indexed run has not read yet. */
+  Unread = -4,
+  /**
+   * An unread edge a read has skipped once in this pass (`skip` in the
+   * kernel). Like UNREAD it only stands where the old version is never read:
+   * a read overwrites it, a successful run cuts what is left unread, and a
+   * failed one leaves its node DIRTY.
+   */
+  Skipped = -6,
+  /** A tentative edge at rest: only failed runs have read it. */
+  Tentative = -8,
+}
+
+/** Constants of the walks. An enum, so that a bundle holds literals. */
+export const enum Limit {
+  /** Scan budget of every bounded search: a constant keeps a run linear. */
+  Scan = 8,
+  /**
+   * Budget of the scan from the end of a reader's list (LOG 47). Skipped
+   * edges go to the end in skip order, so the latest is last: a swap, a
+   * reversal and a source moved to the front find theirs there. Each absent
+   * source pays the whole budget, so it is small.
+   */
+  Tail = 2,
+  /**
+   * Work-stack (and host-queue) slots kept at rest, and the length past which
+   * the outermost walk's end cuts the stack back to them. The gap keeps walks
+   * only a little deeper than KEEP from cutting and regrowing on every pass.
+   */
+  Keep = 256,
+  Trim = 512,
+}
 
 // Intrusive graph operations independent of the execution context.
 
@@ -252,7 +261,7 @@ export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   tail.nextDep = next;
   c.lastDep = next;
   // A failed marked pass can leave a marked suffix behind: stay inside it.
-  if (tail.ver === UNREAD) next.ver = UNREAD;
+  if (tail.ver === Seen.Unread) next.ver = Seen.Unread;
 
   if (e !== after) moveDep(c, e, last, after);
 }

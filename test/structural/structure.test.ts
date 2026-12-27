@@ -1,4 +1,4 @@
-import { CounterLimit, EXPIRED, Flag, KEEP, SKIPPED, TRIM } from "../../src/graph";
+import { CounterLimit, Flag, Limit, Seen } from "../../src/graph";
 // Structural layer (test/README.md): work bounds that are not semantics.
 // Each assertion pins an optimization (O1, O2) or an asymptotic property;
 // removing the mechanism keeps every value correct and fails here.
@@ -10,6 +10,8 @@ import { queueLength, run } from "../../src/host";
 import { batch as publicBatch, dispose as publicDispose, effect as publicEffect, compute as publicCompute, read as publicRead, set as publicSet, signal as publicSignal } from "../../src/index";
 import { foundRepeat, prefixRepeat } from "../support/p5";
 
+const KEEP: number = Limit.Keep;
+const TRIM: number = Limit.Trim;
 const signal = (v: unknown) => createNode(null, v, 0);
 const computed = (fn: (prev: unknown) => unknown) => createNode(fn, undefined, Flag.Dirty);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -159,7 +161,7 @@ describe("structural bounds", () => {
 
     write(tick, 1);
     expect(() => read(c)).toThrow("retry after the skips");
-    expect(edge.ver).toBe(SKIPPED);
+    expect(edge.ver).toBe(Seen.Skipped);
 
     write(tick, 2);
     resetStats();
@@ -212,10 +214,10 @@ describe("structural bounds", () => {
     write(tick, 1);
     resetStats();
     expect(read(c)).toBe(sum + change);
-    expect(tag).toBe(SKIPPED);
+    expect(tag).toBe(Seen.Skipped);
     expect(source.firstSub === edge).toBe(true);
     expect(edge.ver).toBe(0);
-    expect(early.firstSub!.ver).toBe(EXPIRED);
+    expect(early.firstSub!.ver).toBe(Seen.Expired);
     expect([stats.sweeps, stats.indexes]).toEqual([0, 0]);
     // The expired observation of `early` cannot validate: P5 reruns.
     expect(read(c)).toBe(sum + 2 * change);

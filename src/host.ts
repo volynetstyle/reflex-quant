@@ -1,6 +1,6 @@
 // Policy around the kernel: the watcher lifecycle (check, consume the
 // cleanup, run), a FIFO queue for scheduled watchers, and batching.
-import { Flag, KEEP, TRIM } from "./graph";
+import { Flag, Limit } from "./graph";
 import type { Cleanup, Flags, Node, NodeFn } from "./graph";
 import { check, createNode, dispose, exec, onWake, untracked } from "./kernel";
 
@@ -10,8 +10,8 @@ import { check, createNode, dispose, exec, onWake, untracked } from "./kernel";
  * fewer than 2W + KEEP slots for W watchers queued at once (S8), and a
  * delivery takes no slot of its own: a slot is free again once taken.
  */
-let queue: (Node | null)[] = new Array<Node | null>(KEEP).fill(null);
-let mask = KEEP - 1;
+let queue: (Node | null)[] = new Array<Node | null>(Limit.Keep).fill(null);
+let mask = Limit.Keep - 1;
 let head = 0;
 /**
  * Deliveries of the small drains since the last drain that needed the ring,
@@ -203,7 +203,7 @@ function drain(failed: boolean, first: unknown): void {
   }
   head = 0;
 
-  if (mask >= TRIM) {
+  if (mask >= Limit.Trim) {
     if (taken + taken < mask >> 1) {
       if (taken > calm) calm = taken;
 
@@ -217,7 +217,7 @@ function drain(failed: boolean, first: unknown): void {
 
 /** Cut an empty ring to KEEP slots, or to the power of two above 2 * taken. */
 function shrink(taken: number): void {
-  let length = KEEP;
+  let length = Limit.Keep;
 
   while (length < taken + taken) length += length;
 

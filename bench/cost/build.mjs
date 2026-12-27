@@ -28,7 +28,7 @@ const H = "host.ts";
 const I = "index.ts";
 
 const prefixScan =
-  "  let p = last !== null ? last.prevDep : null;\n  let budget = SCAN;\n  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;\n  }\n";
+  "  let p = last !== null ? last.prevDep : null;\n  let budget = Limit.Scan;\n  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;\n  }\n";
 const displaced = [
   [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""],
 ];
@@ -39,7 +39,7 @@ const firstMiss = [
 /** variant -> [what it removes, ...edits] */
 export const variants = {
   identity: ["no edit: the same bytes as quant (control for the noise of one cell)"],
-  "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "export const SCAN = 8;", "export const SCAN = 1;"]],
+  "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "  Scan = 8,", "  Scan = 1,"]],
   "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "  return null;\n}", "  return undefined;\n}"]],
   "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "  const p = last;\n"]],
   "index-first-miss": ["the first miss indexes at once: no fresh-source, scan or absence steps", ...firstMiss],
@@ -97,7 +97,7 @@ export const reorderVariants = {
     // Both copies of the tracking body: kernel read and track (readSignal).
     [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
     [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
-    [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
+    [T, "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
   ],
   "mark-any": [
     "release 7b14509: a pair found anywhere within the budget marks the pass (deeper pairs walk other readers' edges per read)",
