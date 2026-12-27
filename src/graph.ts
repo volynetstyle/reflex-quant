@@ -136,8 +136,7 @@ export const enum Flag {
    * The last run failed (F1, F3). Until one succeeds, a watcher's committed
    * computeds can be pending without a mark on it: the failed run cleared the
    * mark its cleanup left (no hot retry), and a computed that failed itself
-   * leaves none. So the next delivery validates, whatever woke it (P4). And
-   * only while it stands can an unread edge be tentative (`fail`). Not a
+   * leaves none. So the next delivery validates, whatever woke it (P4). Not a
    * reason to run or to be delivered: no mask of those has it.
    */
   Fell = 1 << 8,
@@ -148,6 +147,11 @@ export const enum Flag {
   Even = 1 << 9,
   Odd = 1 << 10,
   Phase = Even | Odd,
+  /**
+   * The failed run before this one left tentative edges. Without it no unread
+   * edge is tentative, so a failure looks at none (`fail`).
+   */
+  Bare = 1 << 11,
   // Pull masks. Computed push suppression tests STALE alone.
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,

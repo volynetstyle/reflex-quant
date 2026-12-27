@@ -595,9 +595,9 @@ export function exec(n: Node): void {
     cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
     // so the flags are true before `fail` cleans up (truthful state).
-    const f = n.flags;
-    n.flags = (f & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
-    fail(n, base, last, (f & Flag.Fell) !== 0);
+    n.flags =
+      (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
+    fail(n, base, last);
     throw error;
   }
   const last = cursor as Edge | null;
@@ -608,7 +608,7 @@ export function exec(n: Node): void {
   if (last !== null && last.from.witness === last) unindex(n, base);
 
   // The phase turns over: every edge this run leaves is committed (`Birth`).
-  n.flags = (f & ~(Flag.Busy | Flag.Fell)) ^ Flag.Phase;
+  n.flags = (f & ~(Flag.Busy | Flag.Fell | Flag.Bare)) ^ Flag.Phase;
 
   if (n.fn === null) return disposed(n, value);
   // Commit only after a successful run. Dropping the unread suffix removes
@@ -682,18 +682,33 @@ function disposed(n: Node, value: unknown): void {
 /**
  * A failed run's cleanup, after `exec` ended the activation and owed a run:
  * keep committed edges and this run's reads as the wake set, drop unread
- * edges earlier failed runs left behind. There are none unless the run before
- * failed as well (`again`): a success cuts every unread edge, and an edge this
- * run made stands among its reads.
+ * edges earlier failed runs left behind. An edge a failed run made stands among
+ * its reads, so there is one to drop only if the run before left some (BARE).
+ * Whether this run leaves some is seen on what it has read.
  */
-function fail(n: Node, base: number, last: Edge | null, again: boolean): void {
+function fail(n: Node, base: number, last: Edge | null): void {
   if (last !== null && last.from.witness === last) unindex(n, base);
 
   if (n.fn === null) return detach(n);
 
-  if (!again) return;
+  const f = n.flags;
+  const tentative = born(f);
 
-  const tentative = born(n.flags);
+  if ((f & Flag.Bare) !== 0) {
+    n.flags = f & ~Flag.Bare;
+    prune(n, last, tentative);
+  }
+
+  for (let e = last; e !== null; e = e.prevDep) {
+    if ((e.ver & Birth.Mask) === tentative) {
+      n.flags |= Flag.Bare;
+      return;
+    }
+  }
+}
+
+/** Drop the tentative edges of `n` after `last`, which its failed run has not read. */
+function prune(n: Node, last: Edge | null, tentative: number): void {
   for (let e = last === null ? n.firstDep : last.nextDep; e !== null;) {
     const after: Edge | null = e.nextDep;
 
@@ -746,7 +761,7 @@ function detach(n: Node): void {
       e = next;
     }
   }
-  n.flags &= ~(Flag.PendingMarked | Flag.Fell);
+  n.flags &= ~(Flag.PendingMarked | Flag.Fell | Flag.Bare);
 }
 
 // ---------------------------------------------------------------- tracking

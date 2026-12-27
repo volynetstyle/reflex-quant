@@ -133,11 +133,15 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       n.firstSub === null || n.firstSub.prevSub === prev,
       `${label}: first subscriber of ${id(n)} does not point at its last one`,
     );
-    if ((n.flags & Flag.Fell) === 0)
+    if (n.fn !== null)
       check(
-        tentative(n).every((is) => !is),
-        `${label}: node ${id(n)} has a tentative relation after a success`,
+        tentative(n).some((is) => is) === ((n.flags & Flag.Bare) !== 0),
+        `${label}: BARE of node ${id(n)} disagrees with its tentative relations`,
       );
+    check(
+      (n.flags & Flag.Bare) === 0 || (n.flags & Flag.Fell) !== 0,
+      `${label}: node ${id(n)} has a tentative relation after a success`,
+    );
     if (n.fn !== null && (n.flags & Flag.Pending) === 0) {
       for (let e = n.firstDep; e !== null; e = e.nextDep) {
         const f = e.from.flags;

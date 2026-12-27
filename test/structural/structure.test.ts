@@ -222,12 +222,17 @@ describe("structural bounds", () => {
     expect(early.firstSub!.ver).toBe(early.ver);
   });
 
-  it("FELL: the first failure after a success walks no unread edge, a repeated one walks them once", () => {
+  it("BARE: a failure walks the unread edges only if the failed run before it made some", () => {
     const n = 1024;
+    const reason = signal(0);
     const ps = range(n).map(signal);
     const tick = signal(0);
     const c = computed(() => {
-      if ((read(tick) as number) % 4 !== 0) throw new Error("early");
+      const t = (read(tick) as number) % 8;
+      // Runs 1 to 3 fail on what the last success had read, 4 on a new source,
+      // 5 and 6 on an old one again.
+      if (t === 4) read(reason);
+      if (t !== 0 && t !== 7) throw new Error("early");
       let sum = 0;
       for (const p of ps) sum += read(p) as number;
       return sum;
@@ -235,15 +240,22 @@ describe("structural bounds", () => {
     const attempt = (t: number) => {
       write(tick, t);
       resetStats();
-      if (t % 4 === 0) read(c);
+      if (t % 8 === 0 || t % 8 === 7) read(c);
       else expect(() => read(c)).toThrow("early");
       return stats.pruned;
     };
     read(c);
-    // Again after a success: it ends FELL.
-    for (const t of [0, 4]) {
-      expect([1, 2, 3, 4].map((k) => attempt(t + k))).toEqual([0, n, n, 0]);
+    // Twice, with successes between.
+    for (const t of [0, 8]) {
+      expect([1, 2, 3, 4].map((k) => attempt(t + k))).toEqual([0, 0, 0, 0]);
+      expect(edgeCount([c])).toBe(n + 2);
+      checkGraph([c]);
+      expect([5, 6].map((k) => attempt(t + k))).toEqual([n + 1, 0]);
       expect(edgeCount([c])).toBe(n + 1);
+      checkGraph([c]);
+      expect([7, 8].map((k) => attempt(t + k))).toEqual([0, 0]);
+      expect(edgeCount([c])).toBe(n + 1);
+      checkGraph([c]);
     }
   });
 
