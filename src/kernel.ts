@@ -134,9 +134,46 @@ export function write(s: Node, value: unknown): void {
 
   s.value = value;
 
-  const first = s.firstSub;
+  let e = s.firstSub;
 
-  if (first !== null) push(s, first);
+  if (e === null) return;
+
+  // Computeds that pass nothing on: they have no readers, or have told them
+  // already. The first reader of another kind takes the rest of the list along.
+  do {
+    const n = e.to;
+    const f = n.flags;
+
+    if (
+      (f & Flag.Watch) !== 0 ||
+      ((f & Flag.Stale) === 0 && n.firstSub !== null)
+    )
+      return push(s, e);
+
+    if (__STATS__) stats.marks++;
+
+    n.flags = written(f);
+    e = e.nextSub;
+  } while (e !== null);
+  bump(s);
+}
+
+/**
+ * The flags of a computed when a signal it has read is written.
+ *
+ * The only cause: every source read before the signal is settled, so the walk
+ * could only find the signal changed, and is skipped (O2). Beside a marked
+ * source or behind an interrupted validation the read order decides (D1).
+ * While the computed runs, it may not have read the signal yet: versions
+ * decide, and the write is an obligation of its own (P5) that no marked cause
+ * covers. A run already due stays due.
+ */
+function written(f: Flags): Flags {
+  return (f & (Flag.Pending | Flag.Busy)) === 0
+    ? f | Flag.Written
+    : (f & Flag.Dirty) === 0
+      ? f | Flag.Unproved
+      : f | Flag.Stale;
 }
 
 /**
@@ -195,18 +232,7 @@ function push(s: Node | null, first: Edge): void {
           f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
         wake(n);
       } else {
-        // The only cause: every source read before `s` is settled, so the walk
-        // could only find `s` changed, and is skipped (O2). Beside a marked
-        // source or behind an interrupted validation the read order decides
-        // (D1). While n runs, it may not have read `s` yet: versions decide,
-        // and the write is an obligation of its own (P5) that no marked cause
-        // covers. A run already due stays due.
-        n.flags =
-          (f & (Flag.Pending | Flag.Busy)) === 0
-            ? f | Flag.Written
-            : (f & Flag.Dirty) === 0
-              ? f | Flag.Unproved
-              : f | Flag.Stale;
+        n.flags = written(f);
 
         if ((f & Flag.Stale) === 0) e = n.firstSub;
       }
