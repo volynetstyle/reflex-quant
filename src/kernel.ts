@@ -93,11 +93,16 @@ export function stackLength(): number {
  * The length test comes first: a small buffer pays no load of `top`.
  */
 function trim(): void {
-  if (stack.length > Limit.Trim && top === 0) {
-    if (__STATS__ && stack.length > peak) peak = stack.length;
+  if (stack.length > Limit.Trim) cut();
+}
 
-    stack.length = Limit.Keep;
-  }
+/** The rest of `trim`, kept out of it so that `trim` stays small. */
+function cut(): void {
+  if (top !== 0) return;
+
+  if (__STATS__ && stack.length > peak) peak = stack.length;
+
+  stack.length = Limit.Keep;
 }
 
 // ------------------------------------------------------------------- write
@@ -911,40 +916,46 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   // readers.
   else if (
     first === null ||
-    (last === null && next === null) ||
+    c.firstDep === null ||
     (first.to !== c &&
       first.prevSub!.to !== c &&
       (first.prevSub === first || first.nextSub === first.prevSub))
   )
     return attach(c, s, last, next);
 
-  // The slot, or the first subscriber: a marked pass finds its edges there.
-  // UNREAD on an edge of `c` says that it stands behind the cursor.
-  if (e !== null && e.to === c && e.ver === Seen.Unread) {
-    if (__STATS__) {
-      stats.lookups++;
-      stats.moves++;
+  unread: {
+    // The slot, or the first subscriber: a marked pass finds its edges there.
+    // UNREAD on an edge of `c` says that it stands behind the cursor.
+    if (e !== null && e.to === c && e.ver === Seen.Unread) {
+      if (__STATS__) {
+        stats.lookups++;
+        stats.moves++;
+      }
+      break unread;
     }
-  } else {
-    if (next === null) return search(c, s, last, next);
-    // The end of the list holds the edges reads skipped twice (`search`), the
-    // latest last: read after all, or a source moved to the front. A match is
-    // the pair's only edge.
-    e = c.lastDep!;
 
-    if (e.from !== s && e !== next) e = e.prevDep!;
+    if (next !== null) {
+      // The end of the list holds the edges reads skipped twice (`search`), the
+      // latest last: read after all, or a source moved to the front. A match is
+      // the pair's only edge.
+      e = c.lastDep!;
 
-    if (e.from === s) {
-      if (__STATS__) stats.tails++;
-    } else {
+      if (e.from !== s && e !== next) e = e.prevDep!;
+
+      if (e.from === s) {
+        if (__STATS__) stats.tails++;
+        break unread;
+      }
       // The edge after the cursor: a swap (see `search`).
       e = next.nextDep;
 
-      if (e === null || e.from !== s || next.ver < Seen.Expired)
-        return search(c, s, last, next);
-      if (__STATS__) stats.scans++;
-      next.ver = Seen.Skipped;
+      if (e !== null && e.from === s && next.ver >= Seen.Expired) {
+        if (__STATS__) stats.scans++;
+        next.ver = Seen.Skipped;
+        break unread;
+      }
     }
+    return search(c, s, last, next);
   }
   e.ver = s.ver;
   moveDep(c, e, last, next!);

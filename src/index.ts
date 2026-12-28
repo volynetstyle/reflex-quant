@@ -4,7 +4,7 @@
 // runtime wrapper). Every operation here exposes existing kernel and host
 // semantics; none adds state.
 import { Flag } from "./graph";
-import { drain, hold, size, start, stop, watcher } from "./host";
+import { drain, hold, size, stop, watcher } from "./host";
 import {
   dispose as detach,
   createNode,
@@ -93,7 +93,7 @@ export function effect(fn: () => void | (() => void)): Effect {
   const effectNode = watcher(fn, true);
 
   try {
-    start(effectNode);
+    drain(effectNode);
   } catch (error) {
     // W5: roll the unpublished watcher back. The rollback detaches before it
     // runs the cleanup, so a throwing cleanup still leaves nothing live, and

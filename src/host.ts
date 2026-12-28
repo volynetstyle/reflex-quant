@@ -92,20 +92,16 @@ export function flush(): void {
 }
 
 /**
- * A new scheduled watcher's first run. It runs under an open drain, so a write
- * it makes queues deliveries instead of nesting them (LOG 11): inside a drain
- * at once, ahead of the queue (W6), otherwise in the drain that opens on it.
- */
-export function start(w: Node): void {
-  if (hold === Hold.Drain) exec(w);
-  else drain(w);
-}
-
-/**
- * Deliver `fresh`, a watcher that has not run yet, and what is queued: FIFO, the
- * first error rethrown at the end. A write's caller tests `size !== 0 && hold ===
- * 0` first (the queue first, so a write that woke nothing costs one load).
- * Inside a batch `fresh` is queued (W4), and the batch end or the drain runs it.
+ * Deliver `fresh`, a scheduled watcher that has not run yet, and what is queued:
+ * FIFO, the first error rethrown at the end. Without `fresh` the caller tests
+ * `size !== 0 && hold === 0` first (the queue first, so a write that woke nothing
+ * costs one load).
+ *
+ * The first run happens under an open drain, so a write it makes queues
+ * deliveries instead of nesting them (LOG 11):
+ * - inside a drain, at once, ahead of the queue (W6);
+ * - inside a batch, queued (W4), and the batch end or the drain runs it;
+ * - otherwise the drain opens on it, behind what is queued already.
  *
  * A delivery checks every committed source unless only signals woke the watcher
  * after a run that succeeded, then, if a run is owed, consumes the previous
@@ -130,11 +126,15 @@ export function start(w: Node): void {
 export function drain(fresh: Node | null): void {
   let first = fresh;
 
-  if (first !== null && (hold !== 0 || size !== 0)) {
-    wake(first);
-    first = null;
+  if (first !== null) {
+    if (hold === Hold.Drain) return exec(first);
 
-    if (hold !== 0) return;
+    if (hold !== 0 || size !== 0) {
+      wake(first);
+      first = null;
+
+      if (hold !== 0) return;
+    }
   }
   let failed = false;
   let failure: unknown;
