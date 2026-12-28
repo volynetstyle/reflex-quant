@@ -363,9 +363,7 @@ export function read(n: Node): unknown {
 
     return n.value;
   }
-  miss(c, n);
-
-  return n.value;
+  return miss(c, n);
 }
 
 /**
@@ -407,9 +405,7 @@ export function track(n: Node): unknown {
 
     return n.value;
   }
-  miss(c, n);
-
-  return n.value;
+  return miss(c, n);
 }
 
 /** `read` without its tracking half: bring `n` up to date, record no relation. */
@@ -973,20 +969,21 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  * call, so a read stays small enough to be inlined whatever an application
  * reads (`bench/inlining.test.mjs`).
  */
-function miss(c: Node, s: Node): void {
+function miss(c: Node, s: Node): unknown {
   const next = cursor;
   const last = next !== null ? next.prevDep : c.lastDep;
 
+  tracked: {
   // An indexed pass owns the slots of what it has read. Nested passes restore
   // them.
-  if ((c.flags & Flag.Indexed) !== 0) return slot(c, s, last, next);
+  if ((c.flags & Flag.Indexed) !== 0) { slot(c, s, last, next); break tracked; }
 
   const first = s.firstSub;
 
   // Absent, whatever the unread suffix mode: a source nobody reads, any while
   // `c` has no relation yet, or one whose first and last subscribers, one load
   // apart and all it has, are other readers.
-  if (first === null) return attach(c, s, last, next);
+  if (first === null) { attach(c, s, last, next); break tracked; }
 
   if (first.to !== c) {
     if (
@@ -994,7 +991,7 @@ function miss(c: Node, s: Node): void {
       (first.prevSub!.to !== c &&
         (first.prevSub === first || first.nextSub === first.prevSub))
     )
-      return attach(c, s, last, next);
+      { attach(c, s, last, next); break tracked; }
   } else if (first.ver === Seen.Unread) {
     // Where a marked pass finds its edges. UNREAD on an edge of `c` says that it
     // stands behind the cursor.
@@ -1003,7 +1000,7 @@ function miss(c: Node, s: Node): void {
       stats.moves++;
     }
     first.ver = s.ver;
-    return moveDep(c, first, last, next!);
+    { moveDep(c, first, last, next!); break tracked; }
   }
 
   // Marking, moves and links preserve a continuous UNREAD suffix.
@@ -1033,7 +1030,7 @@ function miss(c: Node, s: Node): void {
           if (__STATS__) stats.tails++;
 
           end.ver = s.ver;
-          return moveDep(c, end, last, next);
+          { moveDep(c, end, last, next); break tracked; }
         }
         budget = Limit.Scan - 1;
 
@@ -1054,11 +1051,11 @@ function miss(c: Node, s: Node): void {
 
         if (next.ver !== Seen.Skipped) {
           next.ver = Seen.Skipped;
-          return moveDep(c, e, last, next);
+          { moveDep(c, e, last, next); break tracked; }
         }
         skipDep(c, last, next, e);
         cursor = e.nextDep;
-        return;
+        break tracked;
       }
     }
     let p = last !== null ? last.prevDep : null;
@@ -1069,21 +1066,21 @@ function miss(c: Node, s: Node): void {
     if (p !== null && p.from === s) {
       if (__STATS__) stats.dups++;
 
-      return;
+      break tracked;
     }
 
-    if (e === null && p === null) return attach(c, s, last, next);
+    if (e === null && p === null) { attach(c, s, last, next); break tracked; }
   }
 
   // The source's first subscribers decide what the reader's list could not.
   const found = pair(first, c);
 
-  if (found === null) return attach(c, s, last, next);
+  if (found === null) { attach(c, s, last, next); break tracked; }
 
   if (found === undefined) {
     // Past the budget: index the pass, and the slot decides from here on.
     index(c, next);
-    return slot(c, s, last, next);
+    { slot(c, s, last, next); break tracked; }
   }
 
   if (!marked) {
@@ -1095,11 +1092,13 @@ function miss(c: Node, s: Node): void {
     if (found.ver === Seen.Skipped) {
       if (__STATS__) stats.moves++;
       found.ver = s.ver;
-      return moveDep(c, found, last, next!);
+      { moveDep(c, found, last, next!); break tracked; }
     }
     begin(c, found, first, next);
   }
   take(c, found, s, last, next);
+  }
+  return s.value;
 }
 
 /** An indexed pass's lookup: the source's slot holds the pair's edge, or the pair is absent. */
