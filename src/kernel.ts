@@ -237,11 +237,12 @@ function mark(s: Node | null, first: Edge): void {
 
       if (__STATS__) stats.marks++;
 
+      // `woken` and `written`, spelled out: this function is to stay a call.
       if ((f & Flag.Watch) !== 0) {
-        n.flags = woken(f);
+        n.flags =
+          f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
         wake(n);
       } else {
-        // `written`, spelled out: this function is to stay a call.
         n.flags =
           (f & (Flag.Pending | Flag.Busy)) === 0
             ? f | Flag.Written
@@ -968,7 +969,7 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     c.firstDep === null ||
     (first.to !== c &&
       first.prevSub!.to !== c &&
-      (first.prevSub === first || first.nextSub === first.prevSub))
+      (first.nextSub === null || first.nextSub.nextSub === null))
   )
     return attach(c, s, last, next);
 
