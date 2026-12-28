@@ -358,14 +358,12 @@ export function read(n: Node): unknown {
 
   // The source read last: a repeat keeps its first observation (P5);
   // anything else is resolved by `miss`.
-  if (last !== null) {
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
 
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else miss(c, n, null, next);
+    return n.value;
+  }
+  miss(c, n);
 
   return n.value;
 }
@@ -404,14 +402,12 @@ export function track(n: Node): unknown {
 
   // The source read last: a repeat keeps its first observation (P5);
   // anything else is resolved by `miss`.
-  if (last !== null) {
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
 
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else miss(c, n, null, next);
+    return n.value;
+  }
+  miss(c, n);
 
   return n.value;
 }
@@ -977,7 +973,10 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  * call, so a read stays small enough to be inlined whatever an application
  * reads (`bench/inlining.test.mjs`).
  */
-function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+function miss(c: Node, s: Node): void {
+  const next = cursor;
+  const last = next !== null ? next.prevDep : c.lastDep;
+
   // An indexed pass owns the slots of what it has read. Nested passes restore
   // them.
   if ((c.flags & Flag.Indexed) !== 0) return slot(c, s, last, next);

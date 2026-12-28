@@ -286,11 +286,11 @@ export const mutants = [
     [H, "      if ((spare += taken) > mask) {\n", "      {\n"]],
   ["repeat-refresh", "P5: a repeated read keeps the first observation's version (immediate, prefix-scan and found repeats)",
     // Both copies of the tracking body: kernel read and track (readSignal).
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
+    [T, "    if (__STATS__) stats.repeats++;\n    return n.value;", "    last.ver = n.ver;\n    return n.value;", 2],
     [T, "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return;", "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      p.ver = s.ver;\n      return;"],
     [T, "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"]],
   ["no-repeat-check", "immediate repeat recognised before the scans",
-    [T, "    if (last.from === n) {\n      if (__STATS__) stats.repeats++;\n      return n.value;\n    }\n", "", 2]],
+    [T, "  if (last !== null && last.from === n) {\n    if (__STATS__) stats.repeats++;\n    return n.value;\n  }\n", "", 2]],
   ["run-direct", "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     [I, "    drain(effectNode);", "    exec(effectNode);"],
     [I, "  createNode,\n", "  createNode,\n  exec,\n"]],
