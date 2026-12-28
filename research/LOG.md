@@ -4155,8 +4155,8 @@ now, a signal written without readers in 119 and in 1. Medians, now over 1.6.0: 
 0.80-1.00, write 0.55-1.00, 100 effects woken 0.84-1.00, one of 64 under a sum
 0.92-1.01, an effect with a memo and a cleanup made and released 1.05-1.08.
 
-**The suite** (91 rows on Node 22, nine rounds, against 1.6.0; runs 52313722454 and
-52315621549): median 1.001 and 1.004, geometric mean 1.002 and 1.013. It is level as a
+**The suite** (91 rows on Node 22, nine rounds, against 1.6.0; runs 52313722454, of
+the form before its last change, and 52315621549): median 1.001 and 1.004, geometric mean 1.002 and 1.013. It is level as a
 whole and not in every row. Both runs agree on these:
 
 | slower | | faster | |
@@ -4172,13 +4172,14 @@ whole and not in every row. Both runs agree on these:
 | track.replace-all-256 | 1.07 | track.link-shared-1 | 0.94 |
 | settled-cause, link-fanout-256 | 1.06 | batch.coalesce-64, theme-toggle | 0.96 |
 
-The slower ones read out of order, or ask for many computeds that have to run. Each
-such read or demand is one call, about 40 instructions. In a process that runs nothing
+The slower ones read out of order, or ask for computeds that are not settled. Each such
+read or demand is one call, about 40 instructions. In a process that runs nothing
 else V8 had inlined it; in a process that has done other things it was a call before
 as well, and there these cases are level (0.994, 0.986 and 1.004 above).
-Against 1.5.1 (run 52317367080) the median is 0.887 and the geometric mean 0.876,
-where 1.6.0 had 0.858 and 0.857 over its 171 rows. Every row of the left column is
-still faster than 1.5.1, 0.85 to 0.99. Three rows of 91 are above 1.01:
+
+Against 1.5.1 (run 52317367080) the median is 0.887 and the geometric mean 0.876; over
+the same 91 rows 1.6.0 had 0.871 and 0.865. Every row of the left column is still
+faster than 1.5.1, 0.85 to 0.99. Three rows of 91 are above 1.01:
 topo.form-autofill 1.07, two-causes@1024 1.06 and frontier-one@4096 1.91. The last one
 has rounds from 0.79 to 2.28 here and from 0.37 to 2.62 against 1.6.0, so it says
 little about either.
