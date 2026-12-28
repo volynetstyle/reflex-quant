@@ -943,8 +943,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 /**
  * A read that is neither the next edge in read order nor the last one read.
  * Every answer is exact. The usual ones take a look or two: the source has no
- * edge to `c`, or its edge is unread and stands where an order that changes a
- * little, a marked or an indexed pass has it. `search` gives the others.
+ * edge to `c`, or its edge is unread and stands where a marked or an indexed
+ * pass or a small change of the order has it. `search` gives the others.
  *
  * A call would double the price of such a read, so this function is one that V8
  * inlines, with the edge it links or moves. It must stay small: a read and all
@@ -952,63 +952,44 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   const first = s.firstSub;
-  let e: Edge | null = null;
+  let e = first;
 
-  if ((c.flags & Flag.Indexed) !== 0) {
-    // An indexed pass owns the slots of what it has read. Nested passes
-    // restore them.
-    const cell = s.witness;
+  // An indexed pass owns the slots of what it has read. Nested passes restore
+  // them.
+  if ((c.flags & Flag.Indexed) !== 0) e = s.witness;
+  else {
+    // Absent: a source nobody reads, any while `c` has no relation yet, or one
+    // whose first and last subscribers, one load apart and all it has, are
+    // other readers.
+    if (first === null || (last === null && next === null))
+      return attach(c, s, last, next);
 
-    if (cell !== null && cell.to === c && cell.ver === Seen.Unread) {
-      if (__STATS__) stats.lookups++, stats.moves++;
-      e = cell;
-    }
-  } else if (
-    // Absent, whatever the unread suffix mode: a source nobody reads, one
-    // whose first and last subscribers, all it has, are other readers, or any
-    // while `c` has no relation yet.
-    first === null ||
-    (last === null && next === null) ||
-    alien(first, c)
-  )
-    return attach(c, s, last, next);
-  else if (next !== null) {
-    if (next.ver === Seen.Unread) {
-      // Marking, moves and links preserve a continuous UNREAD suffix.
-      if (first.to === c && first.ver === Seen.Unread) {
-        if (__STATS__) stats.lookups++, stats.moves++;
-        e = first;
-      }
-    } else {
-      const after = next.nextDep;
+    const end = first.prevSub!;
 
-      if (after !== null && after.from === s) {
-        // One past `next`: the commonest skip (a swap, a rotation, a deletion).
-        // `next` is most likely read next. If it was skipped before, `search`
-        // puts it aside.
-        if (next.ver !== Seen.Skipped) {
-          if (__STATS__) stats.scans++;
-          next.ver = Seen.Skipped;
-          e = after;
-        }
-      } else {
-        // The end of the list holds the edges reads skipped twice (`search`),
-        // the latest last: read after all, or a source moved to the front. A
-        // match is the pair's only edge.
-        let tail = c.lastDep!;
-
-        if (tail.from !== s && tail !== next) tail = tail.prevDep!;
-
-        if (tail.from === s) {
-          if (__STATS__) stats.tails++;
-          e = tail;
-        }
-      }
-    }
+    if (
+      first.to !== c &&
+      end.to !== c &&
+      (end === first || first.nextSub === end)
+    )
+      return attach(c, s, last, next);
   }
 
-  if (e === null) return search(c, s, last, next);
+  // The slot, or the first subscriber: a marked pass finds its edges there.
+  // UNREAD on an edge of `c` says that it stands behind the cursor.
+  if (e !== null && e.to === c && e.ver === Seen.Unread) {
+    if (__STATS__) stats.lookups++, stats.moves++;
+  } else {
+    if (next === null) return search(c, s, last, next);
+    // The end of the list holds the edges reads skipped twice (`search`), the
+    // latest last: read after all, or a source moved to the front. A match is
+    // the pair's only edge.
+    e = c.lastDep!;
 
+    if (e.from !== s && e !== next) e = e.prevDep!;
+
+    if (e.from !== s) return search(c, s, last, next);
+    if (__STATS__) stats.tails++;
+  }
   e.ver = s.ver;
   moveDep(c, e, last, next!);
 }
@@ -1120,21 +1101,6 @@ function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (cell !== null && cell.to === c) return take(c, cell, s, last, next);
   attach(c, s, last, next);
   claim(s, (next !== null ? next.prevDep : c.lastDep) as Edge);
-}
-
-/**
- * Whether the source's subscriber list, at most two edges long, holds no edge
- * to `c`: its first and last subscribers are one load apart (the first one's
- * prevSub), so this proves absence before the reader's list is scanned.
- */
-function alien(first: Edge, c: Node): boolean {
-  const tail = first.prevSub!;
-
-  return (
-    first.to !== c &&
-    tail.to !== c &&
-    (tail === first || first.nextSub === tail)
-  );
 }
 
 /**

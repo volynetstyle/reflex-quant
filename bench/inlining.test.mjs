@@ -28,8 +28,8 @@ const src = process.env.QUANT_SRC
 
 /** Bytes of bytecode above which V8 leaves a call, with a margin. */
 const CALLED = 460 + 10;
-/** What is rare in a read (`miss`), in the demand of a stale computed (`pull`) and in a write (`push`). */
-const CALLS = ["miss", "pull", "push"];
+/** What is rare in a read (`search`), in the demand of a stale computed (`pull`) and in a write (`push`). */
+const CALLS = ["search", "pull", "push"];
 /** What an application calls, by its name in the kernel: `set` is `write`. */
 const ENTRIES = ["read", "track", "peek", "write"];
 
@@ -69,6 +69,11 @@ async function application(use) {
 
 test("what is rare in a read and in a write is too large to inline", (t) =>
   application((run) => {
+    // Temporary: the sizes of the others.
+    for (const name of ["read", "track", "miss", "attach", "Edge", "moveDep", "skipDep", "slot", "settle", "write", "written", "exec", "fail", "check", "deliver", "drain", "flush", "wake", "start", "shrink", "bump"]) {
+      const text = run(["--print-bytecode", `--print-bytecode-filter=${name}`], 1);
+      t.diagnostic(`size ${name} ${/Bytecode length: (\d+)/.exec(text)?.[1]}`);
+    }
     for (const name of CALLS) {
       const bytecode = run(
         ["--print-bytecode", `--print-bytecode-filter=${name}`],
