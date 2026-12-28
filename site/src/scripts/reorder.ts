@@ -1,7 +1,7 @@
 // What happens to one consumer's dependency list when it reads its sources in a new order.
 // Two models, both checked against the real, instrumented libraries by scripts/validate-reorder.mjs:
 //
-//   quant  The kernel's tracking tiers (src/kernel.ts, `read`, `miss`, `near`; LOG 47) for one
+//   quant  The kernel's tracking tiers (src/kernel.ts, `read`, `miss`, `search`; LOG 47) for one
 //          consumer whose sources nobody else reads. The list is kept in read order; the cursor
 //          stands after the relations this pass has read. A read is, in this order:
 //            hit     the relation under the cursor;
@@ -74,12 +74,12 @@ export function quantPass(prev: readonly string[], reads: readonly string[]): Pa
         if (skipped.has(list[c])) { deferred = toEnd(c); if (at > c + 1) toCursor(at - 1); c++; return "defer" as const; }
         skipped.add(list[c]); toCursor(at); c++; return "skip" as const;
       };
-      // Positions the kernel compares: one past the cursor's, the last 2 down to the cursor's,
-      // up to 8 past the cursor's, then up to 8 behind the cursor.
+      // Positions the kernel compares: one past the cursor's if that one has not been skipped,
+      // the last 2 down to the cursor's, up to 8 past the cursor's, then up to 8 behind it.
       const tailFrom = Math.max(c + 1, n - TAIL);
-      if (c < n && at === c + 1) kind = pass();
+      if (c < n && at === c + 1 && !skipped.has(list[c])) kind = pass();
       else if (c < n && at >= tailFrom) { toCursor(at); c++; kind = "tail"; }
-      else if (c < n && at > c + 1 && at <= c + SCAN) kind = pass();
+      else if (c < n && at > c && at <= c + SCAN) kind = pass();
       else if (at < c && at >= c - 1 - SCAN) kind = "repeat";
       else {
         // The lookup finds the pair. A skipped edge already has a mark proving it is unread.
