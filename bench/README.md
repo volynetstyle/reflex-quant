@@ -131,18 +131,24 @@ its `scripts/bundle.mjs` if it has one, with esbuild alone if not. So dispatch a
 run on a branch that has `bench/bundler.mjs`; an older branch builds the newer
 ones without their constants, and its numbers say nothing about them.
 
-Two inputs replace timing with counting. `instructions` runs a list of refs
+Three inputs replace timing with counting. `instructions` runs a list of refs
 under a counter of executed instructions, loads and stores
 (`bench/tools/counted.mjs`; with `machine`, also the optimized code of a few
 rows). The counts repeat to a fraction of a percent, so they say what a step
 costs in work, and only timing says what the work costs. `memory` weighs the
 graph (`bench/tools/memory.mjs`): bytes held by a node and a relation, bytes
 allocated by an event, the collector's share, what is left after a deep walk
-and after repeated failures.
+and after repeated failures. `fresh` runs a small application in 120 fresh
+processes a build, on two architectures and three versions of Node, and counts
+those in which a read or a write stays slow for good (`bench/tools/fresh.mjs`).
+What V8 inlines depends on what the application has done before, so a median of a
+few processes does not show it, and neither does a suite that runs one workload in
+a process of its own.
 
 ```sh
 gh workflow run benchmark.yml --ref <branch> -f core_only=true -f instructions='v1.5.1 <branch>'
 gh workflow run benchmark.yml --ref <branch> -f core_only=true -f memory='v1.5.1 <branch>'
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f fresh='v1.6.0 <branch>'
 ```
 
 ## Correctness before timing

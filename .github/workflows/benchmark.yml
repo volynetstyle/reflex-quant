@@ -90,6 +90,10 @@ on:
         description: "Weigh the graph instead of timing, for these branches or tags (separated by spaces, the reference first)"
         required: false
         default: ""
+      fresh:
+        description: "Count the fresh processes in which a call stays slow instead of timing, for these branches or tags (separated by spaces)"
+        required: false
+        default: ""
       factorial:
         description: "With rows: time these four branches next to each other (separated by spaces: the control, one change, the other, both)"
         required: false
@@ -99,7 +103,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: benchmark-${{ github.ref }}${{ inputs.instructions && '-instructions' || inputs.memory && '-memory' || inputs.factorial && '-factorial' || '' }}
+  group: benchmark-${{ github.ref }}${{ inputs.instructions && '-instructions' || inputs.memory && '-memory' || inputs.fresh && '-fresh' || inputs.factorial && '-factorial' || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -196,6 +200,51 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # What an application pays depends on what it has done before, so one process
+  # says nothing: 120 of them a build, on both architectures and every V8.
+  fresh:
+    name: fresh processes / ${{ matrix.os }} / node ${{ matrix.node }}
+    if: ${{ inputs.fresh }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        node: ["22.23.4", "24", "26"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Count
+        env:
+          REFS: ${{ inputs.fresh }}
+        run: |
+          mkdir -p artifacts
+          of=()
+          for ref in $REFS; do
+            name="${ref##*/}"
+            commit=$(git rev-parse --verify --quiet "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")
+            git worktree add --detach ".cache/at/$name" "$commit"
+            of+=("$name=.cache/at/$name")
+          done
+          node bench/tools/fresh.mjs --processes 120 --seed "$BENCH_SEED" --out artifacts/fresh.json "${of[@]}" | tee artifacts/fresh.md
+          node bench/tools/fresh.mjs --sizes --processes 24 --seed "$BENCH_SEED" "${of[@]}" | tee -a artifacts/fresh.md
+          cat artifacts/fresh.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fresh-${{ matrix.os }}-${{ matrix.node }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
   instructions:
     name: instructions per step / ${{ matrix.suite }}
     if: ${{ inputs.instructions }}
@@ -246,7 +295,7 @@ jobs:
 
   bundles:
     name: build and verify bench bundles
-    if: ${{ !inputs.instructions && !inputs.memory && !inputs.factorial }}
+    if: ${{ !inputs.instructions && !inputs.memory && !inputs.fresh && !inputs.factorial }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
