@@ -20,17 +20,14 @@ let head = 0;
  */
 let spare = 0;
 let calm = 0;
-// The host's registers. Exported so a write's caller can test for work
-// without a call into the host; ES bindings are read-only to importers, so
-// only this module writes them.
 /** Queued watchers. */
-export let size = 0;
+let size = 0;
 /**
  * Hold.Drain while a drain is open, plus Hold.Batch per open batch: work
  * waits while > 0. `hold === Hold.Drain` is a drain with no batch in it,
  * where a new watcher's first run need not wait (W6).
  */
-export let hold = 0;
+let hold = 0;
 /** An enum, so the bundle holds literals: a `const` was a load per use. */
 const enum Hold {
   Drain = 1,
@@ -52,8 +49,6 @@ export function wake(w: Node): void {
   size = at + 1;
   w.flags = flags | Flag.Queued;
 }
-
-onWake(wake);
 
 /** A full ring doubles, its watchers moved to the front in queue order. */
 function grow(): void {
@@ -130,22 +125,21 @@ export function stop(w: Node): void {
   if (typeof cleanup === "function") untracked(cleanup as Cleanup);
 }
 
-/** Run queued watchers until the queue drains; rethrow the first error. */
+/**
+ * Run queued watchers until the queue drains; rethrow the first error. The
+ * kernel calls this after every push of a write: the queue is asked first, so
+ * a push that woke nothing costs one load. A write that reached nothing has no
+ * push, and outside a batch or drain the queue is empty then anyway (every
+ * drain runs until it is).
+ */
 export function flush(): void {
   if (size === 0 || hold !== 0) return;
 
-  drainNow();
-}
-
-/**
- * `flush` with its guard at the call site: a write's caller tests
- * `size !== 0 && hold === 0` first (the queue first, so a write that woke
- * nothing costs one load), and calls this only when there is work.
- */
-export function drainNow(): void {
   hold = Hold.Drain;
   drain(false, undefined);
 }
+
+onWake(wake, flush);
 
 /**
  * A new scheduled watcher's first run. A fresh watcher has no sources to

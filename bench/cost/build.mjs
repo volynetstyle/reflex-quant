@@ -46,30 +46,20 @@ export const variants = {
   lean: ["index-first-miss and no-displaced together", ...firstMiss, ...displaced],
 };
 
-const setGuard = "  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)\n    drainNow();";
-const hostImport = 'import { drainNow, hold, size, start, stop, watcher } from "./host";';
-const withFlush = 'import { drainNow, flush, hold, size, start, stop, watcher } from "./host";';
-const setFlush = [
-  [I, hostImport, withFlush],
-  [I, setGuard, "  write(source as unknown as Node, value);\n  flush();"],
-];
-
 /**
- * The public write and read paths against the release (current: set tests
- * the queue at the call site, LOG 27; read and peek are kernel track and peek
- * under the public type, LOG 30). flush-call and get-function are the earlier
- * forms, kept as regression guards; size-first and commit, measured in two
- * runs (research/COST-MODEL.md), are retired. None changes an answer: run.mjs
+ * The public read paths against the release (current: read and peek are kernel
+ * track and peek under the public type, LOG 30, and set is kernel write).
+ * get-function is an earlier form, kept as a regression guard; the forms of set
+ * that a surface function stood in front of (research/COST-MODEL.md) are retired. None changes an answer: run.mjs
  * requires equal checksums, and the test suite runs against each source copy
  * (QUANT_SRC=.cache/cost/src/surface-<v>).
  */
 export const surfaceVariants = {
-  current: ["set tests the queue at the call site: as released"],
+  current: ["as released"],
   "universal-read": [
     "signals read through the compatible universal read (kernel read), as 1.x code does, instead of readSignal",
     [I, "export const readSignal: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedReadSignal : track\n) as never;", "export const readSignal: <T>(source: Signal<T>) => T = readNode as never;"],
   ],
-  "flush-call": ["set calls flush() (previous release)", ...setFlush],
   "get-function": [
     "readSignal and peek as surface functions around kernel track and peek (an earlier release's form)",
     [I, "export const readSignal: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedReadSignal : track\n) as never;", "export function readSignal<T>(source: Signal<T>): T {\n  return track(source as unknown as Node) as T;\n}"],

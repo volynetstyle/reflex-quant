@@ -42,18 +42,26 @@ let top = 0;
 /** Longest the work stack has been when `trim` cut it (research). */
 let peak = 0;
 let wake: (w: Node) => void = () => {};
+let pushed: () => void = () => {};
 
 /**
- * The host deduplicates notifications for watchers a write or mark reaches.
- * A push can stop at an already stale computed before reaching a watcher
- * whose previous check failed (D7).
+ * What the host does with a push. `record` gets every watcher it reaches; the
+ * host deduplicates. A push can stop at an already stale computed before
+ * reaching a watcher whose previous check failed (D7). `after` is called when
+ * the push of a write is over.
  *
- * Precondition (ARCHITECTURE.md, host policy): `fn` runs inside `write` and
- * `mark`, mid-propagation. It must run no user code and call no kernel
- * operation synchronously; it may only record the watcher.
+ * Precondition (ARCHITECTURE.md, host policy): `record` runs inside `push`,
+ * mid-propagation. It must run no user code and call no kernel operation
+ * synchronously; it may only record the watcher. `after` finds the kernel at
+ * rest or in the user code that wrote, as the caller of `write` would, and may
+ * do both.
  */
-export function onWake(fn: (w: Node) => void): void {
-  wake = fn;
+export function onWake(
+  record: (w: Node) => void,
+  after: () => void = () => {},
+): void {
+  wake = record;
+  pushed = after;
 }
 
 /**
@@ -103,12 +111,12 @@ function trim(): void {
 // ------------------------------------------------------------------- write
 
 /**
- * Store a changed value; true if a subscriber was reached. A source without
+ * Store a changed value and tell its readers. A source without
  * subscribers keeps its version: only an edge holds an observation, and an
  * edge attached later records the version current then. Skipping the bump
  * also keeps the version out of a loop-carried read-modify-write.
  */
-export function write(s: Node, value: unknown): boolean {
+export function write(s: Node, value: unknown): void {
   const old = s.value;
 
   // `compare` (P1), spelled out here: V8 compiles Object.is on untyped
@@ -122,16 +130,13 @@ export function write(s: Node, value: unknown): boolean {
       ? value !== 0 || 1 / (old as number) === 1 / (value as number)
       : old !== old && value !== value
   )
-    return false;
+    return;
 
   s.value = value;
 
   const first = s.firstSub;
 
-  if (first === null) return false;
-  push(s, first);
-
-  return true;
+  if (first !== null) push(s, first);
 }
 
 /**
@@ -271,6 +276,10 @@ function push(s: Node | null, first: Edge): void {
       stack[top] = null;
     } else if (direct === null) {
       trim();
+
+      // Last, because the host may run user code. An edge that is born under a
+      // STALE source (`attach`) has reached its running reader only.
+      if (s !== null) pushed();
       return;
     }
   }

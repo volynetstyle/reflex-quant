@@ -285,7 +285,7 @@ export const mutants = [
     [T, "    if (last.from === n) {\n      if (__STATS__) stats.repeats++;\n      return n.value;\n    }\n", "", 2]],
   ["run-direct", "a construction run happens under an open drain, and a batch defers it (W2, W4)",
     [I, "  start(effectNode);", "  run(effectNode);"],
-    [I, "import { drainNow, hold, size, start, stop, watcher } from \"./host\";", "import { drainNow, hold, size, run, stop, watcher } from \"./host\";"]],
+    [I, "import { start, stop, watcher } from \"./host\";", "import { run, stop, watcher } from \"./host\";"]],
   ["start-outside-drain", "a top-level construction run opens the drain it runs under (W2)",
     [H, "  hold = Hold.Drain;\n  try {\n    exec(w);", "  try {\n    exec(w);"]],
   ["construction-queued", "W6: a construction run inside an open drain happens before effect() returns",

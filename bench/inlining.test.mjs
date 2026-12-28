@@ -30,8 +30,8 @@ const src = process.env.QUANT_SRC
 const CALLED = 460 + 10;
 /** What is rare in a read (`miss`), in the demand of a stale computed (`pull`) and in a write (`push`). */
 const CALLS = ["miss", "pull", "push"];
-/** What an application calls, by its name in the kernel. */
-const ENTRIES = ["read", "track", "peek", "set"];
+/** What an application calls, by its name in the kernel: `set` is `write`. */
+const ENTRIES = ["read", "track", "peek", "write"];
 
 /**
  * Builds the kernel and hands `use` a small application on it (see
@@ -89,7 +89,7 @@ test("read and set fit into their caller, whatever ran before", (t) =>
         if (own + inlined > (most.get(name) ?? 0))
           most.set(name, own + inlined);
     }
-    for (const name of ["read", "track", "set"])
+    for (const name of ["read", "track", "write"])
       assert.ok(most.has(name), `${name} was never considered for inlining`);
     for (const [name, size] of most) {
       t.diagnostic(`${name} with what it has inlined: ${size} of ${ROOM}`);
