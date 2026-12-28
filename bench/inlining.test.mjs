@@ -29,10 +29,10 @@ const src = process.env.QUANT_SRC
 /** Bytes of bytecode above which V8 leaves a call, with a margin. */
 const CALLED = 460 + 10;
 /**
- * The search for a read out of order, the demand of a computed that is not
- * settled, the walk below a written signal, the delivery to its watchers.
+ * A read out of order, the demand of a computed that is not settled, the walk
+ * below a written signal, the delivery to its watchers.
  */
-const CALLS = ["search", "pull", "mark", "drain"];
+const CALLS = ["miss", "pull", "mark", "drain"];
 /** What an application calls, by its name in the kernel. */
 const ENTRIES = ["read", "track", "peek", "set", "write"];
 
