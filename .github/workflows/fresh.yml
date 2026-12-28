@@ -15,9 +15,9 @@ jobs:
       matrix:
         on: [ubuntu-24.04, ubuntu-24.04-arm]
         node: ["22.23.4", "24", "26"]
-        part: [sizes, time]
+        part: [time]
     env:
-      REFS: refs/tags/v1.6.0 exp/1.6-bound-d
+      REFS: refs/tags/v1.6.0 exp/1.6-bound-f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
