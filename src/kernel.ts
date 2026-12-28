@@ -211,7 +211,11 @@ function push(s: Node | null, first: Edge): void {
   let e: Edge | null = first;
 
   if (s !== null) {
-    bump(s);
+    // `bump` and `written`, spelled out: this function is to stay a call.
+    const version = (s.ver + CounterLimit.Unit) & CounterLimit.Mask;
+
+    if (version === 0) expire(s);
+    s.ver = version;
     direct = first;
     e = null;
   }
@@ -232,7 +236,12 @@ function push(s: Node | null, first: Edge): void {
           f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
         wake(n);
       } else {
-        n.flags = written(f);
+        n.flags =
+          (f & (Flag.Pending | Flag.Busy)) === 0
+            ? f | Flag.Written
+            : (f & Flag.Dirty) === 0
+              ? f | Flag.Unproved
+              : f | Flag.Stale;
 
         if ((f & Flag.Stale) === 0) e = n.firstSub;
       }
