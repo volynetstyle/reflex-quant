@@ -163,13 +163,14 @@ export function drain(fresh: Node | null): void {
     size = left - 1;
     // Off the ring means not QUEUED, before the delivery runs user code.
     const flags = w.flags & ~Flag.Queued;
-    w.flags = flags;
 
-    if (w.fn === null || (flags & Flag.Wake) === 0) continue;
+    if (w.fn === null || (flags & Flag.Wake) === 0) {
+      w.flags = flags;
+      continue;
+    }
+    w.flags = flags & ~Flag.Wake;
 
     try {
-      w.flags = flags & ~Flag.Wake;
-
       if ((flags & (Flag.Stale | Flag.Fell)) !== 0) {
         try {
           if ((check(w, flags) & Flag.Dirty) === 0) continue;
