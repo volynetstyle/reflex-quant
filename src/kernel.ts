@@ -340,18 +340,10 @@ export function read(n: Node): unknown {
   }
   const last = next !== null ? next.prevDep : c.lastDep;
 
-  if (last !== null) {
-    // The source read last: a repeat keeps its first observation (P5);
-    // anything else is resolved by `miss`.
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
-
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else if (next !== null) miss(c, n, last, next);
-  // No relation yet: the first read of a first run links at once.
-  else attach(c, n, null, null);
+  // The source read last: a repeat keeps its first observation (P5);
+  // anything else is resolved by `miss`.
+  if (last === null || last.from !== n) miss(c, n, last, next);
+  else if (__STATS__) stats.repeats++;
 
   return n.value;
 }
@@ -388,18 +380,10 @@ export function track(n: Node): unknown {
   }
   const last = next !== null ? next.prevDep : c.lastDep;
 
-  if (last !== null) {
-    // The source read last: a repeat keeps its first observation (P5);
-    // anything else is resolved by `miss`.
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
-
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else if (next !== null) miss(c, n, last, next);
-  // No relation yet: the first read of a first run links at once.
-  else attach(c, n, null, null);
+  // The source read last: a repeat keeps its first observation (P5);
+  // anything else is resolved by `miss`.
+  if (last === null || last.from !== n) miss(c, n, last, next);
+  else if (__STATS__) stats.repeats++;
 
   return n.value;
 }
@@ -938,69 +922,113 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 }
 
 // Exact dependency tracking: resolve a read outside the stable cursor path.
-// Proofs come cheapest first: in `read`, the edge under the cursor, the one
-// before it (a repeat) and an empty list (the first relation); then a
-// source nobody reads or whose at most two subscribers are other readers,
-// bounded scans of this reader's list, and the source's first subscribers.
+// Proofs come cheapest first: in `read`, the edge under the cursor and the one
+// before it (a repeat); in `miss`, an empty list (the first relation), a source
+// nobody reads or whose at most two subscribers are other readers, and the
+// places where an unread edge usually stands; in `search`, bounded scans of
+// this reader's list, and the source's first subscribers.
 // Only a source with more subscribers than the budget needs the slot index.
 // Slot walks and edge creation remain in the kernel because they mutate its
 // shared stack.
 
 /**
- * A read that is neither the next edge in read order, nor the last one read,
- * nor the first relation of an empty list. Every answer is exact. A repeated
- * read keeps the version of the pass's first observation (P5): a change
- * between the two reads stays visible to the next validation.
+ * A read that is neither the next edge in read order nor the last one read.
+ * Every answer is exact. The usual ones take a look or two: the source has no
+ * edge to `c`, or its edge is unread and stands where an order that changes a
+ * little, a marked or an indexed pass has it. `search` gives the others.
  *
- * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
- * call, so a read stays small enough to be inlined whatever an application
- * reads (`bench/inlining.test.mjs`).
+ * A call would double the price of such a read, so this function is one that V8
+ * inlines, with the edge it links or moves. It must stay small: a read and all
+ * of it together have to fit into a caller (`bench/inlining.test.mjs`).
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
-  // An indexed pass owns the slots of what it has read. Nested passes restore
-  // them.
+  const first = s.firstSub;
+  let e: Edge | null = null;
+
+  if ((c.flags & Flag.Indexed) !== 0) {
+    // An indexed pass owns the slots of what it has read. Nested passes
+    // restore them.
+    const cell = s.witness;
+
+    if (cell !== null && cell.to === c && cell.ver === Seen.Unread) {
+      if (__STATS__) stats.lookups++, stats.moves++;
+      e = cell;
+    }
+  } else if (
+    // Absent, whatever the unread suffix mode: a source nobody reads, one
+    // whose first and last subscribers, all it has, are other readers, or any
+    // while `c` has no relation yet.
+    first === null ||
+    (last === null && next === null) ||
+    alien(first, c)
+  )
+    return attach(c, s, last, next);
+  else if (next !== null) {
+    if (next.ver === Seen.Unread) {
+      // Marking, moves and links preserve a continuous UNREAD suffix.
+      if (first.to === c && first.ver === Seen.Unread) {
+        if (__STATS__) stats.lookups++, stats.moves++;
+        e = first;
+      }
+    } else {
+      const after = next.nextDep;
+
+      if (after !== null && after.from === s) {
+        // One past `next`: the commonest skip (a swap, a rotation, a deletion).
+        // `next` is most likely read next. If it was skipped before, `search`
+        // puts it aside.
+        if (next.ver !== Seen.Skipped) {
+          if (__STATS__) stats.scans++;
+          next.ver = Seen.Skipped;
+          e = after;
+        }
+      } else {
+        // The end of the list holds the edges reads skipped twice (`search`),
+        // the latest last: read after all, or a source moved to the front. A
+        // match is the pair's only edge.
+        let tail = c.lastDep!;
+
+        if (tail.from !== s && tail !== next) tail = tail.prevDep!;
+
+        if (tail.from === s) {
+          if (__STATS__) stats.tails++;
+          e = tail;
+        }
+      }
+    }
+  }
+
+  if (e === null) return search(c, s, last, next);
+
+  e.ver = s.ver;
+  moveDep(c, e, last, next!);
+}
+
+/**
+ * What `miss` has not settled: the source has subscribers, and `c` relations.
+ * A repeated read keeps the version of the pass's first observation (P5): a
+ * change between the two reads stays visible to the next validation.
+ *
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so what an application reads out of order cannot make `read` too large
+ * for its callers (`bench/inlining.test.mjs`).
+ */
+function search(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if ((c.flags & Flag.Indexed) !== 0) return slot(c, s, last, next);
 
-  const first = s.firstSub;
+  const first = s.firstSub!;
 
-  // Absent, whatever the unread suffix mode: a source nobody reads, or one
-  // whose first and last subscribers, all it has, are other readers.
-  if (first === null || alien(first, c)) return attach(c, s, last, next);
-
-  // Marking, moves and links preserve a continuous UNREAD suffix.
   if (next !== null && next.ver === Seen.Unread)
     return settle(c, s, last, next, pair(first, c));
 
+  // Bounded scans of this reader's list: the unread suffix after `next` (a
+  // match is the pair's only edge), the accepted prefix (a match is a repeat).
+  // Absence needs one side scanned completely: this reader's list, or the
+  // source's subscribers.
   let e: Edge | null = null;
 
   if (next !== null) {
-    e = next.nextDep;
-
-    // One past `next`: the commonest skip (a swap, a rotation, a deletion).
-    if (e !== null && e.from === s) {
-      if (__STATS__) stats.scans++;
-
-      return skip(c, s, last, next, e);
-    }
-    // The end of the list holds the edges reads skipped twice (`skip`), the
-    // latest last: read after all, or a source moved to the front. A match
-    // is the pair's only edge.
-    let budget = Limit.Tail;
-    e = c.lastDep!;
-
-    while (e !== next && e.from !== s && --budget !== 0) e = e.prevDep!;
-
-    if (e.from === s) {
-      if (__STATS__) stats.tails++;
-
-      e.ver = s.ver;
-      return moveDep(c, e, last, next);
-    }
-    // Bounded scans of this reader's list: the unread suffix after `next` (a
-    // match is the pair's only edge), the accepted prefix (a match is a
-    // repeat). Absence needs one side scanned completely: this reader's list,
-    // or the source's subscribers.
-    budget = Limit.Scan;
+    let budget = Limit.Scan;
     e = next.nextDep;
 
     while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;
@@ -1008,7 +1036,22 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     if (e !== null && e.from === s) {
       if (__STATS__) stats.scans++;
 
-      return skip(c, s, last, next, e);
+      // The read skips `next`. The first time, `next` is most likely read next
+      // (a swap, a source moved earlier): `e` moves to the cursor and `next` is
+      // marked. Skipped again, it is read later or never (a rotation, a
+      // deletion, a later move); left in place it would stand before every
+      // following read, so it goes to the end of the list, where the tail scan
+      // in `miss` finds it if it is read after all.
+      e.ver = s.ver;
+
+      if (next.ver !== Seen.Skipped) {
+        next.ver = Seen.Skipped;
+        moveDep(c, e, last, next);
+      } else {
+        skipDep(c, last, next, e);
+        cursor = e.nextDep;
+      }
+      return;
     }
   }
   let p = last !== null ? last.prevDep : null;
@@ -1041,26 +1084,6 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     begin(c, found, first, next);
   }
   settle(c, s, last, next, found);
-}
-
-/**
- * A read found its edge `e` past `next`, which it skips. The first time,
- * `next` is most likely read next (a swap, a source moved earlier): `e` moves
- * to the cursor and `next` is marked. Skipped again, it is read later or
- * never (a rotation, a deletion, a later move); left in place it would stand
- * before every following read, so it goes to the end of the list, where the
- * tail scan in `miss` finds it if it is read after all.
- */
-function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
-  e.ver = s.ver;
-
-  if (next.ver === Seen.Skipped) {
-    skipDep(c, last, next, e);
-    cursor = e.nextDep;
-    return;
-  }
-  next.ver = Seen.Skipped;
-  moveDep(c, e, last, next);
 }
 
 /** A lookup's answer: absent links, found is taken, unknown indexes the pass. */
