@@ -969,9 +969,9 @@ function attach(
 
 /**
  * A read that is neither the next edge in read order nor the last one read:
- * track `s` and return its value. Every answer is exact. A repeated read keeps the version of the pass's first
- * observation (P5): a change between the two reads stays visible to the next
- * validation.
+ * track `s` and return its value. Every answer is exact. A repeated read keeps
+ * the version of the pass's first observation (P5): a change between the two
+ * reads stays visible to the next validation.
  *
  * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
  * call, so a read stays small enough to be inlined whatever an application
