@@ -148,7 +148,7 @@ a process of its own.
 ```sh
 gh workflow run benchmark.yml --ref <branch> -f core_only=true -f instructions='v1.5.1 <branch>'
 gh workflow run benchmark.yml --ref <branch> -f core_only=true -f memory='v1.5.1 <branch>'
-gh workflow run benchmark.yml --ref <branch> -f fresh='v1.6.0 <branch>'
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f fresh='v1.6.0 <branch>'
 ```
 
 ## Correctness before timing

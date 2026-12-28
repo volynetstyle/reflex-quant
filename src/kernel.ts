@@ -322,9 +322,9 @@ function mark(s: Node | null, first: Edge): void {
 // -------------------------------------------------------------------- read
 
 /**
- * Bring `n` up to date if it is a stale computed, then track it. The value is
- * loaded last: tracking runs no user code, and V8 then keeps no value in a
- * stack slot across `miss`.
+ * Bring `n` up to date if it is a stale computed, then track it. Each
+ * outcome returns on its own and loads the value last: tracking runs no user
+ * code, and V8 then keeps no value in a stack slot across `miss`.
  *
  * Whatever an application reads, V8 inlines nothing into this function: `pull`
  * and `miss` are too large. So it never weighs more than its own bytecode, and
@@ -358,8 +358,12 @@ export function read(n: Node): unknown {
 
   // The source read last: a repeat keeps its first observation (P5);
   // anything else is resolved by `miss`.
-  if (last === null || last.from !== n) miss(c, n, last, next);
-  else if (__STATS__) stats.repeats++;
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
+
+    return n.value;
+  }
+  miss(c, n, last, next);
 
   return n.value;
 }
@@ -398,8 +402,12 @@ export function track(n: Node): unknown {
 
   // The source read last: a repeat keeps its first observation (P5);
   // anything else is resolved by `miss`.
-  if (last === null || last.from !== n) miss(c, n, last, next);
-  else if (__STATS__) stats.repeats++;
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
+
+    return n.value;
+  }
+  miss(c, n, last, next);
 
   return n.value;
 }
