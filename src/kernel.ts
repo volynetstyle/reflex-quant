@@ -358,12 +358,14 @@ export function read(n: Node): unknown {
 
   // The source read last: a repeat keeps its first observation (P5);
   // anything else is resolved by `miss`.
-  if (last !== null && last.from === n) {
-    if (__STATS__) stats.repeats++;
+  if (last !== null) {
+    if (last.from === n) {
+      if (__STATS__) stats.repeats++;
 
-    return n.value;
-  }
-  miss(c, n, last, next);
+      return n.value;
+    }
+    miss(c, n, last, next);
+  } else miss(c, n, null, next);
 
   return n.value;
 }
@@ -402,12 +404,14 @@ export function track(n: Node): unknown {
 
   // The source read last: a repeat keeps its first observation (P5);
   // anything else is resolved by `miss`.
-  if (last !== null && last.from === n) {
-    if (__STATS__) stats.repeats++;
+  if (last !== null) {
+    if (last.from === n) {
+      if (__STATS__) stats.repeats++;
 
-    return n.value;
-  }
-  miss(c, n, last, next);
+      return n.value;
+    }
+    miss(c, n, last, next);
+  } else miss(c, n, null, next);
 
   return n.value;
 }
@@ -980,17 +984,28 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
   const first = s.firstSub;
 
-  // Absent, whatever the unread suffix mode: any source while `c` has no
-  // relation yet, a source nobody reads, or one whose first and last
-  // subscribers, one load apart and all it has, are other readers.
-  if (
-    first === null ||
-    c.firstDep === null ||
-    (first.to !== c &&
-      first.prevSub!.to !== c &&
-      (first.prevSub === first || first.nextSub === first.prevSub))
-  )
-    return attach(c, s, last, next);
+  // Absent, whatever the unread suffix mode: a source nobody reads, any while
+  // `c` has no relation yet, or one whose first and last subscribers, one load
+  // apart and all it has, are other readers.
+  if (first === null) return attach(c, s, last, next);
+
+  if (first.to !== c) {
+    if (
+      c.firstDep === null ||
+      (first.prevSub!.to !== c &&
+        (first.prevSub === first || first.nextSub === first.prevSub))
+    )
+      return attach(c, s, last, next);
+  } else if (first.ver === Seen.Unread) {
+    // Where a marked pass finds its edges. UNREAD on an edge of `c` says that it
+    // stands behind the cursor.
+    if (__STATS__) {
+      stats.lookups++;
+      stats.moves++;
+    }
+    first.ver = s.ver;
+    return moveDep(c, first, last, next!);
+  }
 
   // Marking, moves and links preserve a continuous UNREAD suffix.
   const marked = next !== null && next.ver === Seen.Unread;

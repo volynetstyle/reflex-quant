@@ -89,7 +89,8 @@ function miss(c: QNode, s: QNode, last: QEdge | null, next: QEdge | null): Step 
   const first = s.firstSub;
   if (first === null) return step("new", "nobody", { links: 1 });
   if (alien(first, c)) return step("new", "others", { links: 1 });
-  if (next !== null && observed(next) === UNREAD) return settle(c, s, next, pair(first, c), { lookups: 1 }, "marked");
+  // The first subscriber can be an edge a failed run has marked: it is unread still.
+  if (next !== null && (observed(next) === UNREAD || (first.to === c && observed(first) === UNREAD))) return settle(c, s, next, pair(first, c), { lookups: 1 }, "marked");
   if (next !== null) {
     let e = next.nextDep;
     if (e !== null && e.from === s) return skip(next, "one-past", 1);
