@@ -4146,14 +4146,16 @@ source itself: a delivery has paid for a call already. No answer, no order and n
 counter changes. `miss` returns the source's value, though its caller has the source:
 a value that is used after a call in a loop is written to the stack on every
 iteration, hit or not, which cost a read about one cycle on three x64 machines. The bundle is
-3,318 bytes gzip, 1.6.0 is 3,199.
+3,317 bytes gzip, 1.6.0 is 3,199.
 
 **In Stellune's pages** (production build in Chrome, 240 fresh pages a version on
-eight machines, x64 and ARM; the form before its last change, one load in a marked
-pass): a signal read outside a computation is slow in 15 pages with 1.6.0 and in 2
-now, a signal written without readers in 119 and in 1. Medians, now over 1.6.0: read
-0.80-1.00, write 0.55-1.00, 100 effects woken 0.84-1.00, one of 64 under a sum
-0.92-1.01, an effect with a memo and a cleanup made and released 1.05-1.08.
+eight machines, x64 and ARM; Stellune's CI run 52320667279): a signal read outside a
+computation is slow in 18 pages with 1.6.0 and in none now, a signal written without
+readers in 30 and in none. Medians, now over 1.6.0: read 0.80-1.00, write 0.51-1.00,
+100 effects woken 0.84-0.93, one of 64 under a sum 0.88-0.98, an effect with a memo
+and a cleanup made and released 1.05-1.08. The form before its last change, one load
+in a marked pass, had 15 and 2 slow pages for the read, 119 and 1 for the write (run
+52314187262).
 
 **The suite** (91 rows on Node 22, nine rounds, against 1.6.0; runs 52313722454, of
 the form before its last change, and 52315621549): median 1.001 and 1.004, geometric mean 1.002 and 1.013. It is level as a
@@ -4181,8 +4183,18 @@ Against 1.5.1 (run 52317367080) the median is 0.887 and the geometric mean 0.876
 the same 91 rows 1.6.0 had 0.871 and 0.865. Every row of the left column is still
 faster than 1.5.1, 0.85 to 0.99. Three rows of 91 are above 1.01:
 topo.form-autofill 1.07, two-causes@1024 1.06 and frontier-one@4096 1.91. The last one
-has rounds from 0.79 to 2.28 here and from 0.37 to 2.62 against 1.6.0, so it says
-little about either.
+has rounds from 0.79 to 2.28 here and from 0.37 to 2.62 against 1.6.0, so the three
+were timed again with four builds next to each other, 16 rounds on three machines (run
+52320698226). The new code is there twice, for the noise:
+
+| over 1.5.1 | 1.6.0 | now | now, again |
+|---|---:|---:|---:|
+| frontier-one@4096 | 1.11, 1.11, 1.11 | 1.18, 1.14, 1.16 | 1.11, 1.16, 1.12 |
+| topo.form-autofill | 1.00, 0.93, 0.94 | 0.94, 0.96, 0.96 | 1.02, 0.94, 1.00 |
+| two-causes@1024 | 0.84, 0.94, 0.80 | 0.86, 0.97, 0.85 | 0.84, 0.92, 0.79 |
+
+frontier-one@4096 is what it was in 1.6.0 or a few percent more, and the other two are
+no slower than 1.5.1.
 
 **Rejected.**
 
