@@ -32,7 +32,7 @@ const displaced = [
   [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""],
 ];
 const firstMiss = [
-  [T, "  const first = s.firstSub;\n  let e = first;", "  if ((c.flags & Flag.Indexed) === 0) index(c, next);\n  return slot(c, s, last, next);\n  const first = s.firstSub;\n  let e = first;"],
+  [T, "  const first = s.firstSub;\n  // Absent, whatever", "  index(c, next);\n  return slot(c, s, last, next);\n  const first = s.firstSub;\n  // Absent, whatever"],
 ];
 
 /** variant -> [what it removes, ...edits] */

@@ -962,14 +962,12 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   // Absent, whatever the unread suffix mode: any source while `c` has no
   // relation yet, a source nobody reads, or one whose first and last
   // subscribers, one load apart and all it has, are other readers.
-  if (first === null || c.firstDep === null) return attach(c, s, last, next);
-
-  const tail = first.prevSub!;
-
   if (
-    first.to !== c &&
-    tail.to !== c &&
-    (tail === first || first.nextSub === tail)
+    first === null ||
+    c.firstDep === null ||
+    (first.to !== c &&
+      first.prevSub!.to !== c &&
+      (first.prevSub === first || first.nextSub === first.prevSub))
   )
     return attach(c, s, last, next);
 
