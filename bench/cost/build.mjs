@@ -27,7 +27,7 @@ const H = "host.ts";
 const I = "index.ts";
 
 const prefixScan =
-  "    let p = last !== null ? last.prevDep : null;\n    let budget = Limit.Scan;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return;\n    }\n";
+  "    let p = last !== null ? last.prevDep : null;\n    let budget = Limit.Scan;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;\n    }\n";
 const displaced = [
   [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""],
 ];
@@ -95,8 +95,8 @@ export const reorderVariants = {
     "release dd13a76, before P5: a repeated read refreshes the observed version (fails the P5 semantic tests; kept to time the change)",
     // Both copies of the tracking body: kernel read and track (readSignal).
     [T, "    if (__STATS__) stats.repeats++;\n    return n.value;", "    last.ver = n.ver;\n    return n.value;", 2],
-    [T, "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return;", "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      p.ver = s.ver;\n      return;"],
-    [T, "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
+    [T, "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;", "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      p.ver = s.ver;\n      return s.value;"],
+    [T, "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    return s.value;", "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return s.value;"],
   ],
   "mark-any": [
     "release 7b14509: a pair found anywhere within the budget marks the pass (deeper pairs walk other readers' edges per read)",

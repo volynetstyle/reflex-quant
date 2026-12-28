@@ -37,7 +37,7 @@ const CALLS = ["miss", "pull", "mark", "drain"];
  * What an application calls, by its name in the kernel, and how many of them one
  * function has room for.
  */
-const ENTRIES = { read: 5, track: 5, peek: 5, set: 1, write: 1 };
+const ENTRIES = { read: 6, track: 6, peek: 6, set: 1, write: 1 };
 
 /**
  * Builds the kernel and hands `use` a small application on it (see

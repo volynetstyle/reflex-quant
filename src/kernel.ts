@@ -324,11 +324,12 @@ function mark(s: Node | null, first: Edge): void {
 /**
  * Bring `n` up to date if it is a stale computed, then track it. Each
  * outcome returns on its own and loads the value last: tracking runs no user
- * code, and V8 then keeps no value in a stack slot across `miss`.
+ * code, and V8 then keeps no value in a stack slot. `miss` returns the value
+ * itself, so a loop of reads keeps nothing across that call either.
  *
  * Whatever an application reads, V8 inlines nothing into this function: `pull`
  * and `miss` are too large. So it never weighs more than its own bytecode, and
- * one function has room for five reads (`bench/inlining.test.mjs`).
+ * one function has room for six reads (`bench/inlining.test.mjs`).
  */
 export function read(n: Node): unknown {
   if ((n.flags & Flag.Pull) !== 0) pull(n);
@@ -363,9 +364,7 @@ export function read(n: Node): unknown {
 
     return n.value;
   }
-  miss(c, n);
-
-  return n.value;
+  return miss(c, n);
 }
 
 /**
@@ -407,9 +406,7 @@ export function track(n: Node): unknown {
 
     return n.value;
   }
-  miss(c, n);
-
-  return n.value;
+  return miss(c, n);
 }
 
 /** `read` without its tracking half: bring `n` up to date, record no relation. */
@@ -927,8 +924,13 @@ function unindex(n: Node, base: number): void {
   trim();
 }
 
-/** Attach a new observation after a successful peek. */
-function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+/** Attach a new observation after a successful peek; the source's value. */
+function attach(
+  c: Node,
+  s: Node,
+  last: Edge | null,
+  next: Edge | null,
+): unknown {
   if (__STATS__) stats.links++;
 
   const first = s.firstSub;
@@ -952,6 +954,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   // If the source is still STALE after peek, its push preceded this edge.
   // Pass that pending validation to the new subscriber (P5).
   if ((s.flags & Flag.Stale) !== 0) mark(null, e);
+
+  return s.value;
 }
 
 // Exact dependency tracking: resolve a read outside the stable cursor path.
@@ -964,8 +968,8 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 // shared stack.
 
 /**
- * A read that is neither the next edge in read order nor the last one read.
- * Every answer is exact. A repeated read keeps the version of the pass's first
+ * A read that is neither the next edge in read order nor the last one read:
+ * track `s` and return its value. Every answer is exact. A repeated read keeps the version of the pass's first
  * observation (P5): a change between the two reads stays visible to the next
  * validation.
  *
@@ -973,7 +977,7 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  * call, so a read stays small enough to be inlined whatever an application
  * reads (`bench/inlining.test.mjs`).
  */
-function miss(c: Node, s: Node): void {
+function miss(c: Node, s: Node): unknown {
   const next = cursor;
   const last = next !== null ? next.prevDep : c.lastDep;
 
@@ -1003,7 +1007,8 @@ function miss(c: Node, s: Node): void {
       stats.moves++;
     }
     first.ver = s.ver;
-    return moveDep(c, first, last, next!);
+    moveDep(c, first, last, next!);
+    return s.value;
   }
 
   // Marking, moves and links preserve a continuous UNREAD suffix.
@@ -1033,7 +1038,8 @@ function miss(c: Node, s: Node): void {
           if (__STATS__) stats.tails++;
 
           end.ver = s.ver;
-          return moveDep(c, end, last, next);
+          moveDep(c, end, last, next);
+          return s.value;
         }
         budget = Limit.Scan - 1;
 
@@ -1054,11 +1060,12 @@ function miss(c: Node, s: Node): void {
 
         if (next.ver !== Seen.Skipped) {
           next.ver = Seen.Skipped;
-          return moveDep(c, e, last, next);
+          moveDep(c, e, last, next);
+        } else {
+          skipDep(c, last, next, e);
+          cursor = e.nextDep;
         }
-        skipDep(c, last, next, e);
-        cursor = e.nextDep;
-        return;
+        return s.value;
       }
     }
     let p = last !== null ? last.prevDep : null;
@@ -1069,7 +1076,7 @@ function miss(c: Node, s: Node): void {
     if (p !== null && p.from === s) {
       if (__STATS__) stats.dups++;
 
-      return;
+      return s.value;
     }
 
     if (e === null && p === null) return attach(c, s, last, next);
@@ -1095,15 +1102,21 @@ function miss(c: Node, s: Node): void {
     if (found.ver === Seen.Skipped) {
       if (__STATS__) stats.moves++;
       found.ver = s.ver;
-      return moveDep(c, found, last, next!);
+      moveDep(c, found, last, next!);
+      return s.value;
     }
     begin(c, found, first, next);
   }
-  take(c, found, s, last, next);
+  return take(c, found, s, last, next);
 }
 
 /** An indexed pass's lookup: the source's slot holds the pair's edge, or the pair is absent. */
-function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+function slot(
+  c: Node,
+  s: Node,
+  last: Edge | null,
+  next: Edge | null,
+): unknown {
   if (__STATS__) stats.lookups++;
 
   const cell = s.witness;
@@ -1111,6 +1124,7 @@ function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (cell !== null && cell.to === c) return take(c, cell, s, last, next);
   attach(c, s, last, next);
   claim(s, (next !== null ? next.prevDep : c.lastDep) as Edge);
+  return s.value;
 }
 
 /**
@@ -1165,14 +1179,15 @@ function take(
   s: Node,
   last: Edge | null,
   next: Edge | null,
-): void {
+): unknown {
   if (e.ver !== Seen.Unread) {
     if (__STATS__) stats.dups++;
 
-    return;
+    return s.value;
   }
   if (__STATS__) stats.moves++;
 
   e.ver = s.ver;
   moveDep(c, e, last, next!);
+  return s.value;
 }
