@@ -15,7 +15,7 @@
 // 1.35 times the fast ones, the first tenth over all builds of this runner.
 //
 // --sizes asks the engine instead (--trace-turbo-inlining): the most that `read`,
-// `track`, `peek` and `set` weigh as candidates, own bytecode and inlined, and in
+// `track`, `write` and `set` weigh as candidates, own bytecode and inlined, and in
 // how many processes that is more than fits into an empty caller.
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -67,6 +67,16 @@ async function application(file, seed) {
   effect(() => { seen += read(total) & 1; });
   const woken = signal(0);
   for (let i = 0; i < 20; i++) effect(() => { seen += read(woken) & 1; });
+  // Nobody watches these: the read that asks for one brings it up to date.
+  const source = signal(0);
+  const asked = Array.from({ length: 4 }, () => {
+    let last = computed(() => read(source) + 1);
+    for (let i = 0; i < 6; i++) {
+      const before = last;
+      last = computed(() => read(before) + (read(source) & 1));
+    }
+    return last;
+  });
   let close = panel();
   const steps = [
     () => set(clock, ++turn),
@@ -77,6 +87,7 @@ async function application(file, seed) {
     () => { close(); close = panel(); },
     () => set(many[++turn & 63], turn),
     () => set(woken, ++turn),
+    () => { set(source, ++turn); for (const last of asked) seen += read(last); },
   ];
   // Every step for a while, and some of them again: the feedback of the kernel and
   // the moment its functions are optimized differ from process to process.
@@ -144,7 +155,7 @@ async function main(args) {
   const jobs = refs.flatMap((_, k) => Array.from({ length: processes }, (_, n) => [k, n]));
 
   if (sizes) {
-    const NAMES = ["read", "track", "peek", "set", "write", "pull"];
+    const NAMES = ["read", "track", "set", "write", "pull"];
     const found = await pool(jobs, availableParallelism(), async ([k, n]) => candidates(await start(k, n, ["--trace-turbo-inlining"]), NAMES));
     console.log(`### Bytecode of a candidate and what its optimized code has inlined\n\n${machine}; the most of ${processes} processes, and how many are over ${ROOM}\n`);
     const cell = (k, name) => {
