@@ -1,0 +1,32 @@
+# Temporary: two speeds of `set`, and the machine code behind them.
+name: Modes
+on:
+  push:
+    branches: ["exp/1.6-modes"]
+permissions:
+  contents: read
+concurrency:
+  group: modes
+  cancel-in-progress: true
+jobs:
+  modes:
+    name: modes ${{ matrix.of }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        of: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: |
+          git worktree add --detach .cache/at/kept origin/exp/1.6-bound-h 2> /dev/null
+          node bench/tools/modes.mjs kept=.cache/at/kept
