@@ -27,12 +27,12 @@ const H = "host.ts";
 const I = "index.ts";
 
 const prefixScan =
-  "  let p = last !== null ? last.prevDep : null;\n  let budget = Limit.Scan;\n  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;\n  }\n";
+  "    let p = last !== null ? last.prevDep : null;\n    let budget = Limit.Scan;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return;\n    }\n";
 const displaced = [
   [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""],
 ];
 const firstMiss = [
-  [T, "  const first = s.firstSub;\n  // Absent, whatever", "  index(c, next);\n  return slot(c, s, last, next);\n  const first = s.firstSub;\n  // Absent, whatever"],
+  [T, "  const first = s.firstSub;\n  let e = first;", "  if ((c.flags & Flag.Indexed) === 0) index(c, next);\n  return slot(c, s, last, next);\n  const first = s.firstSub;\n  let e = first;"],
 ];
 
 /** variant -> [what it removes, ...edits] */
@@ -40,15 +40,15 @@ export const variants = {
   identity: ["no edit: the same bytes as quant (control for the noise of one cell)"],
   "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "  Scan = 8,", "  Scan = 1,"]],
   "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "  return null;\n}", "  return undefined;\n}"]],
-  "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "  const p = last;\n"]],
+  "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "    const p = last;\n"]],
   "index-first-miss": ["the first miss indexes at once: no fresh-source, scan or absence steps", ...firstMiss],
   "no-displaced": ["no save/restore of displaced slot cells (nesting unsupported)", ...displaced],
   lean: ["index-first-miss and no-displaced together", ...firstMiss, ...displaced],
 };
 
-const setGuard = "  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)\n    drainNow();";
-const hostImport = 'import { drainNow, hold, size, start, stop, watcher } from "./host";';
-const withFlush = 'import { drainNow, flush, hold, size, start, stop, watcher } from "./host";';
+const setGuard = "  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)\n    drain(null);";
+const hostImport = 'import { drain, hold, size, stop, watcher } from "./host";';
+const withFlush = 'import { drain, flush, hold, size, stop, watcher } from "./host";';
 const setFlush = [
   [I, hostImport, withFlush],
   [I, setGuard, "  write(source as unknown as Node, value);\n  flush();"],
@@ -94,8 +94,8 @@ export const reorderVariants = {
   "refresh-repeats": [
     "release dd13a76, before P5: a repeated read refreshes the observed version (fails the P5 semantic tests; kept to time the change)",
     // Both copies of the tracking body: kernel read and track (readSignal).
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
-    [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
+    [T, "  else if (__STATS__) stats.repeats++;\n", "  else last.ver = n.ver;\n", 2],
+    [T, "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return;", "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      p.ver = s.ver;\n      return;"],
     [T, "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
   ],
   "mark-any": [
