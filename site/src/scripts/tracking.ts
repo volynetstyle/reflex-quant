@@ -4,8 +4,8 @@
 // are not an API: this file follows the kernel of the version the site ships, and
 // site/scripts/validate-tracking.mjs checks it against the kernel's research counters.
 //
-// `explain` replays the decision order of src/kernel.ts (`read`, `miss`, `near`, `lookup`,
-// `settle`, `slot`) on the nodes as they are just before a read, and says which proof settles it.
+// `explain` replays the decision order of src/kernel.ts (`read`, `miss`, `search`,
+// `slot`) on the nodes as they are just before a read, and says which proof settles it.
 // It changes nothing. The recorder brings a computed source up to date with `peek` first, so the
 // state it explains is the state the read's tracking half sees.
 
@@ -89,7 +89,8 @@ function miss(c: QNode, s: QNode, last: QEdge | null, next: QEdge | null): Step 
   const first = s.firstSub;
   if (first === null) return step("new", "nobody", { links: 1 });
   if (alien(first, c)) return step("new", "others", { links: 1 });
-  if (next !== null && observed(next) === UNREAD) return settle(c, s, next, pair(first, c), { lookups: 1 }, "marked");
+  // The first subscriber can be an edge a failed run has marked: it is unread still.
+  if (next !== null && (observed(next) === UNREAD || (first.to === c && observed(first) === UNREAD))) return settle(c, s, next, pair(first, c), { lookups: 1 }, "marked");
   if (next !== null) {
     let e = next.nextDep;
     if (e !== null && e.from === s) return skip(next, "one-past", 1);

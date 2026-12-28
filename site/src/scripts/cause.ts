@@ -1,5 +1,5 @@
-// The causal certificate, on a fan of sensors under one alarm. `visits` replays `verify` and
-// `advance` of src/kernel.ts on the runtime's own nodes, just before a demand, and lists the edges
+// The causal certificate, on a fan of sensors under one alarm. `visits` replays the walk
+// of `pull` in src/kernel.ts on the runtime's own nodes, just before a demand, and lists the edges
 // the validation will look at. site/scripts/validate-anatomy.mjs compares it with the kernel's counter.
 import { observed, version } from "./kernel-view.ts";
 interface QEdge { from: QNode; to: QNode; ver: number; nextDep: QEdge | null }
