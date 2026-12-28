@@ -28,10 +28,13 @@ const src = process.env.QUANT_SRC
 
 /** Bytes of bytecode above which V8 leaves a call, with a margin. */
 const CALLED = 460 + 10;
-/** What is rare in a read (`search`), in the demand of a stale computed (`pull`) and in a write (`push`). */
-const CALLS = ["search", "pull", "push"];
-/** What an application calls, by its name in the kernel: `set` is `write`. */
-const ENTRIES = ["read", "track", "peek", "write"];
+/**
+ * The search for a read out of order, the validation and the run of a computed,
+ * the delivery to the watchers of a write.
+ */
+const CALLS = ["search", "verify", "exec", "drain"];
+/** What an application calls, by its name in the kernel. */
+const ENTRIES = ["read", "track", "peek", "set", "write"];
 
 /**
  * Builds the kernel and hands `use` a small application on it (see
@@ -69,11 +72,6 @@ async function application(use) {
 
 test("what is rare in a read and in a write is too large to inline", (t) =>
   application((run) => {
-    // Temporary: the sizes of the others.
-    for (const name of ["read", "track", "miss", "attach", "Edge", "moveDep", "skipDep", "slot", "settle", "write", "written", "exec", "fail", "check", "deliver", "drain", "flush", "wake", "start", "shrink", "bump"]) {
-      const text = run(["--print-bytecode", `--print-bytecode-filter=${name}`], 1);
-      t.diagnostic(`size ${name} ${/Bytecode length: (\d+)/.exec(text)?.[1]}`);
-    }
     for (const name of CALLS) {
       const bytecode = run(
         ["--print-bytecode", `--print-bytecode-filter=${name}`],
@@ -94,7 +92,7 @@ test("read and set fit into their caller, whatever ran before", (t) =>
         if (own + inlined > (most.get(name) ?? 0))
           most.set(name, own + inlined);
     }
-    for (const name of ["read", "track", "write"])
+    for (const name of ["read", "track", "set"])
       assert.ok(most.has(name), `${name} was never considered for inlining`);
     for (const [name, size] of most) {
       t.diagnostic(`${name} with what it has inlined: ${size} of ${ROOM}`);

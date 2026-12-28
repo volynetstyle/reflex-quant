@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { idle, createNode, read, stackHighWater, stackLength, stats, write } from "../../src/kernel";
 import type { Node } from "../../src/graph";
 import { check, checkGraph, edgeCount, resetStats } from "../support/graph";
-import { queueLength, run } from "../../src/host";
+import { queueLength } from "../../src/host";
+import { run } from "../support/deliver";
 import { batch as publicBatch, dispose as publicDispose, effect as publicEffect, compute as publicCompute, read as publicRead, set as publicSet, signal as publicSignal } from "../../src/index";
 import { foundRepeat, prefixRepeat } from "../support/p5";
 
