@@ -42,7 +42,7 @@ export interface Node {
    *   nothing.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
-   * cause is always one of this node's dependencies. `advance` relies on
+   * cause is always one of this node's dependencies. `pull` relies on
    * that: a cut cause would keep its authority and send a validation to a
    * former source (T1, D1). The drop also retains nothing (S4).
    * UNCERTIFIED decides whether a live cause is trusted.
@@ -196,7 +196,7 @@ export const enum Seen {
   /** An edge the marked or indexed run has not read yet. */
   Unread = -4,
   /**
-   * An unread edge a read has skipped once in this pass (`skip` in the
+   * An unread edge a read has skipped once in this pass (`miss` in the
    * kernel). Like UNREAD it only stands where the old version is never read:
    * a read overwrites it, a successful run cuts what is left unread, and a
    * failed one leaves its node DIRTY.
@@ -306,7 +306,7 @@ export function cutDeps(c: Node, last: Edge | null): void {
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
 
-  // A cause leaves with its edge: `advance` trusts only a dependency.
+  // A cause leaves with its edge: `pull` trusts only a dependency.
   if (e.to.witness === e) e.to.witness = null;
 
   const s = e.from;

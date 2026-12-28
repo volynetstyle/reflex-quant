@@ -183,3 +183,35 @@ it.each(["execution", "validation"])(
     dispose(watcher);
   },
 );
+
+it("runs no watcher while a demand from outside links a pending source (P5, W2)", () => {
+  const input = signal(1);
+  const other = signal(0);
+  let broken = false;
+  let linked = false;
+  // It writes what it has read, so it is pending again when its run ends.
+  const restless = computed(() => {
+    const value = read(input);
+    if (value === 1) set(input, 2);
+    return value;
+  });
+  const reader = computed(() => {
+    const value = read(other);
+    if (broken) throw new Error("reader");
+    return linked ? read(restless) : value;
+  });
+  const seen: number[] = [];
+  effect(() => {
+    seen.push(compute(reader));
+  });
+  broken = true;
+  expect(() => set(other, 5)).toThrow("reader");
+  broken = false;
+  linked = true;
+
+  // The new relation passes the mark on, up to the watcher: recorded, not run.
+  expect(compute(reader)).toBe(1);
+  expect(seen).toEqual([0]);
+  set(other, 6);
+  expect(seen).toEqual([0, 2]);
+});

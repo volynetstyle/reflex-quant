@@ -14,7 +14,8 @@ import {
   untracked,
   write,
 } from "../../src/kernel";
-import { run, stop, watcher } from "../../src/host";
+import { stop, watcher } from "../../src/host";
+import { run } from "../support/deliver";
 import { checkGraph, indexAfter } from "../support/graph";
 
 const KEEP: number = Limit.Keep;

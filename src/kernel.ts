@@ -44,16 +44,16 @@ let peak = 0;
 let wake: (w: Node) => void = () => {};
 
 /**
- * The host deduplicates notifications for watchers a write or mark reaches.
- * A push can stop at an already stale computed before reaching a watcher
- * whose previous check failed (D7).
+ * The host's part of a push: `record` gets every watcher it reaches, and
+ * deduplicates. A push can stop at an already stale computed before reaching a
+ * watcher whose previous check failed (D7).
  *
- * Precondition (ARCHITECTURE.md, host policy): `fn` runs inside `write` and
- * `mark`, mid-propagation. It must run no user code and call no kernel
- * operation synchronously; it may only record the watcher.
+ * Precondition (ARCHITECTURE.md, host policy): `record` runs inside `write`,
+ * mid-propagation. It must run no user code and call no kernel operation
+ * synchronously; it may only record the watcher.
  */
-export function onWake(fn: (w: Node) => void): void {
-  wake = fn;
+export function onWake(record: (w: Node) => void): void {
+  wake = record;
 }
 
 /**
@@ -85,7 +85,7 @@ export function stackLength(): number {
  * length right-trims V8's backing store in place: no allocation, and the
  * array stays packed.
  *
- * Only walks that push check at their exits: mark, verify (also on failure),
+ * Only walks that push check at their exits: mark, pull (also on failure),
  * unindex, and the end of a run that held edges. An empty stack has no entries
  * to preserve even if a user callback or a graph cursor is suspended in local
  * variables. `active` is a tracking context, not a call-depth counter
@@ -93,19 +93,24 @@ export function stackLength(): number {
  * The length test comes first: a small buffer pays no load of `top`.
  */
 function trim(): void {
-  if (stack.length > Limit.Trim && top === 0) {
-    if (__STATS__ && stack.length > peak) peak = stack.length;
+  if (stack.length > Limit.Trim) cut();
+}
 
-    stack.length = Limit.Keep;
-  }
+/** The rest of `trim`, kept out of it so that `trim` stays small. */
+function cut(): void {
+  if (top !== 0) return;
+
+  if (__STATS__ && stack.length > peak) peak = stack.length;
+
+  stack.length = Limit.Keep;
 }
 
 // ------------------------------------------------------------------- write
 
 /**
- * Store a changed value; true if a subscriber was reached. A source without
- * subscribers keeps its version: only an edge holds an observation, and an
- * edge attached later records the version current then. Skipping the bump
+ * Store a changed value and tell its readers; whether there were any. A source
+ * without subscribers keeps its version: only an edge holds an observation, and
+ * an edge attached later records the version current then. Skipping the bump
  * also keeps the version out of a loop-carried read-modify-write.
  */
 export function write(s: Node, value: unknown): boolean {
@@ -129,42 +134,58 @@ export function write(s: Node, value: unknown): boolean {
   let e = s.firstSub;
 
   if (e === null) return false;
-  bump(s);
 
-  for (; e !== null; e = e.nextSub) {
+  // Readers that pass nothing on: watchers, and computeds that have no readers
+  // or have told them already. The first other one takes the rest of the list
+  // along.
+  do {
     const n = e.to;
     const f = n.flags;
 
-    if (__STATS__) stats.marks++;
-
     if ((f & Flag.Watch) !== 0) {
-      // Running: it may not have read `s` yet, so versions decide. The host
-      // deduplicates, so it is always told, as in `mark`.
-      n.flags =
-        f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
+      if (__STATS__) stats.marks++;
+
+      n.flags = woken(f);
       wake(n);
     } else {
-      // The only cause: every source read before `s` is settled, so the walk
-      // could only find `s` changed, and is skipped (O2). Beside a marked
-      // source or behind an interrupted validation the read order decides
-      // (D1). While n runs, it may not have read `s` yet: versions decide,
-      // and the write is an obligation of its own (P5) that no marked cause
-      // covers. A run already due stays due.
-      n.flags =
-        (f & (Flag.Pending | Flag.Busy)) === 0
-          ? f | Flag.Written
-          : (f & Flag.Dirty) === 0
-            ? f | Flag.Unproved
-            : f | Flag.Stale;
-
-      if ((f & Flag.Stale) === 0) {
-        const subs = n.firstSub;
-
-        if (subs !== null) mark(subs);
+      if ((f & Flag.Stale) === 0 && n.firstSub !== null) {
+        mark(s, e);
+        return true;
       }
+      if (__STATS__) stats.marks++;
+
+      n.flags = written(f);
     }
-  }
+    e = e.nextSub;
+  } while (e !== null);
+  bump(s);
   return true;
+}
+
+/**
+ * The flags of a watcher when a signal it has read is written. While it runs, it
+ * may not have read the signal yet, so versions decide.
+ */
+function woken(f: Flags): Flags {
+  return f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
+}
+
+/**
+ * The flags of a computed when a signal it has read is written.
+ *
+ * The only cause: every source read before the signal is settled, so the walk
+ * could only find the signal changed, and is skipped (O2). Beside a marked
+ * source or behind an interrupted validation the read order decides (D1).
+ * While the computed runs, it may not have read the signal yet: versions
+ * decide, and the write is an obligation of its own (P5) that no marked cause
+ * covers. A run already due stays due.
+ */
+function written(f: Flags): Flags {
+  return (f & (Flag.Pending | Flag.Busy)) === 0
+    ? f | Flag.Written
+    : (f & Flag.Dirty) === 0
+      ? f | Flag.Unproved
+      : f | Flag.Stale;
 }
 
 /**
@@ -186,12 +207,53 @@ function expire(n: Node): void {
     if (e.ver >= 0) e.ver = Seen.Expired | (e.ver & Seen.New);
 }
 
-/** Mark everything below the subscriber list `first` STALE, depth first. */
-function mark(first: Edge): void {
+/**
+ * Mark everything below the subscriber list `first` STALE, depth first. Of a
+ * written signal `s` it is a list of its direct readers: `s` gets its next
+ * version, they are told that a signal has changed, and what is below each of
+ * them is marked before the next one.
+ *
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a write stays small enough to be inlined whatever an application
+ * writes (`bench/inlining.test.mjs`).
+ */
+function mark(s: Node | null, first: Edge): void {
   const base = top;
+  let direct: Edge | null = null;
   let e: Edge | null = first;
 
+  if (s !== null) {
+    bump(s);
+    direct = first;
+    e = null;
+  }
+
   for (;;) {
+    while (direct !== null && e === null) {
+      const n: Node = direct.to;
+      const f = n.flags;
+
+      direct = direct.nextSub;
+
+      if (__STATS__) stats.marks++;
+
+      // `woken` and `written`, spelled out: this function is to stay a call.
+      if ((f & Flag.Watch) !== 0) {
+        n.flags =
+          f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
+        wake(n);
+      } else {
+        n.flags =
+          (f & (Flag.Pending | Flag.Busy)) === 0
+            ? f | Flag.Written
+            : (f & Flag.Dirty) === 0
+              ? f | Flag.Unproved
+              : f | Flag.Stale;
+
+        if ((f & Flag.Stale) === 0) e = n.firstSub;
+      }
+    }
+
     while (e !== null) {
       const n: Node = e.to;
       const f = n.flags;
@@ -206,7 +268,7 @@ function mark(first: Edge): void {
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
         // indexing reader's edge) keeps its place. A node with one dependency
-        // never consults a cause (`advance` runs only with sources after a
+        // never consults a cause (`pull` does only with sources after a
         // settled one), so the cause is not even looked at. Sound: `e` is in
         // its dependency list, so a cause left from earlier is `e` itself (an
         // unlinked edge leaves `witness`), and dependencies added later by a
@@ -236,7 +298,7 @@ function mark(first: Edge): void {
         const due = f & Flag.ByWrite;
 
         if (due === 0) {
-          // A second cause: the first no longer certifies (see `advance`).
+          // A second cause: the first no longer certifies (see `pull`).
           if (n.witness !== e) n.flags = f | Flag.Uncertified;
         } else if (due === Flag.ByWrite) {
           // The write is no longer the only cause: this source may come
@@ -247,13 +309,13 @@ function mark(first: Edge): void {
       e = e.nextSub;
     }
 
-    if (top === base) {
+    if (top !== base) {
+      e = stack[--top] as Edge;
+      stack[top] = null;
+    } else if (direct === null) {
       trim();
       return;
     }
-
-    e = stack[--top] as Edge;
-    stack[top] = null;
   }
 }
 
@@ -262,7 +324,12 @@ function mark(first: Edge): void {
 /**
  * Bring `n` up to date if it is a stale computed, then track it. Each
  * outcome returns on its own and loads the value last: tracking runs no user
- * code, and V8 then keeps no value in a stack slot across `miss`.
+ * code, and V8 then keeps no value in a stack slot. `miss` returns the value
+ * itself, so a loop of reads keeps nothing across that call either.
+ *
+ * Whatever an application reads, V8 inlines nothing into this function: `pull`
+ * and `miss` are too large. So it never weighs more than its own bytecode, and
+ * one function has room for six reads (`bench/inlining.test.mjs`).
  */
 export function read(n: Node): unknown {
   if ((n.flags & Flag.Pull) !== 0) pull(n);
@@ -290,20 +357,14 @@ export function read(n: Node): unknown {
   }
   const last = next !== null ? next.prevDep : c.lastDep;
 
-  if (last !== null) {
-    // The source read last: a repeat keeps its first observation (P5);
-    // anything else is resolved by `miss`.
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
+  // The source read last: a repeat keeps its first observation (P5);
+  // anything else is resolved by `miss`.
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
 
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else if (next !== null) miss(c, n, last, next);
-  // No relation yet: the first read of a first run links at once.
-  else attach(c, n, null, null);
-
-  return n.value;
+    return n.value;
+  }
+  return miss(c, n);
 }
 
 /**
@@ -338,20 +399,14 @@ export function track(n: Node): unknown {
   }
   const last = next !== null ? next.prevDep : c.lastDep;
 
-  if (last !== null) {
-    // The source read last: a repeat keeps its first observation (P5);
-    // anything else is resolved by `miss`.
-    if (last.from === n) {
-      if (__STATS__) stats.repeats++;
+  // The source read last: a repeat keeps its first observation (P5);
+  // anything else is resolved by `miss`.
+  if (last !== null && last.from === n) {
+    if (__STATS__) stats.repeats++;
 
-      return n.value;
-    }
-    miss(c, n, last, next);
-  } else if (next !== null) miss(c, n, last, next);
-  // No relation yet: the first read of a first run links at once.
-  else attach(c, n, null, null);
-
-  return n.value;
+    return n.value;
+  }
+  return miss(c, n);
 }
 
 /** `read` without its tracking half: bring `n` up to date, record no relation. */
@@ -368,7 +423,25 @@ export function peek(n: Node): unknown {
  * climb back through). A DIRTY source runs.
  * A development build diagnoses a demand on a node whose run or validation
  * is on the stack (BUSY or CHECKING): C1 is a precondition, so its committed
- * value never answers such a demand there.
+ * value never answers such a demand there. Disposing a node during the walk
+ * clears its pending flags (W3).
+ *
+ * Development builds diagnose C1: a node on the walk is CHECKING until it is
+ * clean or runs, and a source on the stack (BUSY or CHECKING) is a cycle
+ * even when no push marked it again, since its version is not yet a fact.
+ * The store that consumes the validation flags sets CHECKING. `exec` clears
+ * CHECKING as it sets BUSY. Production builds omit this active marker.
+ *
+ * After a settled, unchanged source the walk goes on at the cause of the mark,
+ * or nowhere once that is settled and unchanged too, because the certificate
+ * covers every other source: it narrows the ordered interval D1 has to check.
+ * Certificate: one edge made the node STALE, and nothing marked the node since
+ * this walk took it up (P5). Without one, the walk goes on at the next source
+ * that is pending or changed; that loop runs no user code.
+ *
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a read stays small enough to be inlined whatever an application
+ * reads (`bench/inlining.test.mjs`).
  */
 function pull(root: Node): void {
   const f = root.flags;
@@ -377,23 +450,6 @@ function pull(root: Node): void {
 
   if ((f & Flag.Dirty) !== 0) return exec(root);
 
-  verify(root, f);
-}
-
-/**
- * The walk of `pull` for a pending validation, kept apart so `pull` stays
- * small. Disposing a node during the walk clears its pending flags (W3).
- *
- * Development builds diagnose C1: a node on the walk is CHECKING until it is
- * clean or runs, and a source on the stack (BUSY or CHECKING) is a cycle
- * even when no push marked it again, since its version is not yet a fact.
- * The store that consumes the validation flags sets CHECKING. `exec` clears
- * CHECKING as it sets BUSY. Production builds omit this active marker.
- *
- * A run of settled sources is crossed by `advance`, which a causal certificate
- * reduces to one edge: it narrows the ordered interval D1 has to check.
- */
-function verify(root: Node, f: Flags): void {
   root.flags = __DEV__
     ? (f & ~Flag.Validate) | Flag.Checking
     : f & ~Flag.Validate;
@@ -417,7 +473,24 @@ function verify(root: Node, f: Flags): void {
             if (s.ver === (e.ver & Seen.Version)) {
               e = e.nextDep;
 
-              if (e !== null) e = advance(n, e);
+              if (e === null) continue;
+
+              const w = n.witness;
+
+              if (
+                w !== null &&
+                w.to === n &&
+                (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
+              ) {
+                e = settled(w) ? null : w;
+
+                if (__STATS__ && e === null) stats.checks++;
+              } else
+                while (e !== null && settled(e)) {
+                  if (__STATS__) stats.checks++;
+
+                  e = e.nextDep;
+                }
               continue;
             }
           } else {
@@ -498,6 +571,15 @@ function reopen(n: Node): void {
 }
 
 /**
+ * `pull` for `check`, which a delivery calls already: a source that has to run
+ * needs no walk, and no second call.
+ */
+function demand(n: Node): void {
+  if (!__DEV__ && (n.flags & Flag.Dirty) !== 0) exec(n);
+  else pull(n);
+}
+
+/**
  * Validate a watcher's committed frontier before any lifecycle step (P4).
  * A fresh STALE mark restarts the pass. Return the final flags or zero if
  * the watcher was disposed. Tentative edges from failed runs only wake.
@@ -513,14 +595,14 @@ export function check(w: Node, flags: Flags): Flags {
 
         if (__STATS__) stats.checks++;
 
-        // Separate back edges for a settled and a pulled source (see verify).
+        // Separate back edges for a settled and a pulled source (see `pull`).
         if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
           if (s.ver === (e.ver & Seen.Version)) {
             e = e.nextDep;
             continue;
           }
         } else {
-          pull(s);
+          demand(s);
 
           if (s.ver === (e.ver & Seen.Version)) {
             e = e.nextDep;
@@ -545,7 +627,7 @@ export function check(w: Node, flags: Flags): Flags {
         e = e.nextDep;
         continue;
       }
-      pull(s);
+      demand(s);
       e = e.nextDep;
     }
 
@@ -641,37 +723,6 @@ export function exec(n: Node): void {
     n.value = value;
     bump(n);
   }
-}
-
-/**
- * Where the validation of `n` goes on at `e`, after a settled, unchanged
- * source: at its cause, or nowhere once that is settled and unchanged too,
- * because the certificate covers every other source. Certificate: one edge
- * made `n` STALE, and nothing marked `n` since this walk took it up (P5).
- * Without one, at the next source that is pending or changed. This loop runs
- * no user code.
- */
-function advance(n: Node, e: Edge): Edge | null {
-  const w = n.witness;
-
-  if (
-    w !== null &&
-    w.to === n &&
-    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
-  ) {
-    if (!settled(w)) return w;
-    if (__STATS__) stats.checks++;
-
-    return null;
-  }
-  let next: Edge | null = e;
-
-  while (next !== null && settled(next)) {
-    if (__STATS__) stats.checks++;
-
-    next = next.nextDep;
-  }
-  return next;
 }
 
 /** The edge's source is up to date, at the version the edge observed. */
@@ -873,8 +924,13 @@ function unindex(n: Node, base: number): void {
   trim();
 }
 
-/** Attach a new observation after a successful peek. */
-function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+/** Attach a new observation after a successful peek; the source's value. */
+function attach(
+  c: Node,
+  s: Node,
+  last: Edge | null,
+  next: Edge | null,
+): unknown {
   if (__STATS__) stats.links++;
 
   const first = s.firstSub;
@@ -897,178 +953,165 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
   // If the source is still STALE after peek, its push preceded this edge.
   // Pass that pending validation to the new subscriber (P5).
-  if ((s.flags & Flag.Stale) !== 0) mark(e);
+  if ((s.flags & Flag.Stale) !== 0) mark(null, e);
+
+  return s.value;
 }
 
 // Exact dependency tracking: resolve a read outside the stable cursor path.
-// Proofs come cheapest first: in `read`, the edge under the cursor, the one
-// before it (a repeat) and an empty list (the first relation); then a
-// source nobody reads or whose at most two subscribers are other readers,
-// bounded scans of this reader's list, and the source's first subscribers.
+// Proofs come cheapest first: in `read`, the edge under the cursor and the one
+// before it (a repeat); in `miss`, an empty list (the first relation), a source
+// nobody reads or whose at most two subscribers are other readers, bounded
+// scans of this reader's list, and the source's first subscribers.
 // Only a source with more subscribers than the budget needs the slot index.
 // Slot walks and edge creation remain in the kernel because they mutate its
 // shared stack.
 
 /**
- * A read that is neither the next edge in read order, nor the last one read,
- * nor the first relation of an empty list. Every answer is exact. A repeated
- * read keeps the version of the pass's first observation (P5): a change
- * between the two reads stays visible to the next validation.
+ * A read that is neither the next edge in read order nor the last one read:
+ * track `s` and return its value. Every answer is exact. A repeated read keeps
+ * the version of the pass's first observation (P5): a change between the two
+ * reads stays visible to the next validation.
+ *
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a read stays small enough to be inlined whatever an application
+ * reads (`bench/inlining.test.mjs`).
  */
-function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+function miss(c: Node, s: Node): unknown {
+  const next = cursor;
+  const last = next !== null ? next.prevDep : c.lastDep;
+
   // An indexed pass owns the slots of what it has read. Nested passes restore
   // them.
   if ((c.flags & Flag.Indexed) !== 0) return slot(c, s, last, next);
 
   const first = s.firstSub;
 
-  // Absent, whatever the unread suffix mode: a source nobody reads, or one
-  // whose first and last subscribers, all it has, are other readers.
-  if (first === null || alien(first, c)) return attach(c, s, last, next);
+  // Absent, whatever the unread suffix mode: a source nobody reads, any while
+  // `c` has no relation yet, or one whose first and last subscribers, one load
+  // apart and all it has, are other readers.
+  if (first === null) return attach(c, s, last, next);
+
+  if (first.to !== c) {
+    if (
+      c.firstDep === null ||
+      (first.prevSub!.to !== c &&
+        (first.prevSub === first || first.nextSub === first.prevSub))
+    )
+      return attach(c, s, last, next);
+  } else if (first.ver === Seen.Unread && next!.ver === Seen.Unread) {
+    // Where a marked pass finds its edges. UNREAD on an edge of `c` says that it
+    // stands behind the cursor, so there is a `next`.
+    if (__STATS__) {
+      stats.lookups++;
+      stats.moves++;
+    }
+    first.ver = s.ver;
+    moveDep(c, first, last, next!);
+    return s.value;
+  }
 
   // Marking, moves and links preserve a continuous UNREAD suffix.
-  if (next !== null && next.ver === Seen.Unread)
-    return settle(c, s, last, next, pair(first, c));
+  const marked = next !== null && next.ver === Seen.Unread;
 
-  if (next !== null) {
-    let e = next.nextDep;
+  if (!marked) {
+    // Bounded scans of this reader's list: the unread suffix after `next` (a
+    // match is the pair's only edge), the accepted prefix (a match is a repeat).
+    // Absence needs one side scanned completely: this reader's list, or the
+    // source's subscribers.
+    let e: Edge | null = null;
 
-    // One past `next`: the commonest skip (a swap, a rotation, a deletion).
-    if (e !== null && e.from === s) {
-      if (__STATS__) stats.scans++;
+    if (next !== null) {
+      // One past `next`: the commonest skip (a swap, a rotation, a deletion).
+      e = next.nextDep;
 
-      return skip(c, s, last, next, e);
+      if (e !== null && e.from !== s) {
+        // The end of the list holds the edges reads skipped twice (below), the
+        // latest last: read after all, or a source moved to the front.
+        let budget = Limit.Tail;
+        let end = c.lastDep!;
+
+        while (end !== next && end.from !== s && --budget !== 0)
+          end = end.prevDep!;
+
+        if (end.from === s) {
+          if (__STATS__) stats.tails++;
+
+          end.ver = s.ver;
+          moveDep(c, end, last, next);
+          return s.value;
+        }
+        budget = Limit.Scan - 1;
+
+        do e = e.nextDep;
+        while (e !== null && e.from !== s && --budget !== 0);
+      }
+
+      if (e !== null && e.from === s) {
+        if (__STATS__) stats.scans++;
+
+        // The read skips `next`. The first time, `next` is most likely read next
+        // (a swap, a source moved earlier): `e` moves to the cursor and `next` is
+        // marked. Skipped again, it is read later or never (a rotation, a
+        // deletion, a later move); left in place it would stand before every
+        // following read, so it goes to the end of the list, where it is found
+        // if it is read after all.
+        e.ver = s.ver;
+
+        if (next.ver !== Seen.Skipped) {
+          next.ver = Seen.Skipped;
+          moveDep(c, e, last, next);
+        } else {
+          skipDep(c, last, next, e);
+          cursor = e.nextDep;
+        }
+        return s.value;
+      }
     }
-    // The end of the list holds the edges reads skipped twice (`skip`), the
-    // latest last: read after all, or a source moved to the front. A match
-    // is the pair's only edge.
-    let budget = Limit.Tail;
-    e = c.lastDep!;
-
-    while (e !== next && e.from !== s && --budget !== 0) e = e.prevDep!;
-
-    if (e.from === s) {
-      if (__STATS__) stats.tails++;
-
-      e.ver = s.ver;
-      return moveDep(c, e, last, next);
-    }
-  }
-  near(c, s, last, next, first);
-}
-
-/**
- * A miss that neither the source, a marked pass nor the end of the list
- * settles.
- */
-function near(
-  c: Node,
-  s: Node,
-  last: Edge | null,
-  next: Edge | null,
-  first: Edge,
-): void {
-  // Bounded scans of this reader's list: the unread suffix after `next` (a
-  // match is the pair's only edge), the accepted prefix (a match is a
-  // repeat). Absence needs one side scanned completely: this reader's list,
-  // or the source's subscribers.
-  let e: Edge | null = null;
-
-  if (next !== null) {
+    let p = last !== null ? last.prevDep : null;
     let budget = Limit.Scan;
-    e = next.nextDep;
 
-    while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;
+    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;
 
-    if (e !== null && e.from === s) {
-      if (__STATS__) stats.scans++;
+    if (p !== null && p.from === s) {
+      if (__STATS__) stats.dups++;
 
-      return skip(c, s, last, next, e);
+      return s.value;
     }
-  }
-  let p = last !== null ? last.prevDep : null;
-  let budget = Limit.Scan;
 
-  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;
-
-  if (p !== null && p.from === s) {
-    if (__STATS__) stats.dups++;
-
-    return;
+    if (e === null && p === null) return attach(c, s, last, next);
   }
 
-  if (e === null && p === null) return attach(c, s, last, next);
-
-  lookup(c, s, last, next, first);
-}
-
-/**
- * A read found its edge `e` past `next`, which it skips. The first time,
- * `next` is most likely read next (a swap, a source moved earlier): `e` moves
- * to the cursor and `next` is marked. Skipped again, it is read later or
- * never (a rotation, a deletion, a later move); left in place it would stand
- * before every following read, so it goes to the end of the list, where the
- * tail scan in `miss` finds it if it is read after all.
- */
-function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
-  e.ver = s.ver;
-
-  if (next.ver === Seen.Skipped) {
-    skipDep(c, last, next, e);
-    cursor = e.nextDep;
-    return;
-  }
-  next.ver = Seen.Skipped;
-  moveDep(c, e, last, next);
-}
-
-/**
- * The source's first subscribers decide what the reader's list could not.
- * A found SKIPPED edge already proves it is unread, even after a failure or
- * its source's wrap (CONTRACT, SKIPPED lemma), so the suffix holds it and
- * `next` is an edge. For other matches, the first subscriber selects a suffix
- * mark. A deeper subscriber selects an index to avoid walking other readers on
- * every lookup.
- */
-function lookup(
-  c: Node,
-  s: Node,
-  last: Edge | null,
-  next: Edge | null,
-  first: Edge,
-): void {
+  // The source's first subscribers decide what the reader's list could not.
   const found = pair(first, c);
 
-  if (found !== null && found !== undefined) {
+  if (found === null) return attach(c, s, last, next);
+
+  if (found === undefined) {
+    // Past the budget: index the pass, and the slot decides from here on.
+    index(c, next);
+    return slot(c, s, last, next);
+  }
+
+  if (!marked) {
+    // A found SKIPPED edge already proves it is unread, even after a failure or
+    // its source's wrap (CONTRACT, SKIPPED lemma), so the suffix holds it and
+    // `next` is an edge. For other matches, the first subscriber selects a suffix
+    // mark. A deeper subscriber selects an index to avoid walking other readers on
+    // every lookup.
     if (found.ver === Seen.Skipped) {
       if (__STATS__) stats.moves++;
       found.ver = s.ver;
-      return moveDep(c, found, last, next!);
+      moveDep(c, found, last, next!);
+      return s.value;
     }
     begin(c, found, first, next);
   }
-
-  settle(c, s, last, next, found);
-}
-
-/** A lookup's answer: absent links, found is taken, unknown indexes the pass. */
-function settle(
-  c: Node,
-  s: Node,
-  last: Edge | null,
-  next: Edge | null,
-  found: Edge | null | undefined,
-): void {
-  if (found === null) return attach(c, s, last, next);
-
-  if (found !== undefined) return take(c, found, s, last, next);
-  // Past the budget: index the pass, and the slot decides from here on.
-  index(c, next);
-  slot(c, s, last, next);
+  return take(c, found, s, last, next);
 }
 
 /** An indexed pass's lookup: the source's slot holds the pair's edge, or the pair is absent. */
-function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
+function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
   if (__STATS__) stats.lookups++;
 
   const cell = s.witness;
@@ -1076,21 +1119,7 @@ function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (cell !== null && cell.to === c) return take(c, cell, s, last, next);
   attach(c, s, last, next);
   claim(s, (next !== null ? next.prevDep : c.lastDep) as Edge);
-}
-
-/**
- * Whether the source's subscriber list, at most two edges long, holds no edge
- * to `c`: its first and last subscribers are one load apart (the first one's
- * prevSub), so this proves absence before the reader's list is scanned.
- */
-function alien(first: Edge, c: Node): boolean {
-  const tail = first.prevSub!;
-
-  return (
-    first.to !== c &&
-    tail.to !== c &&
-    (tail === first || first.nextSub === tail)
-  );
+  return s.value;
 }
 
 /**
@@ -1145,14 +1174,15 @@ function take(
   s: Node,
   last: Edge | null,
   next: Edge | null,
-): void {
+): unknown {
   if (e.ver !== Seen.Unread) {
     if (__STATS__) stats.dups++;
 
-    return;
+    return s.value;
   }
   if (__STATS__) stats.moves++;
 
   e.ver = s.ver;
   moveDep(c, e, last, next!);
+  return s.value;
 }

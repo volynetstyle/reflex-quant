@@ -47,10 +47,10 @@
     "failed": [
       "read-order.test.ts > bodies that read, fail and catch",
       "read-order.test.ts > bodies that also write and dispose",
-      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
       "semantics.test.ts > an earlier source that throws is the answer: x is a computed another reader has resolved",
       "semantics.test.ts > an earlier source that throws is the answer: x is a computed nobody has resolved",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "evidence-lifetime.test.ts > a second cause leaves no single cause to validate from (D1)"
     ]
   },
@@ -249,16 +249,31 @@
     ]
   },
   {
+    "id": "take-any-front",
+    "mechanism": "the source's first subscriber is taken at once only while UNREAD (a repeat must not move)",
+    "killed": true,
+    "failed": [
+      "held-edges.test.ts > nested retries agree with a model of every reader's relations"
+    ]
+  },
+  {
     "id": "no-suffix-scan",
     "mechanism": "O1: bounded scan of the unread suffix before indexing (optimization)",
     "killed": true,
     "failed": [
+      "structure.test.ts > O1: rotation and adjacent swaps are resolved without indexing",
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 1024",
       "structure.test.ts > nested swaps reuse edges without a suffix walk at width 8192",
       "structure.test.ts > a SKIPPED edge survives a failed attempt and a repeat preserves P5",
       "structure.test.ts > a version wrap expires the accepted prefix and keeps SKIPPED in the suffix (RQ5)",
+      "structure.test.ts > O1: sources with a few other subscribers are proven absent without indexing",
+      "tracking.test.ts > rotation by one: misses bounded by the edit, not by the list",
+      "tracking.test.ts > one source dropped mid-list: misses bounded by the edit, not by the list",
       "tracking.test.ts > four adjacent sources dropped: misses bounded by the edit, not by the list",
-      "tracking.test.ts > one source moved 6 places earlier: misses bounded by the edit, not by the list"
+      "tracking.test.ts > one source moved 200 places later: misses bounded by the edit, not by the list",
+      "tracking.test.ts > adjacent swap: misses bounded by the edit, not by the list",
+      "tracking.test.ts > one source moved 6 places earlier: misses bounded by the edit, not by the list",
+      "tracking.test.ts > reversal: misses bounded by the edit, not by the list"
     ]
   },
   {
@@ -449,18 +464,18 @@
     "mechanism": "removal of earlier failed runs' unread edges",
     "killed": true,
     "failed": [
-      "differential.test.ts > phase 0 probes pin their classification",
-      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
-      "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
-      "disposal-differential.test.ts > releases successful, failed, never-run and throwing-cleanup watchers with unchanged observations",
-      "torture-lifecycle.test.ts > failures across a full reorder keep the committed frontier and only the last attempt's reads",
-      "torture-structure.test.ts > a failed computed retains only the current attempt frontier",
       "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
       "held-edges.test.ts > a failure that reads none of them lets them go",
       "held-edges.test.ts > a failure that reads none of them lets them go",
       "held-edges.test.ts > nested retries agree with a model of every reader's relations",
       "held-edges.test.ts > the end of a wide run inside another one does not cut what that one holds",
       "tracking.test.ts > failure halfway: committed ∪ attempt reads survive, nothing accumulates",
+      "differential.test.ts > phase 0 probes pin their classification",
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
+      "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "disposal-differential.test.ts > releases successful, failed, never-run and throwing-cleanup watchers with unchanged observations",
+      "torture-lifecycle.test.ts > failures across a full reorder keep the committed frontier and only the last attempt's reads",
+      "torture-structure.test.ts > a failed computed retains only the current attempt frontier",
       "births.test.ts > whatever the order of the attempts",
       "births.test.ts > also with another reader failing in the middle of the run (indexed: false)",
       "births.test.ts > also with another reader failing in the middle of the run (indexed: true)",
@@ -579,6 +594,7 @@
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (validation, RQ1b/c)",
+      "validation-delivery.test.ts > runs no watcher while a demand from outside links a pending source (P5, W2)",
       "version-rollover.test.ts > retains an in-pass obligation across a signal version wrap (RQ5, P5)",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
@@ -596,12 +612,12 @@
     "mechanism": "D8: retaining STALE after interruption blocks the next causal push",
     "killed": true,
     "failed": [
+      "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct false)",
       "interrupted-validation.test.ts > consumes overlapping pending flags after a causal push (direct true)",
       "interrupted-validation.test.ts > clears interrupted validation on disposal",
-      "interrupted-validation.test.ts > validates again after a write during the interrupted validation",
-      "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes"
+      "interrupted-validation.test.ts > validates again after a write during the interrupted validation"
     ]
   },
   {
@@ -704,6 +720,7 @@
       "semantics.test.ts > a watcher answers alike (P4, D7)",
       "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
+      "validation-delivery.test.ts > runs no watcher while a demand from outside links a pending source (P5, W2)",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
       "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff false)",
@@ -884,6 +901,7 @@
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, cleanup throws)",
       "validation-delivery.test.ts > ends a disposed watcher's validation after the current pull (Q1, pull throws)",
       "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
+      "validation-delivery.test.ts > runs no watcher while a demand from outside links a pending source (P5, W2)",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":false,\"after\":false})",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
       "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
@@ -935,7 +953,6 @@
     "mechanism": "disposal deferred to the end of the node's own run",
     "killed": true,
     "failed": [
-      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot",
       "semantics.test.ts > dispose inside the callback, then more reads: no ghost relation",
       "semantics.test.ts > a watcher disposing itself keeps no cleanup from that run",
       "disposal-retention.test.ts > keeps an indexed cursor until self-disposal finishes (throw: false)",
@@ -965,7 +982,8 @@
       "work-stack.test.ts > restores the enclosing cells on dispose-self above suspended validation frames",
       "work-stack.test.ts > restores the enclosing cells on dispose-self-throw above suspended validation frames",
       "work-stack.test.ts > restores the enclosing cells on dispose-outer above suspended validation frames",
-      "work-stack.test.ts > restores the enclosing cells on dispose-outer-throw above suspended validation frames"
+      "work-stack.test.ts > restores the enclosing cells on dispose-outer-throw above suspended validation frames",
+      "torture-structure.test.ts > dispose during an indexed reordered pass restores every slot"
     ]
   },
   {
@@ -1027,9 +1045,67 @@
   },
   {
     "id": "queued-in-deliver",
-    "mechanism": "convention (truthful state): a watcher taken off the ring loses QUEUED before the call that delivers it",
-    "killed": false,
-    "failed": []
+    "mechanism": "a watcher taken off the ring loses QUEUED, or it is never queued again",
+    "killed": true,
+    "failed": [
+      "differential.test.ts > phase 0 probes pin their classification",
+      "differential.test.ts > historical faults and contract boundaries",
+      "differential.test.ts > recovery exhaustive language",
+      "differential.test.ts > generated wide nested indexes: reorders, repeated reads, failed frontiers and recovery",
+      "differential.test.ts > generated programs: dynamic branches, failures, cleanups, disposal",
+      "disposal-differential.test.ts > releases successful, failed, never-run and throwing-cleanup watchers with unchanged observations",
+      "torture-lifecycle.test.ts > a throwing cleanup does not consume the owed execution (F4)",
+      "torture-lifecycle.test.ts > a cleanup that writes a source of its watcher and throws: no lost and no duplicated run",
+      "torture-semantics.test.ts > last-attempt reads wake a failed watcher, then disappear after recovery",
+      "torture-semantics.test.ts > a failed watcher may write, throw, and still not eat sibling work",
+      "torture-semantics.test.ts > validation failure happens before cleanup even if another source already proved dirty",
+      "torture-semantics.test.ts > Object.is semantics: NaN is stable, +0 → -0 is a change",
+      "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "failed-delivery.test.ts > the whole committed set is validated before the body runs (P4)",
+      "failed-delivery.test.ts > the whole committed set is validated before the body runs (P4)",
+      "failed-delivery.test.ts > holds when the computed is made pending together with the wake",
+      "semantics.test.ts > a cleanup write before a failed body does not hot-retry the cold watcher (F3)",
+      "semantics.test.ts > an effect writing a source it read converges",
+      "semantics.test.ts > failing effect does not stop the others; the error reaches the writer",
+      "semantics.test.ts > after a failed validation the effect is re-delivered when its cause changes",
+      "semantics.test.ts > an effect failing after its first run keeps the obligation (R2)",
+      "semantics.test.ts > dispose inside the cleanup: the callback does not run again",
+      "semantics.test.ts > disposing a sibling sharing the sources during a run leaves the others intact",
+      "semantics.test.ts > a first run deferred by a batch is established: its failure is F3",
+      "semantics.test.ts > an uncaught nested failure interrupts an established creator, which stays retriable (F3)",
+      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
+      "semantics.test.ts > a watcher answers alike (P4, D7)",
+      "surface.test.ts > returning prev is a cutoff (P2): equality without a comparator",
+      "surface.test.ts > writes fn(current) and propagates like set",
+      "arity-transitions.test.ts > generated 1 → 2 → wide → 1 programs equal the contract spec",
+      "structure.test.ts > WOKEN: a signal write runs its watcher without the universal validation",
+      "structure.test.ts > FELL: a watcher that has recovered is woken by signals without the universal validation",
+      "structure.test.ts > a long drain holds O(queued watchers) slots, not O(deliveries)",
+      "structure.test.ts > many watchers invalidating themselves stay within max(KEEP, 2W)",
+      "structure.test.ts > bursts between small drains keep the ring; small drains give it back after a ring's worth",
+      "births.test.ts > a watcher validates its committed computed (no failure)",
+      "births.test.ts > a failed watcher keeps a committed edge its failed runs did not read (F3)",
+      "births.test.ts > a watcher validates its committed computed (no failure)",
+      "births.test.ts > a failed watcher keeps a committed edge its failed runs did not read (F3)",
+      "births.test.ts > an owed watcher validates every committed source before its cleanup (P4)",
+      "births.test.ts > a watcher validates its committed computed (no failure)",
+      "births.test.ts > a failed watcher keeps a committed edge its failed runs did not read (F3)",
+      "births.test.ts > an owed watcher validates every committed source before its cleanup (P4)",
+      "births.test.ts > a watcher validates its committed computed (no failure)",
+      "births.test.ts > a failed watcher keeps a committed edge its failed runs did not read (F3)",
+      "births.test.ts > an owed watcher validates every committed source before its cleanup (P4)",
+      "interrupted-validation.test.ts > delivers again through the interrupted path after a causal write (D8)",
+      "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
+      "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
+      "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (validation, RQ1b/c)",
+      "validation-delivery.test.ts > runs no watcher while a demand from outside links a pending source (P5, W2)",
+      "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":true,\"confirmedDuringCheck\":false,\"after\":true})",
+      "watcher-validation.test.ts > preserves established DIRTY through a thrown check ({\"before\":false,\"confirmedDuringCheck\":true,\"after\":true})",
+      "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff false)",
+      "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff true)",
+      "watcher-validation.test.ts > retains an established obligation through a validation barrier and unchanged recovery (F4)",
+      "watcher-validation.test.ts > executes a failed computed on explicit demand after a sibling write coalesces (F1, D7)"
+    ]
   },
   {
     "id": "no-cycle-check",
@@ -1146,6 +1222,7 @@
       "validation-delivery.test.ts > checks a pending source on demand after the first computed subscription (RQ1b)",
       "validation-delivery.test.ts > hands off pending validation for an edge added during indexed tracking (RQ1b)",
       "validation-delivery.test.ts > delivers to a watcher linked while its source became pending (execution, RQ1b/c)",
+      "validation-delivery.test.ts > runs no watcher while a demand from outside links a pending source (P5, W2)",
       "watcher-validation.test.ts > coalesces an unvisited branch until a later delivery retries validation (D7, cutoff false)",
       "witness.test.ts > an indexed run drops a cause it displaces instead of giving it back"
     ]
@@ -1236,11 +1313,11 @@
     "mechanism": "W3 (Q4): a computed disposed in its own successful run commits that run's value",
     "killed": true,
     "failed": [
+      "structure.test.ts > the edges a run holds after a failure leave the stack when it succeeds, disposed",
       "semantics.test.ts > commits the value of a first run that disposes itself",
       "semantics.test.ts > the demand that ran the disposing execution observes its value",
       "semantics.test.ts > commits the same way when a callback the execution calls disposes it",
-      "semantics.test.ts > a watcher reading the computed sees the disposing execution's value",
-      "structure.test.ts > the edges a run holds after a failure leave the stack when it succeeds, disposed"
+      "semantics.test.ts > a watcher reading the computed sees the disposing execution's value"
     ]
   },
   {
@@ -1829,11 +1906,18 @@
     "killed": true,
     "failed": [
       "demand.test.ts > generated programs run exactly what the open demand needs next (L1-L3)",
+      "failed-delivery.test.ts > the whole committed set is validated before the body runs (P4)",
+      "failed-delivery.test.ts > the whole committed set is validated before the body runs (P4)",
+      "semantics.test.ts > a write to a not-yet-read source during the run adds no rerun",
       "semantics.test.ts > a sibling's failure in the drain the call opened rolls the new watcher back",
       "semantics.test.ts > a nested first run that invalidates itself is delivered again after the active callback (W2)",
       "semantics.test.ts > a batch inside a delivery defers the first run past the active callback (W4)",
       "semantics.test.ts > a failed nested first run is rolled back before its error leaves effect() (W5)",
+      "semantics.test.ts > a watcher's validation reaching a computed under validation fails before its cleanup (P4)",
       "semantics.test.ts > a failed effect() call reports its run's error, not its rollback's",
+      "structure.test.ts > a long drain holds O(queued watchers) slots, not O(deliveries)",
+      "structure.test.ts > many watchers invalidating themselves stay within max(KEEP, 2W)",
+      "validation-delivery.test.ts > rechecks a committed source made stale by a later source before cleanup (RQ3, P4)",
       "version-rollover.test.ts > retains an in-pass obligation across a signal version wrap (RQ5, P5)"
     ]
   },

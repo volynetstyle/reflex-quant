@@ -4,8 +4,8 @@
 // are not an API: this file follows the kernel of the version the site ships, and
 // site/scripts/validate-tracking.mjs checks it against the kernel's research counters.
 //
-// `explain` replays the decision order of src/kernel.ts (`read`, `miss`, `near`, `lookup`,
-// `settle`, `slot`) on the nodes as they are just before a read, and says which proof settles it.
+// `explain` replays the decision order of src/kernel.ts (`read`, `miss`, `slot`) on
+// the nodes as they are just before a read, and says which proof settles it.
 // It changes nothing. The recorder brings a computed source up to date with `peek` first, so the
 // state it explains is the state the read's tracking half sees.
 
