@@ -29,7 +29,7 @@ import { bundle, checkouts } from "./counted.mjs";
 /** --max-inlined-bytecode-size-cumulative over --reserve-inline-budget-scale-factor. */
 export const ROOM = Math.floor(920 / 1.2);
 const SLOW = 1.35;
-const CASES = ["read", "readSignal", "set without readers", "read and set", "read that runs a computed", "set that runs an effect"];
+const CASES = ["read", "four reads", "readSignal", "set without readers", "read and set", "read that runs a computed", "set that runs an effect"];
 
 async function application(file, seed) {
   const { signal, computed, effect, compute: read, readSignal, set, batch, dispose } = await import(pathToFileURL(file).href);
@@ -97,6 +97,7 @@ async function application(file, seed) {
   }
 
   const one = signal(1);
+  const [first, second, third, fourth] = Array.from({ length: 4 }, (_, i) => signal(i));
   const alone = signal(0);
   const due = signal(0);
   const each = Array.from({ length: 1000 }, (_, i) => computed(() => read(due) + i));
@@ -104,6 +105,7 @@ async function application(file, seed) {
   effect(() => { seen += read(watched) & 1; });
   const loops = [
     () => { let sum = 0; for (let i = 0; i < 1000; i++) sum += read(one); seen += sum; },
+    () => { let sum = 0; for (let i = 0; i < 250; i++) sum += read(first) + read(second) + read(third) + read(fourth); seen += sum; },
     () => { let sum = 0; for (let i = 0; i < 1000; i++) sum += readSignal(one); seen += sum; },
     () => { for (let i = 0; i < 1000; i++) set(alone, ++turn); },
     () => { for (let i = 0; i < 1000; i++) set(alone, read(alone) + 1); },
