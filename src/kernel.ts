@@ -914,6 +914,10 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
  * nor the first relation of an empty list. Every answer is exact. A repeated
  * read keeps the version of the pass's first observation (P5): a change
  * between the two reads stays visible to the next validation.
+ *
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a read stays small enough to be inlined whatever an application
+ * reads (`bench/inlining.test.mjs`).
  */
 function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   // An indexed pass owns the slots of what it has read. Nested passes restore
@@ -930,8 +934,10 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
   if (next !== null && next.ver === Seen.Unread)
     return settle(c, s, last, next, pair(first, c));
 
+  let e: Edge | null = null;
+
   if (next !== null) {
-    let e = next.nextDep;
+    e = next.nextDep;
 
     // One past `next`: the commonest skip (a swap, a rotation, a deletion).
     if (e !== null && e.from === s) {
@@ -953,29 +959,11 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
       e.ver = s.ver;
       return moveDep(c, e, last, next);
     }
-  }
-  near(c, s, last, next, first);
-}
-
-/**
- * A miss that neither the source, a marked pass nor the end of the list
- * settles.
- */
-function near(
-  c: Node,
-  s: Node,
-  last: Edge | null,
-  next: Edge | null,
-  first: Edge,
-): void {
-  // Bounded scans of this reader's list: the unread suffix after `next` (a
-  // match is the pair's only edge), the accepted prefix (a match is a
-  // repeat). Absence needs one side scanned completely: this reader's list,
-  // or the source's subscribers.
-  let e: Edge | null = null;
-
-  if (next !== null) {
-    let budget = Limit.Scan;
+    // Bounded scans of this reader's list: the unread suffix after `next` (a
+    // match is the pair's only edge), the accepted prefix (a match is a
+    // repeat). Absence needs one side scanned completely: this reader's list,
+    // or the source's subscribers.
+    budget = Limit.Scan;
     e = next.nextDep;
 
     while (e !== null && e.from !== s && --budget !== 0) e = e.nextDep;
@@ -999,7 +987,23 @@ function near(
 
   if (e === null && p === null) return attach(c, s, last, next);
 
-  lookup(c, s, last, next, first);
+  // The source's first subscribers decide what the reader's list could not.
+  // A found SKIPPED edge already proves it is unread, even after a failure or
+  // its source's wrap (CONTRACT, SKIPPED lemma), so the suffix holds it and
+  // `next` is an edge. For other matches, the first subscriber selects a suffix
+  // mark. A deeper subscriber selects an index to avoid walking other readers on
+  // every lookup.
+  const found = pair(first, c);
+
+  if (found !== null && found !== undefined) {
+    if (found.ver === Seen.Skipped) {
+      if (__STATS__) stats.moves++;
+      found.ver = s.ver;
+      return moveDep(c, found, last, next!);
+    }
+    begin(c, found, first, next);
+  }
+  settle(c, s, last, next, found);
 }
 
 /**
@@ -1020,35 +1024,6 @@ function skip(c: Node, s: Node, last: Edge | null, next: Edge, e: Edge): void {
   }
   next.ver = Seen.Skipped;
   moveDep(c, e, last, next);
-}
-
-/**
- * The source's first subscribers decide what the reader's list could not.
- * A found SKIPPED edge already proves it is unread, even after a failure or
- * its source's wrap (CONTRACT, SKIPPED lemma), so the suffix holds it and
- * `next` is an edge. For other matches, the first subscriber selects a suffix
- * mark. A deeper subscriber selects an index to avoid walking other readers on
- * every lookup.
- */
-function lookup(
-  c: Node,
-  s: Node,
-  last: Edge | null,
-  next: Edge | null,
-  first: Edge,
-): void {
-  const found = pair(first, c);
-
-  if (found !== null && found !== undefined) {
-    if (found.ver === Seen.Skipped) {
-      if (__STATS__) stats.moves++;
-      found.ver = s.ver;
-      return moveDep(c, found, last, next!);
-    }
-    begin(c, found, first, next);
-  }
-
-  settle(c, s, last, next, found);
 }
 
 /** A lookup's answer: absent links, found is taken, unknown indexes the pass. */
