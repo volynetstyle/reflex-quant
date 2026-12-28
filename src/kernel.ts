@@ -1111,12 +1111,7 @@ function miss(c: Node, s: Node): unknown {
 }
 
 /** An indexed pass's lookup: the source's slot holds the pair's edge, or the pair is absent. */
-function slot(
-  c: Node,
-  s: Node,
-  last: Edge | null,
-  next: Edge | null,
-): unknown {
+function slot(c: Node, s: Node, last: Edge | null, next: Edge | null): unknown {
   if (__STATS__) stats.lookups++;
 
   const cell = s.witness;
