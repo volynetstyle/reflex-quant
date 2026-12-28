@@ -268,7 +268,7 @@ function mark(s: Node | null, first: Edge): void {
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
         // indexing reader's edge) keeps its place. A node with one dependency
-        // never consults a cause (`verify` does only with sources after a
+        // never consults a cause (`pull` does only with sources after a
         // settled one), so the cause is not even looked at. Sound: `e` is in
         // its dependency list, so a cause left from earlier is `e` itself (an
         // unlinked edge leaves `witness`), and dependencies added later by a
@@ -298,7 +298,7 @@ function mark(s: Node | null, first: Edge): void {
         const due = f & Flag.ByWrite;
 
         if (due === 0) {
-          // A second cause: the first no longer certifies (see `verify`).
+          // A second cause: the first no longer certifies (see `pull`).
           if (n.witness !== e) n.flags = f | Flag.Uncertified;
         } else if (due === Flag.ByWrite) {
           // The write is no longer the only cause: this source may come
@@ -414,20 +414,7 @@ export function peek(n: Node): unknown {
  * climb back through). A DIRTY source runs.
  * A development build diagnoses a demand on a node whose run or validation
  * is on the stack (BUSY or CHECKING): C1 is a precondition, so its committed
- * value never answers such a demand there.
- */
-function pull(root: Node): void {
-  const f = root.flags;
-
-  if (__DEV__ && (f & Flag.Active) !== 0) throw new Error("Cycle detected");
-
-  if ((f & Flag.Dirty) !== 0) return exec(root);
-
-  verify(root, f);
-}
-
-/**
- * The walk of `pull` for a pending validation. Disposing a node during the walk
+ * value never answers such a demand there. Disposing a node during the walk
  * clears its pending flags (W3).
  *
  * Development builds diagnose C1: a node on the walk is CHECKING until it is
@@ -443,11 +430,17 @@ function pull(root: Node): void {
  * this walk took it up (P5). Without one, the walk goes on at the next source
  * that is pending or changed; that loop runs no user code.
  *
- * One function on purpose, as `exec` is: at more than 460 bytes of bytecode V8
- * leaves them calls, so a read stays small enough to be inlined whatever an
- * application reads (`bench/inlining.test.mjs`).
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a read stays small enough to be inlined whatever an application
+ * reads (`bench/inlining.test.mjs`).
  */
-function verify(root: Node, f: Flags): void {
+function pull(root: Node): void {
+  const f = root.flags;
+
+  if (__DEV__ && (f & Flag.Active) !== 0) throw new Error("Cycle detected");
+
+  if ((f & Flag.Dirty) !== 0) return exec(root);
+
   root.flags = __DEV__
     ? (f & ~Flag.Validate) | Flag.Checking
     : f & ~Flag.Validate;
@@ -539,22 +532,8 @@ function verify(root: Node, f: Flags): void {
       }
     }
   } catch (error) {
-    // An interrupted validation (D8): reopen the path to a later push, with no
-    // cause to start from. The run a failed execution owes stays owed (F4). A
-    // direct write during the validation owes none yet: the source that failed
-    // may come first in read order, so the next walk decides (D1).
     for (;;) {
-      if (n.fn !== null) {
-        const w = n.witness;
-
-        if (w !== null && w.to === n) n.witness = null;
-
-        const flags = n.flags & ~(Flag.Validate | Flag.Checking);
-        n.flags =
-          (flags & Flag.ByWrite) === Flag.Dirty
-            ? flags
-            : (flags & ~Flag.Dirty) | Flag.Unverified;
-      }
+      if (n.fn !== null) reopen(n);
       if (top === base) break;
       n = (stack[--top] as Edge).to;
       stack[top] = null;
@@ -562,6 +541,24 @@ function verify(root: Node, f: Flags): void {
     trim();
     throw error;
   }
+}
+
+/**
+ * An interrupted validation of `n` (D8): reopen its path to a later push,
+ * with no cause to start from. The run a failed execution owes stays owed
+ * (F4). A direct write during the validation owes none yet: the source that
+ * failed may come first in read order, so the next walk decides (D1).
+ */
+function reopen(n: Node): void {
+  const w = n.witness;
+
+  if (w !== null && w.to === n) n.witness = null;
+
+  const flags = n.flags & ~(Flag.Validate | Flag.Checking);
+  n.flags =
+    (flags & Flag.ByWrite) === Flag.Dirty
+      ? flags
+      : (flags & ~Flag.Dirty) | Flag.Unverified;
 }
 
 /**
@@ -580,7 +577,7 @@ export function check(w: Node, flags: Flags): Flags {
 
         if (__STATS__) stats.checks++;
 
-        // Separate back edges for a settled and a pulled source (see `verify`).
+        // Separate back edges for a settled and a pulled source (see `pull`).
         if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
           if (s.ver === (e.ver & Seen.Version)) {
             e = e.nextDep;
@@ -653,12 +650,7 @@ export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
 
 // --------------------------------------------------------------------- run
 
-/**
- * Run `n.fn` as a tracking pass; commit value and edges on success. After a
- * failure keep committed edges and this run's reads as the wake set, and drop
- * the edges only earlier failed runs have read. That looks at the edges they
- * left and at what this run has read, never at the rest of the list.
- */
+/** Run `n.fn` as a tracking pass; commit value and edges on success. */
 export function exec(n: Node): void {
   const prev = active;
   const prevCursor = cursor;
@@ -683,50 +675,13 @@ export function exec(n: Node): void {
     value = n.fn!(n.value);
   } catch (error) {
     const next = cursor as Edge | null;
-    const last = next !== null ? next.prevDep : n.lastDep;
     active = prev;
     cursor = prevCursor;
     // The activation has ended: BUSY goes and the owed run is stored here,
-    // so the flags are true before the cleanup (truthful state).
+    // so the flags are true before `fail` cleans up (truthful state).
     n.flags =
       (n.flags & ~Flag.Busy) | (n.fn !== null ? Flag.Dirty | Flag.Fell : 0);
-
-    // Owed by the failure (F1), whatever was written during the run. On a
-    // watcher the bit is AUTO.
-    if ((n.flags & Flag.Watch) === 0) n.flags &= ~Flag.Uncertified;
-
-    if ((n.flags & Flag.Indexed) !== 0) unindex(n, base);
-
-    if (n.fn === null) {
-      release(base);
-      detach(n);
-      throw error;
-    }
-
-    while (top > base) {
-      const e = stack[--top] as Edge;
-      stack[top] = null;
-
-      if (__STATS__) stats.pruned++;
-
-      // Not read in this run: its tag still stands, or another marker does. One
-      // it has read is still an edge that only failed runs have made and read.
-      if (e.ver < Seen.Expired) drop(n, e);
-      else e.ver |= Seen.New;
-    }
-    trim();
-
-    let tag = Seen.LastTentative;
-
-    for (let e = last; e !== null; e = e.prevDep) {
-      if (__STATS__) stats.pruned++;
-
-      if ((e.ver & Seen.New) === 0) continue;
-      e.ver = tag;
-      tag = Seen.Tentative;
-    }
-    if (tag === Seen.Tentative) n.flags |= Flag.Bare;
-    else n.flags &= ~Flag.Bare;
+    fail(n, base, next !== null ? next.prevDep : n.lastDep);
     throw error;
   }
   const next = cursor as Edge | null;
@@ -802,6 +757,50 @@ function hold(n: Node): void {
 function release(base: number): void {
   while (top > base) stack[--top] = null;
   trim();
+}
+
+/**
+ * A failed run's cleanup, after `exec` ended the activation and owed a run:
+ * keep committed edges and this run's reads as the wake set, drop the edges
+ * only earlier failed runs have read. It looks at the edges they left and at
+ * what this run has read, never at the rest of the list.
+ */
+function fail(n: Node, base: number, last: Edge | null): void {
+  // Owed by the failure (F1), whatever was written during the run. On a
+  // watcher the bit is AUTO.
+  if ((n.flags & Flag.Watch) === 0) n.flags &= ~Flag.Uncertified;
+
+  if ((n.flags & Flag.Indexed) !== 0) unindex(n, base);
+
+  if (n.fn === null) {
+    release(base);
+    return detach(n);
+  }
+
+  while (top > base) {
+    const e = stack[--top] as Edge;
+    stack[top] = null;
+
+    if (__STATS__) stats.pruned++;
+
+    // Not read in this run: its tag still stands, or another marker does. One
+    // it has read is still an edge that only failed runs have made and read.
+    if (e.ver < Seen.Expired) drop(n, e);
+    else e.ver |= Seen.New;
+  }
+  trim();
+
+  let tag = Seen.LastTentative;
+
+  for (let e = last; e !== null; e = e.prevDep) {
+    if (__STATS__) stats.pruned++;
+
+    if ((e.ver & Seen.New) === 0) continue;
+    e.ver = tag;
+    tag = Seen.Tentative;
+  }
+  if (tag === Seen.Tentative) n.flags |= Flag.Bare;
+  else n.flags &= ~Flag.Bare;
 }
 
 /** Take one edge out of its reader's list and out of its source's. */

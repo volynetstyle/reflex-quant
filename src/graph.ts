@@ -42,7 +42,7 @@ export interface Node {
    *   nothing.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
-   * cause is always one of this node's dependencies. `verify` relies on
+   * cause is always one of this node's dependencies. `pull` relies on
    * that: a cut cause would keep its authority and send a validation to a
    * former source (T1, D1). The drop also retains nothing (S4).
    * UNCERTIFIED decides whether a live cause is trusted.
@@ -181,7 +181,7 @@ export const enum Seen {
   /**
    * The low bit: the run that has observed this version made the edge. A read
    * that finds its edge stores a plain version, so among the reads of a failed
-   * run the bit tells the edges it made from those it found (`exec` in the
+   * run the bit tells the edges it made from those it found (`fail` in the
    * kernel). It stays after a success, where it says nothing: a validation
    * compares versions, and the next read stores a plain one.
    */
@@ -306,7 +306,7 @@ export function cutDeps(c: Node, last: Edge | null): void {
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
 
-  // A cause leaves with its edge: `verify` trusts only a dependency.
+  // A cause leaves with its edge: `pull` trusts only a dependency.
   if (e.to.witness === e) e.to.witness = null;
 
   const s = e.from;
