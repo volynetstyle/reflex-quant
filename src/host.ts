@@ -1,7 +1,7 @@
 // Policy around the kernel: the watcher lifecycle (check, consume the
 // cleanup, run), a FIFO queue for scheduled watchers, and batching.
 import { Flag, Limit } from "./graph";
-import type { Cleanup, Flags, Node, NodeFn } from "./graph";
+import type { Cleanup, Node, NodeFn } from "./graph";
 import { check, createNode, dispose, exec, onWake, untracked } from "./kernel";
 
 /**
