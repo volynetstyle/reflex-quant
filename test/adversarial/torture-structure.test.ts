@@ -175,8 +175,7 @@ it("dispose during an indexed reordered pass restores every slot", () => {
   e = effect(() => {
     runs++;
 
-    // Far jumps: a reversal finds its edges at the end of the list, unindexed.
-    const order = read(flip) ? range(n).map((k) => (k * 37 + 5) % n) : range(n);
+    const order = read(flip) ? [...range(n)].reverse() : range(n);
 
     for (let k = 0; k < order.length; k++) {
       read(sources[order[k]!]!);

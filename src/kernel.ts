@@ -131,12 +131,61 @@ export function write(s: Node, value: unknown): boolean {
 
   s.value = value;
 
-  const first = s.firstSub;
+  let e = s.firstSub;
 
-  if (first === null) return false;
+  if (e === null) return false;
+
+  // Readers that pass nothing on: watchers, and computeds that have no readers
+  // or have told them already. The first other one takes the rest of the list
+  // along.
+  do {
+    const n = e.to;
+    const f = n.flags;
+
+    if ((f & Flag.Watch) !== 0) {
+      if (__STATS__) stats.marks++;
+
+      n.flags = woken(f);
+      wake(n);
+    } else {
+      if ((f & Flag.Stale) === 0 && n.firstSub !== null) {
+        mark(s, e);
+        return true;
+      }
+      if (__STATS__) stats.marks++;
+
+      n.flags = written(f);
+    }
+    e = e.nextSub;
+  } while (e !== null);
   bump(s);
-  mark(first, Flag.Dirty | Flag.Woken);
   return true;
+}
+
+/**
+ * The flags of a watcher when a signal it has read is written. While it runs, it
+ * may not have read the signal yet, so versions decide.
+ */
+function woken(f: Flags): Flags {
+  return f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
+}
+
+/**
+ * The flags of a computed when a signal it has read is written.
+ *
+ * The only cause: every source read before the signal is settled, so the walk
+ * could only find the signal changed, and is skipped (O2). Beside a marked
+ * source or behind an interrupted validation the read order decides (D1).
+ * While the computed runs, it may not have read the signal yet: versions
+ * decide, and the write is an obligation of its own (P5) that no marked cause
+ * covers. A run already due stays due.
+ */
+function written(f: Flags): Flags {
+  return (f & (Flag.Pending | Flag.Busy)) === 0
+    ? f | Flag.Written
+    : (f & Flag.Dirty) === 0
+      ? f | Flag.Unproved
+      : f | Flag.Stale;
 }
 
 /**
@@ -159,39 +208,40 @@ function expire(n: Node): void {
 }
 
 /**
- * Tell the subscriber list `first`, and what is below each reader before the
- * next one: depth first. `news` is what a watcher in the list learns. From a
- * written signal it is DIRTY and WOKEN: the list is of its direct readers, and
- * `rest` holds the next of them while the walk is below one. From a computed it
- * is STALE.
+ * Mark everything below the subscriber list `first` STALE, depth first. Of a
+ * written signal `s` it is a list of its direct readers: `s` gets its next
+ * version, they are told that a signal has changed, and what is below each of
+ * them is marked before the next one.
  *
- * One walk for both lists on purpose: with one place that wakes a watcher, a
- * whole write stays small enough for its caller (`bench/inlining.test.mjs`).
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a write stays small enough to be inlined whatever an application
+ * writes (`bench/inlining.test.mjs`).
  */
-function mark(first: Edge, news: Flags): void {
+function mark(s: Node | null, first: Edge): void {
   const base = top;
-  let rest: Edge | null = null;
+  let direct: Edge | null = null;
   let e: Edge | null = first;
 
+  if (s !== null) {
+    bump(s);
+    direct = first;
+    e = null;
+  }
+
   for (;;) {
-    while (e !== null) {
-      const n: Node = e.to;
+    while (direct !== null && e === null) {
+      const n: Node = direct.to;
       const f = n.flags;
+
+      direct = direct.nextSub;
 
       if (__STATS__) stats.marks++;
 
       if ((f & Flag.Watch) !== 0) {
-        // Running: it may not have read the signal yet, so versions decide. A
-        // watcher has no subscribers; the host deduplicates, so it is always told.
-        n.flags = f | ((f & Flag.Busy) === 0 ? news : Flag.Stale);
+        n.flags = woken(f);
         wake(n);
-      } else if (news !== Flag.Stale) {
-        // The only cause: every source read before the signal is settled, so the
-        // walk could only find the signal changed, and is skipped (O2). Beside a
-        // marked source or behind an interrupted validation the read order
-        // decides (D1). While n runs, it may not have read the signal yet:
-        // versions decide, and the write is an obligation of its own (P5) that
-        // no marked cause covers. A run already due stays due.
+      } else {
+        // `written`, spelled out: this function is to stay a call.
         n.flags =
           (f & (Flag.Pending | Flag.Busy)) === 0
             ? f | Flag.Written
@@ -199,16 +249,19 @@ function mark(first: Edge, news: Flags): void {
               ? f | Flag.Unproved
               : f | Flag.Stale;
 
-        if ((f & Flag.Stale) === 0) {
-          const subs: Edge | null = n.firstSub;
+        if ((f & Flag.Stale) === 0) e = n.firstSub;
+      }
+    }
 
-          if (subs !== null) {
-            rest = e.nextSub;
-            news = Flag.Stale;
-            e = subs;
-            continue;
-          }
-        }
+    while (e !== null) {
+      const n: Node = e.to;
+      const f = n.flags;
+
+      if (__STATS__) stats.marks++;
+      // A watcher has no subscribers; the host deduplicates, so it is always told.
+      if ((f & Flag.Watch) !== 0) {
+        n.flags = f | Flag.Stale;
+        wake(n);
       } else if ((f & Flag.Stale) === 0) {
         n.flags = (f & ~Flag.Uncertified) | Flag.Stale;
 
@@ -258,11 +311,7 @@ function mark(first: Edge, news: Flags): void {
     if (top !== base) {
       e = stack[--top] as Edge;
       stack[top] = null;
-    } else if (rest !== null) {
-      e = rest;
-      rest = null;
-      news = Flag.Dirty | Flag.Woken;
-    } else {
+    } else if (direct === null) {
       trim();
       return;
     }
@@ -881,7 +930,7 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
   // If the source is still STALE after peek, its push preceded this edge.
   // Pass that pending validation to the new subscriber (P5).
-  if ((s.flags & Flag.Stale) !== 0) mark(e, Flag.Stale);
+  if ((s.flags & Flag.Stale) !== 0) mark(null, e);
 }
 
 // Exact dependency tracking: resolve a read outside the stable cursor path.
@@ -934,26 +983,29 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
       break unread;
     }
 
-    if (next !== null) {
-      // One past `next`, skipped for the first time (see `search`): the commonest
-      // skip (a swap, a source moved earlier).
+    if (next !== null && next.ver !== Seen.Unread) {
+      // One past `next`: the commonest skip (a swap, a rotation, a deletion).
       e = next.nextDep;
 
-      if (e !== null && e.from === s && next.ver >= Seen.Expired) {
-        if (__STATS__) stats.scans++;
-        next.ver = Seen.Skipped;
-        break unread;
-      }
-      // The end of the list holds the edges reads skipped twice (`search`), the
-      // latest last: read after all, or a source moved to the front. A match is
-      // the pair's only edge.
-      e = c.lastDep!;
+      if (e !== null && e.from === s) {
+        // Skipped for the first time (see `search`).
+        if (next.ver >= Seen.Expired) {
+          if (__STATS__) stats.scans++;
+          next.ver = Seen.Skipped;
+          break unread;
+        }
+      } else {
+        // The end of the list holds the edges reads skipped twice (`search`), the
+        // latest last: read after all, or a source moved to the front. A match is
+        // the pair's only edge.
+        e = c.lastDep!;
 
-      if (e.from !== s && e !== next) e = e.prevDep!;
+        if (e.from !== s && e !== next) e = e.prevDep!;
 
-      if (e.from === s) {
-        if (__STATS__) stats.tails++;
-        break unread;
+        if (e.from === s) {
+          if (__STATS__) stats.tails++;
+          break unread;
+        }
       }
     }
     return search(c, s, last, next);
