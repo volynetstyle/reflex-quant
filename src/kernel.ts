@@ -935,6 +935,15 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
     }
 
     if (next !== null) {
+      // One past `next`, skipped for the first time (see `search`): the commonest
+      // skip (a swap, a source moved earlier).
+      e = next.nextDep;
+
+      if (e !== null && e.from === s && next.ver >= Seen.Expired) {
+        if (__STATS__) stats.scans++;
+        next.ver = Seen.Skipped;
+        break unread;
+      }
       // The end of the list holds the edges reads skipped twice (`search`), the
       // latest last: read after all, or a source moved to the front. A match is
       // the pair's only edge.
@@ -944,14 +953,6 @@ function miss(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
       if (e.from === s) {
         if (__STATS__) stats.tails++;
-        break unread;
-      }
-      // The edge after the cursor: a swap (see `search`).
-      e = next.nextDep;
-
-      if (e !== null && e.from === s && next.ver >= Seen.Expired) {
-        if (__STATS__) stats.scans++;
-        next.ver = Seen.Skipped;
         break unread;
       }
     }
