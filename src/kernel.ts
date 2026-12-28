@@ -999,9 +999,9 @@ function miss(c: Node, s: Node): unknown {
         (first.prevSub === first || first.nextSub === first.prevSub))
     )
       return attach(c, s, last, next);
-  } else if (first.ver === Seen.Unread) {
+  } else if (first.ver === Seen.Unread && next!.ver === Seen.Unread) {
     // Where a marked pass finds its edges. UNREAD on an edge of `c` says that it
-    // stands behind the cursor.
+    // stands behind the cursor, so there is a `next`.
     if (__STATS__) {
       stats.lookups++;
       stats.moves++;
