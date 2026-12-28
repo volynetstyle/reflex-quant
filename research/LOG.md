@@ -4072,3 +4072,133 @@ the suites hold families that differ by growth, and one of them can move it alon
 26 are between 0.79 and 1.10. The others read what only failed runs have read, which
 1.6.0 holds in a slot an edge: retry-new 1.16 at 256 and 1.49 at 4,096, retry-one-new
 1.19 at 4,096.
+
+## A read and a write leave room (2026-12-28)
+
+**Found in Stellune's production build.** On some fresh pages `read()` of a signal
+takes two to three times as long for as long as the page lives: 0.82 against 2.65 ns
+on a Xeon, 2.12 against 4.47 ns on ARM. 1.5.1 and 1.6.0 both do it.
+
+**Cause.** V8 inlines a call only while
+
+    (bytecode of the callee + bytecode its own optimized code has inlined) x 1.2
+      + what the caller has inlined already  <=  920
+
+(`JSInliningHeuristic::Finalize`; V8 16.0 applies the same rule in the Maglev
+inliner). What `read` has inlined depends on what the application has done before
+`read` itself was optimized. If it has linked, moved and brought computeds up to
+date, that is `pull`, `miss`, `attach` and the run, and every function compiled later
+calls `read`. Nothing undoes it. An empty caller has room for 766 bytes.
+
+A suite that runs one workload in a process of its own does not show this: the kernel
+has done nothing else there, and V8 has inlined what this workload needs. So the
+question became a count. `bench/tools/fresh.mjs` starts 120 processes a build. Each is
+a small application that mounts, reorders, batches and disposes in an order of its own,
+and then runs loops nothing has called before. A process is slow in a loop if its
+median is above 1.35 times the fast ones (`benchmark.yml`, input `fresh`).
+
+**Slow processes of 720** (CI run 52315335278: x64 and ARM, Node 22, 24 and 26; in
+brackets the fewest and the most of 120 on one machine) and the mean time of all
+processes over that of 1.6.0:
+
+| | 1.5.1 | 1.6.0 | now | 1.5.1 / 1.6.0 | now / 1.6.0 |
+|---|---:|---:|---:|---:|---:|
+| `read` in a loop | 183 (17-46) | 314 (20-112) | 2 (0-2) | 0.863 | **0.617** |
+| four `read`s in a loop | 316 (49-56) | 629 (97-120) | 1 (0-1) | 0.666 | **0.313** |
+| `readSignal` | 1 | 0 | 0 | 1.004 | 0.984 |
+| `set` without readers | 712 (117-120) | 712 (117-120) | 4 (0-3) | 1.031 | **0.544** |
+| `read` and `set` | 497 (33-120) | 572 (49-120) | 18 (0-18) | 0.928 | **0.512** |
+| `read` runs a computed | 128 (3-39) | 78 (1-27) | 15 (0-8) | 1.017 | 0.986 |
+| reads in another order | 392 (24-115) | 59 (0-32) | 2 (0-1) | 1.222 | 0.994 |
+| `set` runs an effect | 11 | 2 | 1 | 1.064 | 0.903 |
+| a computed made and read | 62 (3-23) | 8 (0-4) | 11 (0-9) | 1.093 | 1.004 |
+| an effect made and disposed | 11 | 2 | 4 | 1.098 | 1.047 |
+
+The 18 are all on one machine, a Xeon 8573C, where `set` has two speeds, 3.2 and
+4.1 ns. It is not what V8 compiled: with 160 processes on the same model, the same
+optimized code, equal but for its addresses, ran at both speeds (run 52316615850). The
+other five machines have none.
+
+**Sizes** (own bytecode + the most that was inlined, 24 processes a machine; Node 22
+and 24, then 26; room for 766):
+
+| | 1.5.1 | 1.6.0 | now |
+|---|---:|---:|---:|
+| `read` | 171 + 907, 174 + 867 | 181 + 859, 184 + 903 | 116 + 0, 119 + 0 |
+| `readSignal` | 149 + 0, 151 + 0 | 157 + 0, 159 + 0 | 92 + 0, 94 + 0 |
+| `set` | 37 + 890, 39 + 903 | 41 + 895, 43 + 901 | 44 + 375, 46 + 388 |
+
+One function has room for six reads. A second `set` in one function is still a call.
+
+**Change.** V8 never inlines a function of more than 460 bytes. What is rare in a read
+and in a write is now four functions, each larger than that on purpose, and each one
+call:
+
+- `miss`, a read out of order (`near`, `skip`, `lookup`, `settle` and `alien` are part
+  of it),
+- `pull`, the demand of a computed that is not settled (with `verify` and `advance`),
+- `mark`, what is below a written signal, with the direct readers left to tell,
+- `drain`, the delivery (with `start`, `run`, `deliver` and `shrink`).
+
+`write` tells the readers that pass nothing on, watchers and computeds without
+readers, and hands the list to `mark` at the first other one. `check` runs a dirty
+source itself: a delivery has paid for a call already. No answer, no order and no
+counter changes. `miss` returns the source's value, though its caller has the source:
+a value that is used after a call in a loop is written to the stack on every
+iteration, hit or not, which cost a read about one cycle on three x64 machines. The bundle is
+3,318 bytes gzip, 1.6.0 is 3,199.
+
+**In Stellune's pages** (production build in Chrome, 240 fresh pages a version on
+eight machines, x64 and ARM; the form before its last change, one load in a marked
+pass): a signal read outside a computation is slow in 15 pages with 1.6.0 and in 2
+now, a signal written without readers in 119 and in 1. Medians, now over 1.6.0: read
+0.80-1.00, write 0.55-1.00, 100 effects woken 0.84-1.00, one of 64 under a sum
+0.92-1.01, an effect with a memo and a cleanup made and released 1.05-1.08.
+
+**The suite** (91 rows on Node 22, nine rounds, against 1.6.0; runs 52313722454, of
+the form before its last change, and 52315621549): median 1.001 and 1.004, geometric mean 1.002 and 1.013. It is level as a
+whole and not in every row. Both runs agree on these:
+
+| slower | | faster | |
+|---|---:|---|---:|
+| reorder.reverse-8 | 1.29 | lifecycle.mount-100 | 0.79 |
+| long-reorder.256 | 1.16 | track.duplicate-64 | 0.79 |
+| pull.diamond-1000 | 1.15 | track.stable-1 | 0.88 |
+| replace-half.256 | 1.14 | effect.rerun-1 | 0.89 |
+| shared-chaotic.64x32 | 1.12 | topo.form-typing | 0.89 |
+| topo.sheet-absorbed, viewport-resize | 1.10 | track.swap-1 | 0.90 |
+| lifecycle.computed-create | 1.10 | effect.frontier-256-dirty | 0.92 |
+| topo.clock-frame | 1.08 | batch.writes-32 | 0.93 |
+| track.replace-all-256 | 1.07 | track.link-shared-1 | 0.94 |
+| settled-cause, link-fanout-256 | 1.06 | batch.coalesce-64, theme-toggle | 0.96 |
+
+The slower ones read out of order, or ask for computeds that are not settled. Each such
+read or demand is one call, about 40 instructions. In a process that runs nothing
+else V8 had inlined it; in a process that has done other things it was a call before
+as well, and there these cases are level (0.994, 0.986 and 1.004 above).
+
+Against 1.5.1 (run 52317367080) the median is 0.887 and the geometric mean 0.876; over
+the same 91 rows 1.6.0 had 0.871 and 0.865. Every row of the left column is still
+faster than 1.5.1, 0.85 to 0.99. Three rows of 91 are above 1.01:
+topo.form-autofill 1.07, two-causes@1024 1.06 and frontier-one@4096 1.91. The last one
+has rounds from 0.79 to 2.28 here and from 0.37 to 2.62 against 1.6.0, so it says
+little about either.
+
+**Rejected.**
+
+- *`miss` stays inlinable, its search a call* (`exp/1.6-bound-f`). The suite is level
+  (1.001), and `read` then weighs up to 705 bytes, so a function has room for one:
+  four reads stay slow in 52 to 118 processes of 120, and the mean of all loops is
+  0.80 of 1.6.0 where the kept form has 0.74. It is the better one for reads out of
+  order (0.81).
+- *`exec` a call as well.* batch.writes-32 1.37, coalesce-64 1.31, diamond 1.24: a run
+  is what those steps consist of.
+- *`miss` takes the cursor and the last edge as arguments.* They are live across the
+  call then, see above.
+
+**Guard.** `bench/inlining.test.mjs` asks V8 instead of adding up sizes: the four
+functions stay above 470 bytes, and over eight seeds of the application no entry
+weighs more than its share of the room, a sixth for a read. It replaces the budgets of
+`verify`, of `write` with `mark`, and of a read out of order. One mutant that survived
+before, `queued-in-deliver`, is killed by a new test of the delivery;
+`research/mutants.json` is from run 52314572503.
