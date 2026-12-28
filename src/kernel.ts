@@ -85,7 +85,7 @@ export function stackLength(): number {
  * length right-trims V8's backing store in place: no allocation, and the
  * array stays packed.
  *
- * Only walks that push check at their exits: mark, verify (also on failure),
+ * Only walks that push check at their exits: mark, pull (also on failure),
  * unindex, and the end of a run that held edges. An empty stack has no entries
  * to preserve even if a user callback or a graph cursor is suspended in local
  * variables. `active` is a tracking context, not a call-depth counter
@@ -206,7 +206,7 @@ function mark(first: Edge): void {
 
         // Its cause. An interrupted validation has none (D8), and a slot (an
         // indexing reader's edge) keeps its place. A node with one dependency
-        // never consults a cause (`advance` runs only with sources after a
+        // never consults a cause (`pull` does only with sources after a
         // settled one), so the cause is not even looked at. Sound: `e` is in
         // its dependency list, so a cause left from earlier is `e` itself (an
         // unlinked edge leaves `witness`), and dependencies added later by a
@@ -236,7 +236,7 @@ function mark(first: Edge): void {
         const due = f & Flag.ByWrite;
 
         if (due === 0) {
-          // A second cause: the first no longer certifies (see `advance`).
+          // A second cause: the first no longer certifies (see `pull`).
           if (n.witness !== e) n.flags = f | Flag.Uncertified;
         } else if (due === Flag.ByWrite) {
           // The write is no longer the only cause: this source may come
@@ -368,7 +368,25 @@ export function peek(n: Node): unknown {
  * climb back through). A DIRTY source runs.
  * A development build diagnoses a demand on a node whose run or validation
  * is on the stack (BUSY or CHECKING): C1 is a precondition, so its committed
- * value never answers such a demand there.
+ * value never answers such a demand there. Disposing a node during the walk
+ * clears its pending flags (W3).
+ *
+ * Development builds diagnose C1: a node on the walk is CHECKING until it is
+ * clean or runs, and a source on the stack (BUSY or CHECKING) is a cycle
+ * even when no push marked it again, since its version is not yet a fact.
+ * The store that consumes the validation flags sets CHECKING. `exec` clears
+ * CHECKING as it sets BUSY. Production builds omit this active marker.
+ *
+ * After a settled, unchanged source the walk goes on at the cause of the mark,
+ * or nowhere once that is settled and unchanged too, because the certificate
+ * covers every other source: it narrows the ordered interval D1 has to check.
+ * Certificate: one edge made the node STALE, and nothing marked the node since
+ * this walk took it up (P5). Without one, the walk goes on at the next source
+ * that is pending or changed; that loop runs no user code.
+ *
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a read stays small enough to be inlined whatever an application
+ * reads (`bench/inlining.test.mjs`).
  */
 function pull(root: Node): void {
   const f = root.flags;
@@ -377,23 +395,6 @@ function pull(root: Node): void {
 
   if ((f & Flag.Dirty) !== 0) return exec(root);
 
-  verify(root, f);
-}
-
-/**
- * The walk of `pull` for a pending validation, kept apart so `pull` stays
- * small. Disposing a node during the walk clears its pending flags (W3).
- *
- * Development builds diagnose C1: a node on the walk is CHECKING until it is
- * clean or runs, and a source on the stack (BUSY or CHECKING) is a cycle
- * even when no push marked it again, since its version is not yet a fact.
- * The store that consumes the validation flags sets CHECKING. `exec` clears
- * CHECKING as it sets BUSY. Production builds omit this active marker.
- *
- * A run of settled sources is crossed by `advance`, which a causal certificate
- * reduces to one edge: it narrows the ordered interval D1 has to check.
- */
-function verify(root: Node, f: Flags): void {
   root.flags = __DEV__
     ? (f & ~Flag.Validate) | Flag.Checking
     : f & ~Flag.Validate;
@@ -417,7 +418,24 @@ function verify(root: Node, f: Flags): void {
             if (s.ver === (e.ver & Seen.Version)) {
               e = e.nextDep;
 
-              if (e !== null) e = advance(n, e);
+              if (e === null) continue;
+
+              const w = n.witness;
+
+              if (
+                w !== null &&
+                w.to === n &&
+                (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
+              ) {
+                e = settled(w) ? null : w;
+
+                if (__STATS__ && e === null) stats.checks++;
+              } else
+                while (e !== null && settled(e)) {
+                  if (__STATS__) stats.checks++;
+
+                  e = e.nextDep;
+                }
               continue;
             }
           } else {
@@ -513,7 +531,7 @@ export function check(w: Node, flags: Flags): Flags {
 
         if (__STATS__) stats.checks++;
 
-        // Separate back edges for a settled and a pulled source (see verify).
+        // Separate back edges for a settled and a pulled source (see `pull`).
         if ((s.flags & (__DEV__ ? Flag.Pull : Flag.Pending)) === 0) {
           if (s.ver === (e.ver & Seen.Version)) {
             e = e.nextDep;
@@ -641,37 +659,6 @@ export function exec(n: Node): void {
     n.value = value;
     bump(n);
   }
-}
-
-/**
- * Where the validation of `n` goes on at `e`, after a settled, unchanged
- * source: at its cause, or nowhere once that is settled and unchanged too,
- * because the certificate covers every other source. Certificate: one edge
- * made `n` STALE, and nothing marked `n` since this walk took it up (P5).
- * Without one, at the next source that is pending or changed. This loop runs
- * no user code.
- */
-function advance(n: Node, e: Edge): Edge | null {
-  const w = n.witness;
-
-  if (
-    w !== null &&
-    w.to === n &&
-    (n.flags & (Flag.Pending | Flag.Uncertified)) === 0
-  ) {
-    if (!settled(w)) return w;
-    if (__STATS__) stats.checks++;
-
-    return null;
-  }
-  let next: Edge | null = e;
-
-  while (next !== null && settled(next)) {
-    if (__STATS__) stats.checks++;
-
-    next = next.nextDep;
-  }
-  return next;
 }
 
 /** The edge's source is up to date, at the version the edge observed. */
