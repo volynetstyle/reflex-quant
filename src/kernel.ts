@@ -126,44 +126,11 @@ export function write(s: Node, value: unknown): boolean {
 
   s.value = value;
 
-  let e = s.firstSub;
+  const first = s.firstSub;
 
-  if (e === null) return false;
-  bump(s);
+  if (first === null) return false;
+  push(s, first);
 
-  for (; e !== null; e = e.nextSub) {
-    const n = e.to;
-    const f = n.flags;
-
-    if (__STATS__) stats.marks++;
-
-    if ((f & Flag.Watch) !== 0) {
-      // Running: it may not have read `s` yet, so versions decide. The host
-      // deduplicates, so it is always told, as in `mark`.
-      n.flags =
-        f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
-      wake(n);
-    } else {
-      // The only cause: every source read before `s` is settled, so the walk
-      // could only find `s` changed, and is skipped (O2). Beside a marked
-      // source or behind an interrupted validation the read order decides
-      // (D1). While n runs, it may not have read `s` yet: versions decide,
-      // and the write is an obligation of its own (P5) that no marked cause
-      // covers. A run already due stays due.
-      n.flags =
-        (f & (Flag.Pending | Flag.Busy)) === 0
-          ? f | Flag.Written
-          : (f & Flag.Dirty) === 0
-            ? f | Flag.Unproved
-            : f | Flag.Stale;
-
-      if ((f & Flag.Stale) === 0) {
-        const subs = n.firstSub;
-
-        if (subs !== null) mark(subs);
-      }
-    }
-  }
   return true;
 }
 
@@ -186,12 +153,64 @@ function expire(n: Node): void {
     if (e.ver >= 0) e.ver = Seen.Expired | (e.ver & Seen.New);
 }
 
-/** Mark everything below the subscriber list `first` STALE, depth first. */
-function mark(first: Edge): void {
+/**
+ * Mark everything below the subscriber list `first` STALE, depth first. Of a
+ * written signal `s` it is the list of its direct readers: `s` gets its next
+ * version, they are told that a signal has changed, and what is below each of
+ * them is marked before the next one.
+ *
+ * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
+ * call, so a write stays small enough to be inlined whatever an application
+ * writes (`bench/inlining.test.mjs`).
+ */
+function push(s: Node | null, first: Edge): void {
   const base = top;
+  let direct: Edge | null = null;
   let e: Edge | null = first;
 
+  if (s !== null) {
+    // `bump`, spelled out here.
+    const version = (s.ver + CounterLimit.Unit) & CounterLimit.Mask;
+
+    if (version === 0) expire(s);
+    s.ver = version;
+    direct = first;
+    e = null;
+  }
+
   for (;;) {
+    while (direct !== null && e === null) {
+      const n: Node = direct.to;
+      const f = n.flags;
+
+      direct = direct.nextSub;
+
+      if (__STATS__) stats.marks++;
+
+      if ((f & Flag.Watch) !== 0) {
+        // Running: it may not have read `s` yet, so versions decide. The host
+        // deduplicates, so it is always told, as below.
+        n.flags =
+          f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
+        wake(n);
+      } else {
+        // The only cause: every source read before `s` is settled, so the walk
+        // could only find `s` changed, and is skipped (O2). Beside a marked
+        // source or behind an interrupted validation the read order decides
+        // (D1). While n runs, it may not have read `s` yet: versions decide,
+        // and the write is an obligation of its own (P5) that no marked cause
+        // covers. A run already due stays due.
+        n.flags =
+          (f & (Flag.Pending | Flag.Busy)) === 0
+            ? f | Flag.Written
+            : (f & Flag.Dirty) === 0
+              ? f | Flag.Unproved
+              : f | Flag.Stale;
+
+        if ((f & Flag.Stale) === 0) e = n.firstSub;
+      }
+    }
+
     while (e !== null) {
       const n: Node = e.to;
       const f = n.flags;
@@ -247,13 +266,13 @@ function mark(first: Edge): void {
       e = e.nextSub;
     }
 
-    if (top === base) {
+    if (top !== base) {
+      e = stack[--top] as Edge;
+      stack[top] = null;
+    } else if (direct === null) {
       trim();
       return;
     }
-
-    e = stack[--top] as Edge;
-    stack[top] = null;
   }
 }
 
@@ -884,7 +903,7 @@ function attach(c: Node, s: Node, last: Edge | null, next: Edge | null): void {
 
   // If the source is still STALE after peek, its push preceded this edge.
   // Pass that pending validation to the new subscriber (P5).
-  if ((s.flags & Flag.Stale) !== 0) mark(e);
+  if ((s.flags & Flag.Stale) !== 0) push(null, e);
 }
 
 // Exact dependency tracking: resolve a read outside the stable cursor path.
