@@ -119,7 +119,7 @@ export const mutants = [
   ["no-woken", "WOKEN: a watcher woken by signals only skips the vacuous validation (optimization)",
     [K, "? Flag.Dirty | Flag.Woken : Flag.Stale);\n", "? Flag.Dirty | Flag.Stale : Flag.Stale);\n", 2]],
   ["woken-when-running", "a running watcher gets STALE (versions decide), not WOKEN|DIRTY",
-    [K, "f | ((f & Flag.Busy) === 0 ? Flag.Dirty", "f | (n.fn !== null ? Flag.Dirty"],
+    [K, "          f | ((f & Flag.Busy) === 0 ? Flag.Dirty", "          f | (n.fn !== null ? Flag.Dirty"],
     [K, "      n.flags = woken(f);\n", "      n.flags = f | (n.fn !== null ? Flag.Dirty | Flag.Woken : Flag.Stale);\n"]],
   ["no-fresh-source", "a source without subscribers is absent before any scan (optimization)",
     [K, "    first === null ||\n    c.firstDep === null ||\n", "    first !== null &&\n    (c.firstDep === null ||\n"],
