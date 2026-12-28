@@ -29,7 +29,7 @@ import { bundle, checkouts } from "./counted.mjs";
 /** --max-inlined-bytecode-size-cumulative over --reserve-inline-budget-scale-factor. */
 export const ROOM = Math.floor(920 / 1.2);
 const SLOW = 1.35;
-const CASES = ["read", "four reads", "readSignal", "set without readers", "read and set", "read that runs a computed", "set that runs an effect"];
+const CASES = ["read", "four reads", "readSignal", "set without readers", "read and set", "read that runs a computed", "read in another order", "set that runs an effect", "computed made and read", "effect made and disposed"];
 
 async function application(file, seed) {
   const { signal, computed, effect, compute: read, readSignal, set, batch, dispose } = await import(pathToFileURL(file).href);
@@ -103,6 +103,12 @@ async function application(file, seed) {
   const each = Array.from({ length: 1000 }, (_, i) => computed(() => read(due) + i));
   const watched = signal(0);
   effect(() => { seen += read(watched) & 1; });
+  // Neighbours that change places, a rotation, any order, and back.
+  const row = Array.from({ length: 40 }, (_, i) => i);
+  const orders = [row, row.map((i) => i ^ 1), row.map((i) => (i + 5) % 40), shuffle(row, randomOf(7))];
+  const cells = row.map((i) => signal(i));
+  const pass = signal(0);
+  const mixed = computed(() => { let sum = 0; for (const i of orders[read(pass) & 3]) sum += read(cells[i]); return sum; });
   const loops = [
     () => { let sum = 0; for (let i = 0; i < 1000; i++) sum += read(one); seen += sum; },
     () => { let sum = 0; for (let i = 0; i < 250; i++) sum += read(first) + read(second) + read(third) + read(fourth); seen += sum; },
@@ -110,7 +116,10 @@ async function application(file, seed) {
     () => { for (let i = 0; i < 1000; i++) set(alone, ++turn); },
     () => { for (let i = 0; i < 1000; i++) set(alone, read(alone) + 1); },
     () => { let sum = 0; set(due, ++turn); for (let i = 0; i < 1000; i++) sum += read(each[i]); seen += sum; },
+    () => { for (let i = 0; i < 25; i++) { set(pass, ++turn); seen += read(mixed); } },
     () => { for (let i = 0; i < 1000; i++) set(watched, ++turn); },
+    () => { const from = signal(1); let sum = 0; for (let i = 0; i < 1000; i++) sum += read(computed(() => read(from) + i)); seen += sum; },
+    () => { for (let i = 0; i < 1000; i++) dispose(effect(() => { seen += read(one); })); },
   ];
   /** Nanoseconds of one operation, over about `ms`. */
   function time(loop, ms) {
