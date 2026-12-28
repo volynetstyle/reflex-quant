@@ -17,7 +17,7 @@ jobs:
         node: ["22.23.4", "24", "26"]
         part: [sizes, time]
     env:
-      REFS: refs/tags/v1.6.0 exp/1.6-inline-miss exp/1.6-inline-all exp/1.6-inline-hook
+      REFS: refs/tags/v1.6.0 exp/1.6-bound-d
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +32,7 @@ jobs:
           mkdir -p artifacts
           of=()
           for ref in $REFS; do
-            name="${ref##*/}"; name="${name#1.6-inline-}"
+            name="${ref##*/}"; name="${name#1.6-}"
             commit=$(git rev-parse --verify --quiet "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")
             git worktree add --detach ".cache/at/$name" "$commit" 2> /dev/null
             of+=("$name=.cache/at/$name")
