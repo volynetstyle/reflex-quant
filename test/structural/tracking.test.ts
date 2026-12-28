@@ -129,7 +129,7 @@ describe("tracking", () => {
     expect(idle()).toBe(true);
   });
 
-  // A read past `next` skips it (`skip`): the first time the found edge
+  // A read past `next` skips it (`miss`): the first time the found edge
   // moves to the cursor and `next` is marked (a swap, an earlier move); a
   // marked edge skipped again goes to the end of the list (a rotation, a
   // deletion, a later move), where the tail scan finds it if it is read

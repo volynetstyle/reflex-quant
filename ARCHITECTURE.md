@@ -271,9 +271,9 @@ to the work saved. Everywhere else it is a pure tax.
 - Move unavoidable bookkeeping from the general path to the moment of use.
 - Measure negative controls: workloads where the mechanism cannot help.
 
-Example: a causal certificate lets validation skip settled sources. `verify`
-walks from `firstDep` and asks for the certificate (`advance`) only after a
-settled source that has more sources after it. Chains and single-source nodes
+Example: a causal certificate lets validation skip settled sources. `pull`
+walks from `firstDep` and asks for the certificate only after a settled
+source that has more sources after it. Chains and single-source nodes
 never ask. An ablation put the remaining price in `mark`, which recorded the
 cause for every computed (research/LOG.md, "Certificate on demand"). `mark` now
 skips the cause of a node with one dependency, read off the marking edge's own

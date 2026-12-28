@@ -322,9 +322,13 @@ function mark(s: Node | null, first: Edge): void {
 // -------------------------------------------------------------------- read
 
 /**
- * Bring `n` up to date if it is a stale computed, then track it. Each
- * outcome returns on its own and loads the value last: tracking runs no user
- * code, and V8 then keeps no value in a stack slot across `miss`.
+ * Bring `n` up to date if it is a stale computed, then track it. The value is
+ * loaded last: tracking runs no user code, and V8 then keeps no value in a
+ * stack slot across `miss`.
+ *
+ * Whatever an application reads, V8 inlines nothing into this function: `pull`
+ * and `miss` are too large. So it never weighs more than its own bytecode, and
+ * one function has room for five reads (`bench/inlining.test.mjs`).
  */
 export function read(n: Node): unknown {
   if ((n.flags & Flag.Pull) !== 0) pull(n);

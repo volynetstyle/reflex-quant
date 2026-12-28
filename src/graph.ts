@@ -196,7 +196,7 @@ export const enum Seen {
   /** An edge the marked or indexed run has not read yet. */
   Unread = -4,
   /**
-   * An unread edge a read has skipped once in this pass (`skip` in the
+   * An unread edge a read has skipped once in this pass (`miss` in the
    * kernel). Like UNREAD it only stands where the old version is never read:
    * a read overwrites it, a successful run cuts what is left unread, and a
    * failed one leaves its node DIRTY.

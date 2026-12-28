@@ -119,7 +119,7 @@ exactPair(e, s, c) and e.ver == SKIPPED  ⇒  e is in c's unread suffix
 **Proof.** The invariant is that no edge of the accepted prefix carries
 `SKIPPED`. The prefix starts empty. A first acceptance writes a
 nonnegative version, a repeat writes nothing, and expiry writes `EXPIRED`,
-never `SKIPPED`. `skip` assigns `SKIPPED` only to the first unread edge.
+never `SKIPPED`. `miss` assigns `SKIPPED` only to the first unread edge.
 The other sentinel writes (`UNREAD` in a mark, an index or a deferral)
 also stay in the unread suffix, a failure tags edges only after its execution
 has ended (`TENTATIVE`), and nested passes preserve the enclosing prefix (T3). So an exact live edge tagged `SKIPPED` lies outside the

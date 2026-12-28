@@ -33,8 +33,11 @@ const CALLED = 460 + 10;
  * below a written signal, the delivery to its watchers.
  */
 const CALLS = ["miss", "pull", "mark", "drain"];
-/** What an application calls, by its name in the kernel. */
-const ENTRIES = ["read", "track", "peek", "set", "write"];
+/**
+ * What an application calls, by its name in the kernel, and how many of them one
+ * function has room for.
+ */
+const ENTRIES = { read: 5, track: 5, peek: 5, set: 1, write: 1 };
 
 /**
  * Builds the kernel and hands `use` a small application on it (see
@@ -83,11 +86,14 @@ test("what is rare in a read and in a write is too large to inline", (t) =>
     }
   }));
 
-test("read and set fit into their caller, whatever ran before", (t) =>
+test("reads and a write fit into their caller, whatever ran before", (t) =>
   application((run) => {
     const most = new Map();
     for (let seed = 1; seed <= 8; seed++) {
-      const found = candidates(run(["--trace-turbo-inlining"], seed), ENTRIES);
+      const found = candidates(
+        run(["--trace-turbo-inlining"], seed),
+        Object.keys(ENTRIES),
+      );
       for (const [name, { own, inlined }] of found)
         if (own + inlined > (most.get(name) ?? 0))
           most.set(name, own + inlined);
@@ -95,7 +101,8 @@ test("read and set fit into their caller, whatever ran before", (t) =>
     for (const name of ["read", "track", "set"])
       assert.ok(most.has(name), `${name} was never considered for inlining`);
     for (const [name, size] of most) {
-      t.diagnostic(`${name} with what it has inlined: ${size} of ${ROOM}`);
-      assert.ok(size <= ROOM, `${name}: ${size} bytes; an empty caller takes ${ROOM}`);
+      const room = Math.floor(ROOM / ENTRIES[name]);
+      t.diagnostic(`${name} with what it has inlined: ${size} of ${room}`);
+      assert.ok(size <= room, `${name}: ${size} bytes; there is room for ${room}`);
     }
   }));
