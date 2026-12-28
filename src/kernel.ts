@@ -174,11 +174,7 @@ function push(s: Node | null, first: Edge): void {
   let e: Edge | null = first;
 
   if (s !== null) {
-    // `bump`, spelled out here.
-    const version = (s.ver + CounterLimit.Unit) & CounterLimit.Mask;
-
-    if (version === 0) expire(s);
-    s.ver = version;
+    bump(s);
     direct = first;
     e = null;
   }
