@@ -562,6 +562,15 @@ function reopen(n: Node): void {
 }
 
 /**
+ * `pull` for `check`, which a delivery calls already: a source that has to run
+ * needs no walk, and no second call.
+ */
+function demand(n: Node): void {
+  if (!__DEV__ && (n.flags & Flag.Dirty) !== 0) exec(n);
+  else pull(n);
+}
+
+/**
  * Validate a watcher's committed frontier before any lifecycle step (P4).
  * A fresh STALE mark restarts the pass. Return the final flags or zero if
  * the watcher was disposed. Tentative edges from failed runs only wake.
@@ -584,7 +593,7 @@ export function check(w: Node, flags: Flags): Flags {
             continue;
           }
         } else {
-          pull(s);
+          demand(s);
 
           if (s.ver === (e.ver & Seen.Version)) {
             e = e.nextDep;
@@ -609,7 +618,7 @@ export function check(w: Node, flags: Flags): Flags {
         e = e.nextDep;
         continue;
       }
-      pull(s);
+      demand(s);
       e = e.nextDep;
     }
 
