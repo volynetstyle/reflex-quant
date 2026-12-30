@@ -548,28 +548,13 @@ export function check(w: Node, flags: Flags): Flags {
   }
 }
 
-export function untracked<T>(fn: () => T): T {
+export function untracked<T>(fn: () => T): T;
+export function untracked<P, T>(fn: (arg: P) => T, arg: P): T;
+export function untracked<P, T>(fn: (arg?: P) => T, arg?: P): T {
   const prev = active;
   active = null;
-
   try {
-    return fn();
-  } finally {
-    active = prev;
-  }
-}
-
-/**
- * `untracked(() => fn(arg))` without the closure: `update` would otherwise
- * allocate a function and its context on every call (optimization; see
- * research/LOG.md, "Interpreter levers").
- */
-export function untrackedCall<A, T>(fn: (arg: A) => T, arg: A): T {
-  const prev = active;
-  active = null;
-
-  try {
-    return fn(arg);
+    return arguments.length === 1 ? fn() : fn(arg);
   } finally {
     active = prev;
   }

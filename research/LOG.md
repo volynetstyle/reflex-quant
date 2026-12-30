@@ -3697,3 +3697,33 @@ resolved first?
 - **One witness moved.** `exit-ignores-mark` had two witnesses with a direct
   write during the walk. UNCERTIFIED now covers that case as well, so the
   mutant has a new one: a mark through a computed the walk has passed (D6).
+
+## P4 after a failed run: a known defect, not repaired (2026-12-26)
+
+**Classification:** a violation of the present contract (P4). No runtime
+change: the kernel stays as it is, as the baseline of a comparison in
+progress. A repair can ship on its own if a release needs it.
+
+- **Two histories.** A watcher has committed a signal `a` and a computed `c`.
+  Its delivery validates both, and the cleanup then writes a source of `c`.
+  (1) The body fails before it reads `c`. (2) The body reads `c` and gets its
+  error. Next `a` is written. P4 wants the committed set validated before
+  anything runs, so `c` is asked and its error ends the delivery. The kernel
+  starts the body, which asks `c` itself. In development and production builds.
+- **What a program sees.** Everything the body does before it reads `c`
+  happens once more. If `a` and the source of `c` are written in one batch, the
+  kernel validates `c` first, as it should: the outcome depends on which write
+  came with the wake.
+- **Cause.** `write` wakes a watcher with DIRTY and WOKEN and without STALE,
+  and `deliver` then skips `check`: only signals woke it, so every computed
+  source is taken to be settled. After a failed run that does not follow. In
+  (1) `exec` clears the STALE the cleanup left, on purpose (F3, no hot retry),
+  and with it the only record that `c` is pending. In (2) `c` itself failed and
+  is DIRTY; its reader has no mark for that.
+- **Why the suite missed it.** The generated programs have no body that fails
+  right after its cleanup wrote a source of a committed computed.
+- **Evidence.** `test/contract/failed-delivery.test.ts`, as `it.fails`: it
+  turns red when the kernel is repaired. Any other kernel has to pass with
+  QUANT_REQUIRE_P4=1.
+- **Not a matter of** when a failed watcher is retried (D7): in both histories
+  the wake itself is right, and only what it does first is wrong.
