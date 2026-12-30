@@ -89,7 +89,8 @@ const types = path.join(dist, ".types");
 let declaration = readFileSync(path.join(types, "index.d.ts"), "utf8");
 for (const [name, module] of [["batch", "host"], ["untracked", "kernel"]]) {
   const source = readFileSync(path.join(types, `${module}.d.ts`), "utf8");
-  const signature = source.match(new RegExp(`^export declare function ${name}[^\\n]+$`, "m"))?.[0];
+  // Every overload, one a line.
+  const signature = source.match(new RegExp(`^export declare function ${name}\\b[^\\n]+$`, "gm"))?.join("\n");
   const reexport = `export { ${name} } from "./${module}";`;
   if (!signature || !declaration.includes(reexport)) throw new Error(`missing public declaration for ${name}`);
   declaration = declaration.replace(reexport, signature);

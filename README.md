@@ -225,7 +225,7 @@ set(query, "dogs"); // dogs 2 uk
 | `set(signal, value)`     | Write a value, unless it is `Object.is`-equal to the current value.                     |
 | `update(signal, fn)`     | Write `fn(current)`. The callback runs untracked; if it throws, no value is written.    |
 | `batch(fn)`              | Defer effect delivery through the synchronous callback. Return its result.              |
-| `untracked(fn)`          | Run the synchronous callback without tracking its reads. Return its result.             |
+| `untracked(fn, arg?)`    | Run `fn(arg)` synchronously without tracking its reads. Return its result.              |
 | `dispose(value)`         | Stop an effect or detach a computed.                                                    |
 | `typeOf(value)`          | Identify a live handle as `"signal"`, `"computed"` or `"effect"` without evaluating it. |
 

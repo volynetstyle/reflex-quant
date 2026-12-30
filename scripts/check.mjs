@@ -295,7 +295,7 @@ try {
     const consumer = path.join(tmp, `use.${extension}`);
     consumers.push(consumer);
     writeFileSync(consumer, [
-      `import { signal, computed, effect, read, get, readSignal, compute, peek, set, update, dispose, typeOf, type Signal, type Computed, type Effect, type Readable } from ${JSON.stringify(path.join(root, "dist", entry).replaceAll("\\", "/"))};`,
+      `import { signal, computed, effect, read, get, readSignal, compute, peek, set, update, untracked, dispose, typeOf, type Signal, type Computed, type Effect, type Readable } from ${JSON.stringify(path.join(root, "dist", entry).replaceAll("\\", "/"))};`,
       "const a: Signal<number> = signal(1);",
       "const b: Computed<string> = computed(() => String(read(a)));",
       "const e: Effect = effect(() => {});",
@@ -310,6 +310,11 @@ try {
       "typeOf(42);",
       "export { signalKind, computedKind, effectKind, eitherKind, mixedKind };",
       "const s: string = compute(b);",
+      "const plain: number = untracked(() => 1);",
+      "const withArgument: string = untracked((x: number) => String(x), 1);",
+      "// @ts-expect-error the argument has the type the callback takes",
+      "untracked((x: number) => x, 'x');",
+      "export { plain, withArgument };",
       "set(a, 2);",
       "dispose(effect(() => void compute(b)));",
       "// @ts-expect-error a computed cannot be set",

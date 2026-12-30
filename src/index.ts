@@ -11,7 +11,7 @@ import {
   peek as refresh,
   read as readNode,
   track,
-  untrackedCall,
+  untracked,
   write,
 } from "./kernel";
 import type { Node, NodeFn } from "./graph";
@@ -164,7 +164,7 @@ export function set<T>(source: Signal<T>, value: T): void {
  * dependency of the running consumer. If `fn` throws, nothing is written.
  */
 export function update<T>(source: Signal<T>, fn: (value: T) => T): void {
-  set(source, untrackedCall(fn, (source as unknown as Node).value as T));
+  set(source, untracked(fn, (source as unknown as Node).value as T));
 }
 
 export function dispose(target: Computed<unknown> | Effect): void {

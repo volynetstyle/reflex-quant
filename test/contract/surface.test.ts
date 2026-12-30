@@ -151,6 +151,41 @@ describe("peek: read without observation", () => {
   });
 });
 
+describe("untracked with an argument", () => {
+  it("answers what untracked(() => fn(arg)) answers and records nothing", () => {
+    const a = signal(2);
+    const tracked = signal(0);
+    const times = (by: number) => read(a) * by;
+    const e = effect(() => {
+      read(tracked);
+      expect(untracked(times, 10)).toBe(untracked(() => times(10)));
+    });
+
+    expect(sources(e)).toEqual([asNode(tracked)]);
+  });
+
+  it("passes an explicit undefined, and nothing to a callback alone", () => {
+    const count = (...args: unknown[]) => args.length;
+
+    expect(untracked(count)).toBe(0);
+    expect(untracked(count, undefined)).toBe(1);
+  });
+
+  it("restores tracking when fn throws", () => {
+    const a = signal(1);
+    const e = effect(() => {
+      expect(() =>
+        untracked((message: string) => {
+          throw new Error(message);
+        }, "no"),
+      ).toThrow("no");
+      read(a);
+    });
+
+    expect(sources(e)).toEqual([asNode(a)]);
+  });
+});
+
 describe("update: a write computed from the current value", () => {
   it("writes fn(current) and propagates like set", () => {
     const count = signal(1);
