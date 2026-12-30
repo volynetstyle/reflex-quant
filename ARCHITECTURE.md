@@ -43,7 +43,9 @@ dependency tracking, propagation and validation, including the work stack.
 The release build bundles these into a standalone module per format, with
 research instrumentation and development diagnostics eliminated; a separate
 development build keeps the diagnostics. The release check verifies these
-properties and that only the development build diagnoses a precondition.
+properties and that only the development build diagnoses a precondition. It also
+verifies that every binding nothing assigns is a constant in the bundle
+(`scripts/bundle.mjs`), which the engine folds.
 
 The kernel mechanism owns facts intrinsic to maintaining the reactive dependency graph and satisfying the selected contract:
 
@@ -65,31 +67,42 @@ A mechanism belongs here only when a semantic or structural obligation forces so
 Persistent state must carry a fact needed after the current phase that cannot
 be reconstructed from graph topology, execution context or committed evidence
 within the structural bounds. A recoverable phase fact does not need a node
-field or flag (research/LOG.md, entry 43).
+field (research/LOG.md, entry 43). It may be a flag where a flag is what the
+kernel already tests at that point: `Indexed` shares one mask with what else a
+run may leave to do.
 
 - Nodes and edges retain graph relations, semantic state, observed versions
-  and committed/tentative evidence (`Node.gen`, `Edge.gen`, `SETTLE`).
-- `active` and `cursor` belong to one execution. Nested execution saves and
+  and committed/tentative evidence (the low bit of `Edge.ver` and, at rest, its
+  tag; [lemma](CONTRACT.md#implementation-lemma-for-births)). A read writes over
+  the tag, so a run after a failure holds the tagged edges on the shared work
+  stack. That is a fact of one run, and it ends with the run.
+- `Fell` says that a node's last run failed. No edge of a watcher tells whether
+  a failed run left a committed computed pending, so the fact is kept.
+- `active` and `cursor` belong to one execution, and `cursor` is its first
+  unread edge. Nested execution saves and
   restores both on success and failure; `untracked` suspends `active` while
   preserving the enclosing cursor.
-- An indexed pass owns its cursor's source slot:
-  `cursor !== null && cursor.from.slot === cursor`. The displaced-edge stack
-  restores this certificate before an enclosing execution resumes.
-- All remaining `UNREAD` edges form a continuous dependency suffix. Its head's
-  `ver === UNREAD` certifies that it is already marked. Consuming, moving or
-  inserting an edge preserves this shape; failure prunes tentative edges
-  without breaking it.
+- An indexed pass owns the slots of all sources in its list, which `Indexed`
+  says while it runs. The displaced-edge stack restores the slots of an
+  enclosing execution before that one resumes.
+- All remaining `UNREAD` edges form a continuous dependency suffix. An `UNREAD`
+  edge therefore certifies that everything after it is marked as well: a read
+  asks the edge at the cursor, and a marking walk ends at the first one it meets.
+  Consuming, moving or inserting an edge preserves this shape; failure prunes
+  tentative edges without breaking it.
 - Once the live pair is identified, its `SKIPPED` tag certifies that it is
   unread in the current execution, even after a failure or its source's
   version wrap.
   [Implementation lemma](CONTRACT.md#implementation-lemma-for-skipped)
-- The shared work stack stores an existing `Edge` for each suspended walk or
-  displaced slot. `edge.from` already identifies the displaced source.
+- The shared work stack stores an existing `Edge` for each suspended walk,
+  displaced slot or held tentative edge. `edge.from` already identifies the
+  displaced source, and `edge.to` tells a held edge of the running node from a
+  displaced slot, which belongs to another reader.
 
-These are implementation lemmas of the current generation-based construction,
-not a proof that every correct runtime must use this representation. In
-particular, overloading `Edge.ver` with tentative state would require a new
-proof of the unread-suffix certificate and S3. Watcher delivery remains a
+These are implementation lemmas of the current construction, not a proof that
+every correct runtime must use this representation. `Edge.ver` carries an
+observed version or a marker, and with a version the bit that says whether the
+run which observed it made the edge. Watcher delivery remains a
 separate kernel/host protocol: `Woken` and `Queued` are not merged by these
 tracking lemmas.
 
@@ -258,9 +271,9 @@ to the work saved. Everywhere else it is a pure tax.
 - Move unavoidable bookkeeping from the general path to the moment of use.
 - Measure negative controls: workloads where the mechanism cannot help.
 
-Example: a causal certificate lets validation skip settled sources. `verify`
-walks from `firstDep` and asks for the certificate (`advance`) only after a
-settled source that has more sources after it. Chains and single-source nodes
+Example: a causal certificate lets validation skip settled sources. `pull`
+walks from `firstDep` and asks for the certificate only after a settled
+source that has more sources after it. Chains and single-source nodes
 never ask. An ablation put the remaining price in `mark`, which recorded the
 cause for every computed (research/LOG.md, "Certificate on demand"). `mark` now
 skips the cause of a node with one dependency, read off the marking edge's own
@@ -381,6 +394,27 @@ Do not:
 First determine whether the performance problem exists under Quant's own obligations. Then optimize that problem.
 
 > Benchmarks select among admissible implementations; they do not define the admissible semantics.
+
+### Exceptional paths
+
+> Exceptional paths must be correct and free of pathological complexity, but they must not dictate the design of the hot path.
+
+An exceptional path is one that programs do not live on: a run that throws, the
+same run throwing again, recovery, disposal inside a run.
+
+- **Correct** without exception: the contract holds there as it does everywhere.
+- **No pathological complexity:** its work is bounded by what the exceptional runs
+  themselves have read or made, it retains nothing, and it gives back the
+  capacity it took. Counters and tests hold this, not timings.
+- **No say in the hot path:** no field, load, test or store is added to a usual
+  read, write or run to make an exceptional path faster. If only correctness needs
+  one, the admission rule applies.
+
+A constant factor lost there is recorded and not repaired. Example: a run after a
+failure holds each tentative edge in a slot of the work stack. Holding them in
+rows made wide repeated failures faster and was taken out again: it cost a flag, a
+second walk and one more rule, and nothing was wrong without it
+(research/LOG.md, "Tentative edges on the work stack").
 
 ## Examples
 

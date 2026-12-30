@@ -2,6 +2,7 @@
 // (flags, ver, witness, the edges' observed versions) at the points user code can see: after the
 // write inside batch(), and at the start and the end of every callback.
 // Checked by site/scripts/validate-anatomy.mjs.
+import { observed, version } from "./kernel-view.ts";
 export interface Api {
   signal<T>(v: T): any; computed<T>(fn: () => T): any; effect(fn: () => void): any;
   read(x: any): any; set(x: any, v: any): void; batch(fn: () => void): void;
@@ -9,7 +10,7 @@ export interface Api {
 interface QEdge { from: QNode; to: QNode; ver: number; nextDep: QEdge | null }
 interface QNode { flags: number; value: unknown; ver: number; firstDep: QEdge | null; witness: QEdge | null }
 
-export const BITS = { stale: 1, dirty: 2, busy: 4, unverified: 8, watch: 16, checking: 32, ambiguous: 64, queued: 128 };
+export const BITS = { stale: 1, dirty: 2, busy: 4, unverified: 8, watch: 16, checking: 32, uncertified: 64, queued: 128, fell: 256, bare: 512, gone: 1024, indexed: 2048 };
 export interface NodeView { flags: number; value: string; ver: number; cause: string | null }
 export interface XFrame {
   act: number; line: string;
@@ -43,17 +44,18 @@ export function trace(q: Api): XFrame[] {
     const view: Record<string, NodeView> = {}, edges: XFrame["edges"] = [];
     for (const [id, n] of nodes) {
       const w = n.witness;
-      view[id] = { flags: n.flags, value: id === "page" ? "" : String(n.value), ver: n.ver, cause: w !== null && w.to === n ? names.get(w.from)! : null };
-      for (let e = n.firstDep; e !== null; e = e.nextDep) edges.push({ from: names.get(e.from)!, to: id, saw: e.ver, now: e.from.ver });
+      view[id] = { flags: n.flags, value: id === "page" ? "" : String(n.value), ver: version(n), cause: w !== null && w.to === n ? names.get(w.from)! : null };
+      for (let e = n.firstDep; e !== null; e = e.nextDep) edges.push({ from: names.get(e.from)!, to: id, saw: observed(e), now: version(e.from) });
     }
     frames.push({ act, line, note, plain, nodes: view, edges, running: [...running], log: [...log] });
   };
   const body = <T>(id: string, fn: () => T) => () => {
     running.push(id);
-    const outer = running.at(-2);
+    const outer = running.at(-2), due = ((frames.at(-1)?.nodes[id].flags ?? 0) & BITS.dirty) !== 0;
     snap(id, id === "page" ? "Every source was checked first; pay did change, so the effect runs, once."
       : outer ? `${outer} reads ${id}, which is DIRTY: ${id} runs inside that read. BUSY is set, DIRTY is consumed.`
-      : `${id} runs: BUSY is set, DIRTY is consumed.`,
+      : due ? `${id} is DIRTY, so it runs without a check. BUSY is set, DIRTY is consumed.`
+      : `${id} was STALE. The check went through its sources in read order and found one that has changed, so it runs: BUSY is set.`,
       id === "page" ? "The text on the button did change, so the page is updated. Once."
       : outer ? `${outer} needs ${id}, so ${id} is worked out first.` : `${id} is worked out again.`);
     const before = nodes.get(id)?.value, v = fn();
@@ -80,7 +82,7 @@ export function trace(q: Api): XFrame[] {
     const ran = frames.length;
     q.batch(() => {
       q.set(count, v);
-      snap(`a${k}`, `The write stored ${v}, moved count to v${nodes.get("count")!.ver} and only marked. Direct readers are DIRTY: they must run. Below them, STALE: something may have changed. The effect is QUEUED. No callback has run.`,
+      snap(`a${k}`, `The write stored ${v}, moved count to v${version(nodes.get("count")!)} and only marked. price and label have no other cause, so they are DIRTY: they must run. total reads price as well, which may change too, so it is STALE like everything below it: its sources will be checked in read order. The effect is QUEUED. No callback has run.`,
         `There are ${v} seats now. Quant marked everything that might be affected. Nothing has run yet.`);
     });
     const did = [...new Set(frames.slice(ran).flatMap((f) => f.running))];

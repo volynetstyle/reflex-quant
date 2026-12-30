@@ -91,8 +91,8 @@ A program that breaks a precondition is erroneous, and no invariant covers it. T
 
 Before the version-tagged tracker resolves a read in an active execution
 of `c`, its accepted prefix records the first observations of this
-attempt. It runs from `c.firstDep` through `cursor` and is empty when
-`cursor` is null.
+attempt. `cursor` is the first unread edge: the prefix ends before it, and is
+the whole list when `cursor` is null.
 
 The lemma relies on five premises.
 
@@ -107,7 +107,8 @@ The lemma relies on five premises.
    including when `s.ver` has since changed (D6 and P5).
 5. **Expiry.** The only other write that can reach an accepted edge is the
    version wrap of its source (RQ5). It turns a nonnegative version into
-   `EXPIRED` and leaves every negative tag in place.
+   `EXPIRED`, keeps the low bit (`NEW`, see the next lemma) and leaves every
+   negative tag in place.
 
 Let `exactPair(e, s, c)` denote the first two premises.
 
@@ -118,10 +119,10 @@ exactPair(e, s, c) and e.ver == SKIPPED  ⇒  e is in c's unread suffix
 **Proof.** The invariant is that no edge of the accepted prefix carries
 `SKIPPED`. The prefix starts empty. A first acceptance writes a
 nonnegative version, a repeat writes nothing, and expiry writes `EXPIRED`,
-never `SKIPPED`. `skip` assigns `SKIPPED` only to the first unread edge.
+never `SKIPPED`. `miss` assigns `SKIPPED` only to the first unread edge.
 The other sentinel writes (`UNREAD` in a mark, an index or a deferral)
-also stay in the unread suffix, and nested passes preserve the enclosing
-prefix (T3). So an exact live edge tagged `SKIPPED` lies outside the
+also stay in the unread suffix, a failure tags edges only after its execution
+has ended (`TENTATIVE`), and nested passes preserve the enclosing prefix (T3). So an exact live edge tagged `SKIPPED` lies outside the
 prefix. A tag that survived a failed execution gives the same evidence in
 the new attempt, whose prefix starts empty again, and so does a tag that
 survived its source's wrap. The implication is one-way: unread edges can
@@ -134,6 +135,59 @@ before `next` and advance the cursor. Record the observed version in
 both cases. This preserves first-read order for D1 and the first version
 for P5. Given the exact pair, acceptance costs O(1) and needs no
 Θ(u) marking pass over the unread suffix.
+
+### Implementation lemma for births
+
+A relation is **tentative** if only failed executions since the last successful
+one have read it: it wakes its reader (F3), but P4 does not validate it, and a
+later failure that does not read it drops it (S5). Only a failure asks which
+relations are tentative, so a failure pays for the answer.
+
+Versions are even. The low bit of `e.ver` is `NEW`; markers are even and
+negative, below `EXPIRED` when the edge has not been read. At rest a tentative
+edge is tagged `TENTATIVE`, the last one in read order `LAST_TENTATIVE`, and
+their node has the flag `BARE`.
+
+1. **Birth.** An edge is made with the observed version and `NEW`.
+2. **First acceptance.** The first read of an existing edge stores a plain
+   version, over whatever stood there. A repeat writes nothing, and expiry keeps
+   the bit.
+3. **Start.** An execution of a `BARE` node first walks its list up to
+   `LAST_TENTATIVE` and puts the tagged edges on the work stack: they are held.
+4. **Success.** It cuts every edge it has not read and forgets what it held.
+5. **Failure.** It drops the held edges that this execution has not read and sets
+   `NEW` on the others. Then it tags the edges of the accepted prefix that carry
+   `NEW`.
+
+```text
+in the accepted prefix:     e carries NEW  ⇔  this execution made e
+at the start of a run:      e is held      ⇔  e is tentative
+at rest:                    e is tagged    ⇔  e is tentative
+at rest, after a failure:   every tentative edge is in the prefix that run has read
+```
+
+**Proof.** The first claim follows from 1 and 2: each edge of the prefix was made
+by this execution or accepted by it. The bit outlives a success, and outside the
+prefix it says nothing; nobody reads it there. The third claim holds for a node
+without edges, and only an execution of `c` changes the list of `c` or a tag in
+it, so what holds at rest holds at the next start: the walk finds every tagged
+edge, which is the second claim. After a success every remaining edge is
+committed and none is tagged: it has read each of them, and the first read has
+replaced the tag. During an execution a held edge can receive only another marker
+of an unread edge or, by being read, a version, which a wrap turns into `EXPIRED`.
+So `e.ver < EXPIRED` holds exactly for the held edges a failure has not read, and
+those are dropped. The others are tentative still, stand in the accepted prefix
+and get `NEW`. An edge the execution made has been read by no other, so it is
+tentative and carries `NEW` as well. Every other edge of the prefix is committed,
+and its first read in this execution has cleared the bit. So the failure tags
+exactly the tentative edges, all of them in its prefix, which is the third and the
+fourth claim. ∎
+
+**Consequence.** A stable read stores one version and asks nothing. A failure
+looks at the accepted prefix and at what was held. The walk at the start ends
+inside the prefix of the failure before it, by the fourth claim. So failures cost
+what failed executions have read, whatever the width of the reader, and nothing
+about them is kept outside the graph between runs.
 
 ### Structural bounds
 

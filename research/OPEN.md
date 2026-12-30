@@ -13,6 +13,7 @@ reported, on Node 22.23.4 (V8 12.4) unless noted. Updated 2026-12-04.
 | A signal read without the computed path (split read) | **Merged, R0 closed.** Universal `read`/`get` keeps main's single-function body (pooled geomean 0.999, no row above 1.02). `readSignal` is a separate copy of the tracking body (0.966; duplicate-64 0.878). Scar: diamond@1024 +2.2% on EPYC 9V74 | LOG "Split read", "Resolution" | — |
 | Cursor field, append marker, padding, PACKED stacks, allocation sites | Ablated, none merged | LOG "Five CI losses, and the cursor's place" (8ec3702) | — |
 | Unobserved write keeps its version | Merged | 1016714 | — |
+| A read and a write leave room in the function that calls them | **Kept.** What is rare in them is four functions V8 never inlines, so what an application has done before no longer decides what a call costs | LOG "A read and a write leave room"; `bench/tools/fresh.mjs` | A second `set` in one function is still a call. A row that runs one workload in a process of its own shows a call that applications have paid for all along |
 
 ## Dependency order and reorder
 
@@ -76,13 +77,13 @@ Subject: alien-signals `next` (branch `cursor/near-optimal-signal-redesign-6a0e`
 | Question | Status | Evidence | Open |
 | --- | --- | --- | --- |
 | Is a caught error an observation? A reader that catches a source's error depends on whether that source succeeded, not only on its value: `try { read(bad) } catch { "caught" }` | Existing behaviour, by contract: a failed read is no relation (F2), so the reader keeps "caught" after `bad` recovers, until something it did read changes. Documented in README | `test/contract/semantics.test.ts`, "F2 a failed read is not an observation" | Whether a relation should hold an outcome, a value or an error, with recovery as a change. That extends the contract. It touches F1 (is an error kept until its sources change?), F2, P3 (or `bad` runs twice in one demand), versions and marks for failures, and D7 and D8 (a source's error would no longer end a validation the reader could have survived). Not to be mixed with D1 |
-| P4 after a failed run: a watcher woken by a signal starts its body while a committed computed is still pending | **Known defect**, not repaired on purpose: the kernel is the baseline of a comparison | LOG "P4 after a failed run"; `test/contract/failed-delivery.test.ts` (`it.fails`) | Repair it here only if a release needs it; another kernel must pass with QUANT_REQUIRE_P4=1 |
 
 ## Engines and proofs
 
 | Hypothesis | Status | Evidence | Open |
 | --- | --- | --- | --- |
 | Results transfer across engines | Environment prepared: the bench bundles in SpiderMonkey and JavaScriptCore shells via jsvu 3.0.6. Checksums agree locally with SpiderMonkey 162.0b3. | `research/engines-env`, CI 46205752117 (bench/engines/README.md) | Timing runs; pin the engine versions from the first CI resolution |
+| An optimization survives the way to the final application | Open, a subject of its own: from TypeScript through this bundle, the application's bundler and minifier to machine code. Known so far: Stellune's Vite build keeps the bindings that are constants, and "1.6.0 with every `const` made a `let`" is level in Chrome (six machines, 20 pages each), the worst row +2.4 %; the 7–15 % of instructions it saves are V8 12.4's. What did not survive was the inlining of `read` and `set` | LOG "A read and a write leave room"; Stellune, branch `lab/quant` | A minifier may inline a function that is used once, or join two, and so change the sizes the budget goes by. Nothing looks at the bytecode of an application's own bundle yet; `fresh.mjs --sizes` could |
 | Whole-heap refinement | Five obligations open: intrusive lists and retirement, stack and slots, queue and hold, version and generation age, and cross-protocol simulation | TRANSITION-SYSTEM.md on `research/reorder-learning` | Separate project |
 
 ## Do not repeat without a new reason
@@ -93,9 +94,10 @@ Subject: alien-signals `next` (branch `cursor/near-optimal-signal-redesign-6a0e`
   before it helps.
 - Indexing after the first miss (insert-one 1.65–1.79), and a persistent Map
   per pair (O(E) extra storage). See COST-MODEL.md.
-- Shortening `miss` or reshaping inlining by source edits. These gave
-  non-replicating results on neighbouring workloads (ACCESS-AUDIT.md,
-  ENGINE-FEEDBACK.md).
+- Shortening `miss` or reshaping inlining by source edits, judged by a row that runs
+  alone. These gave non-replicating results on neighbouring workloads
+  (ACCESS-AUDIT.md, ENGINE-FEEDBACK.md): V8 decides by what the process has done
+  before. Judge them by `bench/tools/fresh.mjs`.
 - Deferring subscriptions to the end of a run. This breaks P5/W2.
 - Scheduling rewrites of the linked validation walk (early `nextDep`,
   unrolling). They leave the chain/vector gap in place (V1).
@@ -104,5 +106,10 @@ Subject: alien-signals `next` (branch `cursor/near-optimal-signal-redesign-6a0e`
 - Research knobs as `const X: number = 0`. esbuild keeps them, the dead
   branches stay in `verify`, and V8 stops inlining it; every causal
   variant before 2026-12-04 measured that (LOG "Causal certificate").
+- A look at settled sources before `verify`, and the top of the work stack in a
+  local. Both are measured and both cost more than they save (LOG "What 1.x
+  takes from the kernel without versions").
+- A shorter access to a module binding by hand (a local alias, a named builtin)
+  where nothing assigns it. The bundle has constants now, and V8 folds them.
 - Value history (A→B→A) as an execution cutoff. Out of contract under
   P1/P5; only a separate pure/memo semantics could use it.

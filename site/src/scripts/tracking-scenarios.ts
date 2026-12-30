@@ -118,7 +118,7 @@ const b = signal(0);
 const c = computed(() => {
   const x = read(a);          // observes a
   if (x === 1) set(a, 2);    // a changes during the run
-  read(a);                    // the cursor's own source again
+  read(a);                    // the source read last, again
   read(b);
   return x + read(a);         // read earlier in this run
 });`,

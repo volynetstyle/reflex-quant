@@ -2,7 +2,7 @@
 // producer and every exit, and must never truncate suspended stack entries.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { Flag, KEEP, TRIM } from "../../src/graph";
+import { Flag, Limit } from "../../src/graph";
 import type { Node } from "../../src/graph";
 import {
   dispose,
@@ -14,9 +14,12 @@ import {
   untracked,
   write,
 } from "../../src/kernel";
-import { run, stop, watcher } from "../../src/host";
+import { stop, watcher } from "../../src/host";
+import { run } from "../support/deliver";
 import { checkGraph, indexAfter } from "../support/graph";
 
+const KEEP: number = Limit.Keep;
+const TRIM: number = Limit.Trim;
 const signal = (value: number) => createNode(null, value, 0);
 const computed = (fn: () => unknown) => createNode(fn, undefined, Flag.Dirty);
 

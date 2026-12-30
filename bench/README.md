@@ -19,7 +19,7 @@ counters per step (`bench/structure.mjs`, machine-independent), and timing
 | growth | How does cost per step grow with N? The slope, not the level. | `scaling.mjs`, `scaling-report.mjs` | one job per family |
 | mechanism | Which mechanism costs what, one at a time? | `mechanisms.mjs` | one job per mechanism |
 | cost model | Where does the CPU bill a pass? Internals, layout, lower-bound and candidate variants. | `cost/` | one job per probe |
-| trade-off | Does a cost that LOG 47–49 accepted stay constant along its load axis? | `tradeoffs.mjs` | verified only |
+| trade-off | Does a cost that was accepted (LOG 47–49, repeated failures) stay constant along its load axis? | `tradeoffs.mjs` | verified only |
 | application | Application shapes against the causal certificate. | `topologies.mjs` | two shards and an A/A |
 | isolated probe | One data-structure cost with no runtime around it. | `edge-churn.mjs` | one job |
 | tools | Diagnostics: JIT traces, retention, CI history, the historical adapter A/B. No evidence of their own. | `tools/` | no |
@@ -72,6 +72,84 @@ a candidate with another checkout, build with
 and main use the same adapter, compiler settings and worker, and run adjacently
 with alternating order. Run timing without competing builds or tests. Local
 runs are diagnostics; only CI runs are published as performance evidence.
+
+## A step of an A/B series
+
+One change to a branch, measured against a fixed commit, in CI only:
+
+```sh
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f baseline=<commit>
+```
+
+The two Quant builds are timed next to each other in every round; the other
+runtimes are verified and not timed (`run.mjs --pair`). The job `verdict` judges
+every row by its nine ratios (`verdict` in `protocol.mjs`):
+
+| verdict | more than 3 % slower | what follows |
+|---|---|---|
+| regression | in every round | the step is not accepted |
+| likely regression | in 7 or 8 rounds of 9 | the row is measured again |
+| unclear | in fewer, but the median is over 3 % | the row is measured again |
+| slower | in no more than that, and slower at all in every round | recorded |
+| parity | the median is within 3 % and no side is steady | nothing |
+
+Gains mirror this. A row is measured again with another seed and on another
+runner, and then the rounds of both runs are judged together:
+
+```sh
+gh workflow run benchmark.yml --ref <branch> -f baseline=<commit> -f seed=7 -f rows='^replace-half'
+```
+
+### What a row is worth
+
+Correctness has no price. Time counts by how often a program spends it
+([ARCHITECTURE.md](../ARCHITECTURE.md), "Exceptional paths"):
+
+| operation | how often | what is asked of it |
+|---|---|---|
+| read, write, tracking that does not change | all the time | the fewest instructions, no allocation, no row worse |
+| validation, dependencies that change | often | the same rule for every row |
+| the first error | seldom | no cost while nothing fails |
+| the same error again and again, recovery | very seldom | right, and bounded in time and in memory |
+
+So the `retry-*` families have no threshold (`DIAGNOSTIC` in `protocol.mjs`): the
+verdict lists their absolute cost and does not judge it. Growth is held by
+counters (`test/structural/held-edges.test.ts`: a failed run looks at no more
+than failed runs have read) and memory by `bench/tools/memory.mjs`. A change
+that makes repeated failures faster and adds an instruction to the usual read is
+not taken.
+
+`node_flags` adds engine flags to the timed processes, several sets separated by
+`;`. It asks what a loss is made of (for example, whether it is still there
+without inlining), and its timings are no evidence for a step.
+
+The job `structural counters` also prints the bytes of bytecode of every function
+of both builds, the measure of V8's inlining budgets.
+
+Every checkout is bundled the way its own release is (`bench/bundler.mjs`): with
+its `scripts/bundle.mjs` if it has one, with esbuild alone if not. So dispatch a
+run on a branch that has `bench/bundler.mjs`; an older branch builds the newer
+ones without their constants, and its numbers say nothing about them.
+
+Three inputs replace timing with counting. `instructions` runs a list of refs
+under a counter of executed instructions, loads and stores
+(`bench/tools/counted.mjs`; with `machine`, also the optimized code of a few
+rows). The counts repeat to a fraction of a percent, so they say what a step
+costs in work, and only timing says what the work costs. `memory` weighs the
+graph (`bench/tools/memory.mjs`): bytes held by a node and a relation, bytes
+allocated by an event, the collector's share, what is left after a deep walk
+and after repeated failures. `fresh` runs a small application in 120 fresh
+processes a build, on two architectures and three versions of Node, and counts
+those in which a read or a write stays slow for good (`bench/tools/fresh.mjs`).
+What V8 inlines depends on what the application has done before, so a median of a
+few processes does not show it, and neither does a suite that runs one workload in
+a process of its own.
+
+```sh
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f instructions='v1.5.1 <branch>'
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f memory='v1.5.1 <branch>'
+gh workflow run benchmark.yml --ref <branch> -f core_only=true -f fresh='v1.6.0 <branch>'
+```
 
 ## Correctness before timing
 

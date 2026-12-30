@@ -3700,6 +3700,10 @@ resolved first?
 
 ## P4 after a failed run: a known defect, not repaired (2026-12-26)
 
+**Status:** repaired in 1.6.0, see "What 1.x takes from the kernel without
+versions" below. The test now demands both histories, without `it.fails` and
+without QUANT_REQUIRE_P4. The rest of this entry is as it was written before.
+
 **Classification:** a violation of the present contract (P4). No runtime
 change: the kernel stays as it is, as the baseline of a comparison in
 progress. A repair can ship on its own if a release needs it.
@@ -3727,3 +3731,520 @@ progress. A repair can ship on its own if a release needs it.
   QUANT_REQUIRE_P4=1.
 - **Not a matter of** when a failed watcher is retried (D7): in both histories
   the wake itself is right, and only what it does first is wrong.
+
+## What 1.x takes from the kernel without versions (branch `release/1.6.0`)
+
+`research/noesis` rebuilt the kernel without versions. Some of what it found does
+not depend on that construction. This branch starts at v1.5.1 and takes those
+parts alone. The contract does not change.
+
+Every step was measured alone: counters and contract tests, then instructions,
+loads and stores a step (`bench/tools/counted.mjs`), then nine paired rounds
+against 1.5.1 and against the step before it. Ratios below are instructions a
+step on Node 22 unless they say "time".
+
+### Accepted
+
+**An edge comes from a constructor.** V8 keeps the class of the objects a field
+has held if a constructor stores them; an object literal forgets it at its second
+allocation. `from` and `to` hold nothing but nodes, and every walk steps through
+one of them, with a map check that was never needed. Alone: stable-64 0.936,
+two-causes@1024 0.927, cutoff-k256 0.963. The same for `Node` changed no count
+(branch `exp/1.6-node`): its fields start as null, so there is no class to keep.
+
+**P4 after a failed run.** Repair of a contract violation in 1.5.1.
+
+- *Two histories.* A watcher has committed a signal `a` and a computed `c`. Its
+  cleanup writes a source of `c`. (1) The body then fails before it reads `c`.
+  (2) The body reads `c` and gets its error. Next `a` is written. P4 wants the
+  committed set validated before anything runs; the kernel started the body.
+- *Cause.* A watcher that only signals have woken skips `check` (WOKEN), because
+  every computed source is taken to be settled. After a failed run that does not
+  follow: `exec` clears the STALE its cleanup left (F3, no hot retry), and a
+  computed that failed itself leaves no mark on its reader.
+- *Change.* FELL, one bit: the last run failed. `deliver` validates if it finds
+  it. It is no reason to run or to be delivered, so F3 and D7 are as before.
+  Leaving STALE on the watcher instead would make a plain `run` retry it.
+- *Witness.* `test/contract/failed-delivery.test.ts`; `fell-unchecked`.
+- *Price.* None that can be measured: with the constructor, against 1.5.1 on the
+  same runner, the medians are 0.957, 0.993, 0.962 and 0.967 and no row is worse.
+
+**Births without generations.** `Node.gen`, `Edge.gen`, SETTLE and the restamping
+walk are gone; a node has 8 fields and an edge 7. The argument LOG 43 asked for is
+in CONTRACT.md, "Implementation lemma for births": only a failure asks which
+edges are tentative, so only a failure keeps account of them.
+
+- *First form, replaced.* A phase bit on the node and a birth mark in two bits of
+  `edge.ver`. It made the usual read load the version it had only stored before
+  and compare it, and gave back most of what the constructor had won
+  (two-causes@1024 0.927 to 1.034, validations mask the mark at every edge).
+- *Now.* One bit, `NEW`. A read stores a plain version and asks nothing. A
+  failure looks at the list of tentative edges and at what the run has read,
+  never at the rest of a wide reader.
+- *Price.* A failed run that finds a new source allocated 337 bytes instead of
+  193, for a list and a map that found it. Both are gone, and it is 185: see
+  "Tentative edges on the work stack".
+
+**The cursor is the first unread edge.** It was the last read one, so every read
+in order went through a null test and one more pointer. stable-64 0.933 to 0.807.
+
+**A read in order takes the source from its edge.** `next.from` is the same node
+as the argument, and V8 knows its shape from the field, so the checks of the
+argument go. With the cursor above it is 0.713 of the time of the step before in
+duplicate-64, 0.779 in stable.wide-8 and 0.838 in swap-32.
+
+**Markers and limits are enums.** esbuild inlines them, a module constant it
+does not. Read below why that matters.
+
+**A validation leaves NEW out by a mask.** `s.ver === (e.ver & Seen.Version)`
+instead of a call that also knew the markers: they equal no version anyway.
+two-causes@1024 1.034 to 0.998.
+
+**The host loads the ring's registers once.** `queue`, `head` and `size` are
+module variables, and V8 never merges two loads of one. effects-1000 0.968 to
+0.920.
+
+**Bindings that nothing assigns are constants in the bundle.** esbuild turns
+every `const`, class and function at the top of a bundle into `var`. V8 12.4
+folds a constant binding and does not fold a variable: each use loads it, and
+each call compares the callee before the body that has been inlined, about three
+instructions. `scripts/bundle.mjs` joins the modules, turns the bindings back
+where nothing assigns or needs them earlier, and minifies then. two-causes@1024
+0.999 to 0.853, form-autofill 0.992 to 0.874, chain-cutoff-100 0.971 to 0.905,
+stable-1 0.927 to 0.859. An application that bundles Quant with esbuild again
+gets variables again, which is what every user of 1.5.1 has.
+
+**INDEXED is a flag.** The end of a run asked `last.from.witness === last`: two
+dependent loads. LOG 43 removed the flag because the fact can be recovered. New
+premise: `exec` tests one mask anyway for a node disposed in its run and for
+tentative edges, and the flag costs one bit of it. stable-1 0.859 to 0.810,
+effect.rerun-1 0.924 to 0.897.
+
+**A failed run's marks hold.** Marked edges stand together at the end of the
+list, so a marking walk ends at the first one it meets. A reader of n sources
+that fails early in every attempt pays for what it reads; it paid for n
+(`mark-again`). Growth, not a constant.
+
+**A write has one branch for computeds.** The same stores in the same cases, 42
+bytes of bytecode less: with constant bindings `write` and `mark` were over their
+budget of 560, and were 530 then (540 with D1's repair, below).
+
+### Rejected
+
+| what | why |
+|---|---|
+| the first source is looked at before `verify` (`exp/1.6-first-source`) | validate-wide@64 1.092 of the time in nine rounds of nine |
+| all settled sources in front are, in a loop of its own (`-walk`) | validate-wide 1.066 to 1.155 in nine rounds of nine; `advance` answers already where it helps |
+| the climb compares the node at hand (`-climb2`) | one load less in the source, 1.037 of the instructions in chain-cutoff-100 and 1.030 in diamonds-256; ACCESS-AUDIT.md has the same result |
+| the top of the work stack in a local (`-top`, `-verify-top`) | nothing in `mark`; in `verify` it is spilled (513 stack loads instead of 211 in chain-cutoff-100), and with constants the counts go both ways: chain-cutoff-100 0.904 with it and 0.934 without, through-computed 0.903 and 0.882, diamond.8x8 0.836 and 0.820 |
+| `Object.is` named in `exec` (`-object-is`) | medians of the time 0.996 to 1.000; constant bindings fold `compare` now |
+| a bit for each phase, so that a read needs no comparison (`-one-hot`), and a store without one (`-one-hot-store`) | stable-64 1.072 and 1.246 against 1.5.1: the usual read still pays for births |
+| a class for `Node` (`-node`) | no count moves |
+| two flags on one bit | saves bytes of bytecode, no instruction |
+
+### What the kernel without versions has found, and where it stands here
+
+| finding | here |
+|---|---|
+| the constructor of an edge | taken |
+| `from` is known on the hit path (R5, R5b) | taken: the source comes from its edge |
+| the usual read makes no call (E3, E3b, E3c) | was so |
+| no store where nothing changes (E3b) | rejected here: the first form of births did that, and loading and testing cost more than the store (stable-64 1.073) |
+| one question at the end of a run (S7) | taken: the mask `After` |
+| a watcher that only signals have woken runs without a check (S1) | was so (WOKEN); repaired after a failed run |
+| one comparison instead of a wide mask (S4) | does not apply: the pull mask fits into a byte |
+| a run after a failed one walks through nothing (S2) | taken: `fail` and the marks |
+| a failed run that has read everything walks its list once | does not apply: there is one walk, over what was read |
+| a read out of order fits into one function's budget (S2, R5b) | was so; its budget of 880 is tested (729 at most) |
+| a source without readers needs no lookup, in any order | was so (`miss`) |
+| the way back up of a validation is in the nodes (S6) | does not apply: `witness` holds the cause, and the stack holds one edge a level |
+| one validation loop down and up (S6r) | was so (`verify`) |
+| one cause: no walk, no look for a next one (E1, E4, S3) | was so: the certificate and `advance` |
+| a cause that has settled needs no walk (S6r) | rejected here: `walk`, `first-source` |
+| a first source that has changed needs no walk (P1) | does not apply: a changed source ends the walk at that edge |
+| a few causes are put in order by hand (N1) | does not apply: no list of causes |
+| a count at the source and on the edge (E2b) | this kernel is that variant |
+| a flag at the source (E2a) | rejected there, and nothing here asks for it |
+| places on demand, shut edges, news on the edge | belong to the other construction |
+| the rules of D7 and F3 for a failure | a contract decision, not taken |
+| a delivery that never ended | does not apply: a read here moves the cursor last |
+| counting instructions, the verdict on every row, factorial runs | taken: the tools |
+
+### Result
+
+Against 1.5.1, nine paired rounds on Node 22 (CI run 52159957699), each version
+bundled as its release is:
+
+| suite | rows | median | geometric mean | over 3 % faster in every round |
+|---|---:|---:|---:|---:|
+| scenarios | 18 | 0.858 | 0.845 | 14 |
+| mechanisms | 26 | 0.874 | 0.844 | 21 |
+| scaling | 20 | 0.876 | 0.914 | 12 |
+| applications and causal axes | 27 | 0.889 | 0.878 | 15 |
+
+No row is a regression or a likely one there. Two were unclear, frontier-one@4096
+(0.79 to 2.17) and form-autofill (0.84 to 1.31), and were measured again with the
+rows of earlier steps (CI run 52161002979). form-autofill is 0.892 and still
+spread, 0.78 to 1.38. The rest is at parity or faster, except one row.
+
+**One row is slower: frontier-one@4096.** With both runs, 15 rounds of 18 are
+more than 3 % slower, which is a confirmed regression by the rule. It executes
+0.93 of the instructions of 1.5.1. With the constructor alone, and the objects of
+1.5.1 in their old sizes, the row was 0.832 in nine rounds of nine, so it came
+with the smaller node and edge. Its neighbours say that it is not growth
+(CI runs 52162658272 and 52162662277, against 1.5.1):
+
+| readers | 2048 | 3072 | 3584 | 4096 | 4608 | 5120 | 6144 | 8192 | 12288 | 16384 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| time | 0.855 | 0.932 | 0.959 | 1.142 | 0.867 | 0.876 | 0.907 | 1.042 | 0.869 | 0.909 |
+
+| sources of a reader, 4096 readers | 12 | 14 | 15 | 17 | 18 | 20 | 24 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| time | 0.820 | 0.845 | 0.849 | 0.843 | 0.817 | 0.794 | 0.810 |
+
+Only 4096 readers of 16 sources are slower in every round; 8192 is unclear. On one
+kind of processor the row is either faster than 1.5.1 or twice as slow, and a
+process keeps what it got. That points to where the objects land in the caches.
+No counter of cache misses has confirmed it. Nothing in the kernel is changed for
+it: a size chosen for this row would move the coincidence to another one.
+
+Memory (CI run 52160602953): a signal 96 bytes instead of 104, a computed 152
+instead of 160, a relation 80 instead of 88. A run in order and a run in another
+order allocate nothing, as before. The bundle is 3,168 bytes gzipped against
+2,975: P4 after a failed run, and `const` where `var` could be joined.
+
+**Left for later.** An indexed run can mark its place on the work stack itself, so
+that `exec` need not keep it while the body runs (`exp/1.6-frame2`): 0 to 2.5 %
+fewer instructions, in no row more. It has not been timed.
+
+**Flags after this.** Bits 0 to 7 are what a pull, a mark or a delivery tests, so
+their masks stay within a byte. FELL is 8. BARE, GONE and INDEXED, 9 to 11, are
+the mask `After` and exist only for the end of a run. CHECKING shares WOKEN's bit
+and UNCERTIFIED shares AUTO's, because no node is both a watcher and a computed.
+
+### D1's repair in this kernel
+
+A computed validates its sources in read order, also when a signal it has read
+was written ("D1: a write waits its turn"). The repair is the one of `main`; no
+field and no bit came with it.
+
+- *Budget.* With its cases for computeds, `write` and `mark` were 563 bytes of
+  bytecode together, three over what V8 inlines into the caller of `set`. The two
+  cases of a watcher in `write` became one store and one call: a running watcher
+  that is STALE already is announced again, which `mark` has always done and the
+  host deduplicates by contract. 540 now.
+- *Price.* None that can be measured: nine rounds against the branch without it
+  have medians 0.997, 1.001, 0.997 and 1.005 (CI run 52166110678), and none of the
+  unclear rows was slower when measured again (52167256567).
+
+### Tentative edges on the work stack
+
+**Question.** Births without generations kept the tentative edges of a failed node
+in an array, found through a WeakMap. That was right, but it is a second
+structure beside the graph: 82 bytes for a failed computed, 11 for each of its
+relations, and work for the collector. Can the graph itself say it?
+
+**Now.** At rest the edges say it: a tentative one is tagged `TENTATIVE` in `ver`,
+the last one in read order `LAST_TENTATIVE`. A read stores its version over the
+tag, so a run after a failure first puts the tagged edges on the work stack the
+kernel has anyway, and its end takes them off again. A node that has not failed
+pays for one more bit in the mask that `exec` tests. No field was added.
+
+**Why it is bounded.** The walk that finds them ends at the last one, and the last
+failed run has read everything up to there. So each walk is paid for by the reads
+of the failure before it. One new source among 32,768 committed ones, read alone,
+costs five visits a retry; read last, behind all the others, 32,768, which is
+what that run has read. A failure visits at most three edges for each read.
+
+**Four properties**, each with tests in `test/structural/held-edges.test.ts`:
+
+1. Nothing is retained: after a success, a failure that reads none of them, and a
+   disposal within the run or between two runs, the sources are collected, and
+   every slot of the stack is null.
+2. Runs do not mix: generated programs of two to four nested readers that fail,
+   catch and succeed agree with a model of every reader's relations.
+3. The walk is paid for, as above, in counters.
+4. The capacity goes back after every wide failure, also when one ends inside
+   another.
+
+**Memory** (bytes; CI run 52170554864):
+
+| | 1.5.1 | with the map | now |
+|---|---:|---:|---:|
+| a failed computed with its one relation | 248 | 314 | 232 |
+| a relation of a wide reader that failed | 88.4 | 90.9 | 80.2 |
+| allocated: a failed run finds a new source | 193 | 337 | 185 |
+| allocated: a failure with 64 new sources, then a success | 2,882 | 3,282 | 2,625 |
+| allocated: a failed run reads 4,096 new sources again | 277 | 277 | 127,872 |
+| left after 20,000 failures with a new source each | 16,776 | 17,312 | 23,080 |
+| left after 200,000 | 13,664 | 14,688 | 20,288 |
+
+A graph in which nothing has failed weighs what it did. The fifth line is the
+stack itself: a run that holds more than 512 edges grows it, and gives it back at
+its end, so 31 bytes an edge become garbage in every such run. It is bounded by
+what the run before has read, and nothing of it stays. The last two lines do not
+grow with the number of failures.
+
+**Time of normal execution.** D1's repair and this step together,
+against `release/1.6.0` as it was with the map (CI run 52170265290): a read costs
+nothing more, in order or not, and no row has a load more a read, a write or a
+run. A run costs three instructions more, a write to a signal with readers two,
+a delivered effect four and a store. Rows of nothing but short runs show it:
+stable-1 takes 0.818 of the instructions of 1.5.1 instead of 0.810, diamond-1000
+0.791 instead of 0.780, fan-out.effects-1000 0.894 instead of 0.879. In time it
+does not show. Nine paired rounds against that
+branch (CI run 52170557778) have medians 1.003, 1.002, 1.002 and 1.007 and no
+regression.
+Ten rows were unclear and were measured again with another seed (52172898112):
+eight are at parity or faster, and track.swap-1 and effect.frontier-256-cutoff are
+slower in 10 rounds of 18, which confirms nothing; both execute the instructions
+they did. Against 1.5.1 the medians are 0.879, 0.894, 0.847 and 0.886
+(CI run 52167645722), with the one slower row that was known, frontier-one@4096: 1.091 when measured
+again (52170551428), and 0.952 against the branch, so it is not from here.
+
+**Time of repeated failures.** Slower than 1.5.1, which compared generations and
+kept no account of births, and this is the price of the smaller graph. Against
+1.5.1 (CI run 52170551428):
+
+| every retry reads | N = 16 | 256 | 4,096 | 32,768 |
+|---|---:|---:|---:|---:|
+| the N sources of the last success | 1.04 | 1.17 | 1.34 | |
+| N new ones | 1.14 | 1.79 | 2.71 (24 to 66 us) | |
+| the N of the last success and a new one | 1.05 | 1.37 | 1.99 | 1.58 |
+| other N new ones than the retry before | 1.13 | 1.21 | 1.22 | |
+| one source, the last success N | 1.03 | 0.54 | 0.097 | 0.011 (88 to 1 us) |
+
+The first four grow in proportion to what a retry reads, as in 1.5.1. The last one
+grew with a list the retry never reads, and no longer does.
+
+**Rejected: edges held in rows** (`f358f88`). While a run reads in the order of its
+list, the first and the last edge of every group of neighbours say it all; the
+first read out of order writes the rest out one by one. A wide failure repeated in
+the same order kept two slots instead of 4,096 and made no garbage. In time it
+won little: 4,096 new sources took 2.67 of the time of 1.5.1 (CI run 52168879804),
+and with one slot an edge 2.71 and 3.24 on two other runners. It cost a flag, a
+second walk and a rule for the first read out of order, in a path nobody lives
+on. One permutation ends the row for everything behind it, so the gain is
+gone in the case where orders change. Nothing is wrong without it.
+
+**Policy.** Exceptional paths must be right and free of pathological complexity,
+but they do not dictate the design of the hot path (ARCHITECTURE.md, "Exceptional
+paths"). The rows `retry-*` are shown with their absolute cost and have no
+threshold; the counters of property 3 hold the growth.
+
+### 1.6.0 against 1.5.1, Noesis, Reflex and alien-signals (2026-12-27)
+
+The code is `d3d6010`; the release commit changes the version and a check of the
+site. Two full runs on Node 22, nine rounds each, four runtimes next to each other
+on one runner: 52174148103 with 1.5.1 (seed 101) and 52174151397 with Noesis at
+`56ea322` (seed 202). Reflex is the frozen `bf71877`, alien-signals 3.2.1; both were
+in each run, so they have 18 rounds. Every ratio is 1.6.0 over the other within one
+round, below 1 is faster, and the verdicts are those of `bench/protocol.mjs`.
+Every row was verified on all runtimes before it was timed: the same values and the
+same number of callback runs.
+
+| 1.6.0 against | suite | rows | median | geometric mean | faster in every round | slower in every round |
+|---|---|---:|---:|---:|---:|---:|
+| 1.5.1 | graph shapes | 18 | 0.812 | 0.833 | 16 | 0 |
+| 1.5.1 | one mechanism at a time | 26 | 0.882 | 0.857 | 21 | 0 |
+| 1.5.1 | growth, N = 16 to 4,096 | 100 | 0.855 | 0.856 | 71 | 0 |
+| 1.5.1 | applications and causal axes | 27 | 0.886 | 0.876 | 15 | 0 |
+| **1.5.1** | all | 171 | **0.858** | 0.857 | 123 | 0 |
+| Noesis | graph shapes | 18 | 0.813 | 0.818 | 15 | 0 |
+| Noesis | one mechanism at a time | 26 | 0.862 | 0.934 | 19 | 2 |
+| Noesis | growth, N = 16 to 4,096 | 100 | 0.852 | 1.097 | 62 | 14 |
+| Noesis | applications and causal axes | 27 | 0.920 | 1.482 | 11 | 5 |
+| **Noesis** | all | 171 | **0.859** | 1.088 | 107 | 21 |
+| Reflex | graph shapes | 18 | 0.733 | 0.687 | 16 | 0 |
+| Reflex | one mechanism at a time | 26 | 0.693 | 0.617 | 22 | 0 |
+| Reflex | growth, N = 16 to 4,096 | 100 | 0.753 | 0.539 | 69 | 0 |
+| Reflex | applications and causal axes | 27 | 0.919 | 0.536 | 12 | 0 |
+| **Reflex** | all | 171 | **0.752** | 0.564 | 119 | 0 |
+| alien-signals | graph shapes | 18 | 0.391 | 0.334 | 16 | 1 |
+| alien-signals | one mechanism at a time | 26 | 0.765 | 0.654 | 20 | 1 |
+| alien-signals | growth, N = 16 to 4,096 | 100 | 0.567 | 0.370 | 79 | 0 |
+| alien-signals | applications and causal axes | 27 | 0.701 | 0.441 | 15 | 0 |
+| **alien-signals** | all | 171 | **0.619** | 0.410 | 130 | 2 |
+
+A geometric mean over rows says how these rows went, not how an application will:
+the suites hold families that differ by growth, and one of them can move it alone.
+
+**Where 1.6.0 is slower.** Rows that are slower in at least 7 rounds of 9:
+
+- *1.5.1:* one of 171, frontier-one@4096, 1.148 here. It is the row described above;
+  no other size of the family is slower.
+- *Noesis:* 21, and they are no constants. One write reaches a few sources out of
+  many, or many readers of which one is asked, and nothing changes in the end.
+  frontier-one is 1.2 at 16 readers, 24 at 256 and 370 at 4,096 (58 ns against 21 us):
+  Noesis does not grow there, 1.6.0 does. two-causes 1.4 at 64 and 77 at 4,096,
+  cutoff-k2 77, join-w2 80, frontier-256-cutoff 15, form-autofill 4.6. Where all
+  readers are asked (`frontier`) it is 1.14 to 1.30. This is the causal frontier with
+  its places and shut edges, another construction with contract decisions of its
+  own, and it was left out of 1.x on purpose. It also makes the geometric mean 1.088
+  while the median is 0.859: the ordinary paths of 1.6.0 are the faster ones.
+- *Reflex:* none in all 18 rounds. Likely ones: two-causes@1024 1.312 and @256 1.056,
+  diamonds@1024 1.102, topo.diamonds-256 1.092, frontier-narrow@4096 1.050 and @256
+  1.043. All of them have two causes at a join, or one source and nothing to skip.
+- *alien-signals:* lifecycle.mount-100 1.152 and lifecycle.computed-create 1.084 in all
+  18 rounds; likely ones: read.signal 1.118, frontier-one 1.13 to 1.27 from 256 readers
+  on, mount-dispose@256 1.049. Making nodes and an untracked read are what
+  alien-signals does cheaper.
+
+**Memory** (bytes; CI run 52174158135):
+
+| | 1.6.0 | 1.5.1 | Noesis | Reflex | alien |
+|---|---:|---:|---:|---:|---:|
+| a signal | 96 | 104 | 104 | 96 | 120 |
+| a computed that has read nothing | 152 | 160 | 160 | 152 | 192 |
+| a computed with its one relation | 232 | 248 | 240 | 232 | 272 |
+| a relation of a wide reader | 80.2 | 88.4 | 80.6 | 80.3 | 80.3 |
+| allocated: 64 reads in another order | 9 | 9 | 9 | 9 | 4,910 |
+| allocated: an effect runs again | 9 | 9 | 9 | 161 | 9 |
+| allocated: a cut-off chain of 100 | 9 | 9 | 9 | 9 | 4,009 |
+
+**Repeated failures against Noesis** (CI run 52174154969, not judged): 23 rows of
+26 are between 0.79 and 1.10. The others read what only failed runs have read, which
+1.6.0 holds in a slot an edge: retry-new 1.16 at 256 and 1.49 at 4,096, retry-one-new
+1.19 at 4,096.
+
+## A read and a write leave room (2026-12-28)
+
+**Found in Stellune's production build.** On some fresh pages `read()` of a signal
+takes two to three times as long for as long as the page lives: 0.82 against 2.65 ns
+on a Xeon, 2.12 against 4.47 ns on ARM. 1.5.1 and 1.6.0 both do it.
+
+**Cause.** V8 inlines a call only while
+
+    (bytecode of the callee + bytecode its own optimized code has inlined) x 1.2
+      + what the caller has inlined already  <=  920
+
+(`JSInliningHeuristic::Finalize`; V8 16.0 applies the same rule in the Maglev
+inliner). What `read` has inlined depends on what the application has done before
+`read` itself was optimized. If it has linked, moved and brought computeds up to
+date, that is `pull`, `miss`, `attach` and the run, and every function compiled later
+calls `read`. Nothing undoes it. An empty caller has room for 766 bytes.
+
+A suite that runs one workload in a process of its own does not show this: the kernel
+has done nothing else there, and V8 has inlined what this workload needs. So the
+question became a count. `bench/tools/fresh.mjs` starts 120 processes a build. Each is
+a small application that mounts, reorders, batches and disposes in an order of its own,
+and then runs loops nothing has called before. A process is slow in a loop if its
+median is above 1.35 times the fast ones (`benchmark.yml`, input `fresh`).
+
+**Slow processes of 720** (CI run 52315335278: x64 and ARM, Node 22, 24 and 26; in
+brackets the fewest and the most of 120 on one machine) and the mean time of all
+processes over that of 1.6.0:
+
+| | 1.5.1 | 1.6.0 | now | 1.5.1 / 1.6.0 | now / 1.6.0 |
+|---|---:|---:|---:|---:|---:|
+| `read` in a loop | 183 (17-46) | 314 (20-112) | 2 (0-2) | 0.863 | **0.617** |
+| four `read`s in a loop | 316 (49-56) | 629 (97-120) | 1 (0-1) | 0.666 | **0.313** |
+| `readSignal` | 1 | 0 | 0 | 1.004 | 0.984 |
+| `set` without readers | 712 (117-120) | 712 (117-120) | 4 (0-3) | 1.031 | **0.544** |
+| `read` and `set` | 497 (33-120) | 572 (49-120) | 18 (0-18) | 0.928 | **0.512** |
+| `read` runs a computed | 128 (3-39) | 78 (1-27) | 15 (0-8) | 1.017 | 0.986 |
+| reads in another order | 392 (24-115) | 59 (0-32) | 2 (0-1) | 1.222 | 0.994 |
+| `set` runs an effect | 11 | 2 | 1 | 1.064 | 0.903 |
+| a computed made and read | 62 (3-23) | 8 (0-4) | 11 (0-9) | 1.093 | 1.004 |
+| an effect made and disposed | 11 | 2 | 4 | 1.098 | 1.047 |
+
+The 18 are all on one machine, a Xeon 8573C, where `set` has two speeds, 3.2 and
+4.1 ns. It is not what V8 compiled: with 160 processes on the same model, the same
+optimized code, equal but for its addresses, ran at both speeds (run 52316615850). The
+other five machines have none.
+
+**Sizes** (own bytecode + the most that was inlined, 24 processes a machine; Node 22
+and 24, then 26; room for 766):
+
+| | 1.5.1 | 1.6.0 | now |
+|---|---:|---:|---:|
+| `read` | 171 + 907, 174 + 867 | 181 + 859, 184 + 903 | 116 + 0, 119 + 0 |
+| `readSignal` | 149 + 0, 151 + 0 | 157 + 0, 159 + 0 | 92 + 0, 94 + 0 |
+| `set` | 37 + 890, 39 + 903 | 41 + 895, 43 + 901 | 44 + 375, 46 + 388 |
+
+One function has room for six reads. A second `set` in one function is still a call.
+
+**Change.** V8 never inlines a function of more than 460 bytes. What is rare in a read
+and in a write is now four functions, each larger than that on purpose, and each one
+call:
+
+- `miss`, a read out of order (`near`, `skip`, `lookup`, `settle` and `alien` are part
+  of it),
+- `pull`, the demand of a computed that is not settled (with `verify` and `advance`),
+- `mark`, what is below a written signal, with the direct readers left to tell,
+- `drain`, the delivery (with `start`, `run`, `deliver` and `shrink`).
+
+`write` tells the readers that pass nothing on, watchers and computeds without
+readers, and hands the list to `mark` at the first other one. `check` runs a dirty
+source itself: a delivery has paid for a call already. No answer, no order and no
+counter changes. `miss` returns the source's value, though its caller has the source:
+a value that is used after a call in a loop is written to the stack on every
+iteration, hit or not, which cost a read about one cycle on three x64 machines. The bundle is
+3,317 bytes gzip, 1.6.0 is 3,199.
+
+**In Stellune's pages** (production build in Chrome, 240 fresh pages a version on
+eight machines, x64 and ARM; Stellune's CI run 52320667279): a signal read outside a
+computation is slow in 18 pages with 1.6.0 and in none now, a signal written without
+readers in 30 and in none. Medians, now over 1.6.0: read 0.80-1.00, write 0.51-1.00,
+100 effects woken 0.84-0.93, one of 64 under a sum 0.88-0.98, an effect with a memo
+and a cleanup made and released 1.05-1.08. The form before its last change, one load
+in a marked pass, had 15 and 2 slow pages for the read, 119 and 1 for the write (run
+52314187262).
+
+**The suite** (91 rows on Node 22, nine rounds, against 1.6.0; runs 52313722454, of
+the form before its last change, and 52315621549): median 1.001 and 1.004, geometric mean 1.002 and 1.013. It is level as a
+whole and not in every row. Both runs agree on these:
+
+| slower | | faster | |
+|---|---:|---|---:|
+| reorder.reverse-8 | 1.29 | lifecycle.mount-100 | 0.79 |
+| long-reorder.256 | 1.16 | track.duplicate-64 | 0.79 |
+| pull.diamond-1000 | 1.15 | track.stable-1 | 0.88 |
+| replace-half.256 | 1.14 | effect.rerun-1 | 0.89 |
+| shared-chaotic.64x32 | 1.12 | topo.form-typing | 0.89 |
+| topo.sheet-absorbed, viewport-resize | 1.10 | track.swap-1 | 0.90 |
+| lifecycle.computed-create | 1.10 | effect.frontier-256-dirty | 0.92 |
+| topo.clock-frame | 1.08 | batch.writes-32 | 0.93 |
+| track.replace-all-256 | 1.07 | track.link-shared-1 | 0.94 |
+| settled-cause, link-fanout-256 | 1.06 | batch.coalesce-64, theme-toggle | 0.96 |
+
+The slower ones read out of order, or ask for computeds that are not settled. Each such
+read or demand is one call, about 40 instructions. In a process that runs nothing
+else V8 had inlined it; in a process that has done other things it was a call before
+as well, and there these cases are level (0.994, 0.986 and 1.004 above).
+
+Against 1.5.1 (run 52317367080) the median is 0.887 and the geometric mean 0.876; over
+the same 91 rows 1.6.0 had 0.871 and 0.865. Every row of the left column is still
+faster than 1.5.1, 0.85 to 0.99. Three rows of 91 are above 1.01:
+topo.form-autofill 1.07, two-causes@1024 1.06 and frontier-one@4096 1.91. The last one
+has rounds from 0.79 to 2.28 here and from 0.37 to 2.62 against 1.6.0, so the three
+were timed again with four builds next to each other, 16 rounds on three machines (run
+52320698226). The new code is there twice, for the noise:
+
+| over 1.5.1 | 1.6.0 | now | now, again |
+|---|---:|---:|---:|
+| frontier-one@4096 | 1.11, 1.11, 1.11 | 1.18, 1.14, 1.16 | 1.11, 1.16, 1.12 |
+| topo.form-autofill | 1.00, 0.93, 0.94 | 0.94, 0.96, 0.96 | 1.02, 0.94, 1.00 |
+| two-causes@1024 | 0.84, 0.94, 0.80 | 0.86, 0.97, 0.85 | 0.84, 0.92, 0.79 |
+
+frontier-one@4096 is what it was in 1.6.0 or a few percent more, and the other two are
+no slower than 1.5.1.
+
+**Rejected.**
+
+- *`miss` stays inlinable, its search a call* (`exp/1.6-bound-f`). The suite is level
+  (1.001), and `read` then weighs up to 705 bytes, so a function has room for one:
+  four reads stay slow in 52 to 118 processes of 120, and the mean of all loops is
+  0.80 of 1.6.0 where the kept form has 0.74. It is the better one for reads out of
+  order (0.81).
+- *`exec` a call as well.* batch.writes-32 1.37, coalesce-64 1.31, diamond 1.24: a run
+  is what those steps consist of.
+- *`miss` takes the cursor and the last edge as arguments.* They are live across the
+  call then, see above.
+
+**Guard.** `bench/inlining.test.mjs` asks V8 instead of adding up sizes: the four
+functions stay above 470 bytes, and over eight seeds of the application no entry
+weighs more than its share of the room, a sixth for a read. It replaces the budgets of
+`verify`, of `write` with `mark`, and of a read out of order. One mutant that survived
+before, `queued-in-deliver`, is killed by a new test of the delivery;
+`research/mutants.json` is from run 52314572503.

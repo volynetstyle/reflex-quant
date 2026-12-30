@@ -1,4 +1,4 @@
-import { Flag } from "../../src/graph";
+import { Flag, Seen } from "../../src/graph";
 // Structural checks over the quant graph. Failures throw plain Errors with
 // indices and counts only: never hand a node or edge to an assertion library
 // (inspecting one walks the whole cyclic graph).
@@ -33,6 +33,14 @@ export function indexAfter(c: Node, s: Node): Edge {
   throw new Error("indexAfter requires an accepted source read");
 }
 
+/** Which relations of `n` only failed runs have read, in read order. */
+export function tentative(n: Node): boolean[] {
+  const out: boolean[] = [];
+  for (let e = n.firstDep; e !== null; e = e.nextDep)
+    out.push(e.ver <= Seen.Tentative);
+  return out;
+}
+
 export function subs(n: Node): Node[] {
   const out: Node[] = [];
   for (let e = n.firstSub; e !== null; e = e.nextSub) out.push(e.to);
@@ -63,7 +71,9 @@ export function edgeCount(nodes: readonly Node[]): number {
  * - freshness: a live node that is neither STALE nor DIRTY has only clean
  *   sources, and every relation carries its source's current version, so a
  *   read at rest cannot return a value its sources have moved past (P3).
- *   It holds for a program that keeps the preconditions (C1, SPEC).
+ *   It holds for a program that keeps the preconditions (C1, SPEC);
+ * - a node is BARE if it has a tentative relation, and only after a failure;
+ *   the last such relation in read order, and no other, says that it is.
  */
 export function checkGraph(nodes: readonly Node[], label = "graph"): void {
   const all = new Set<Node>();
@@ -124,6 +134,28 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       n.firstSub === null || n.firstSub.prevSub === prev,
       `${label}: first subscriber of ${id(n)} does not point at its last one`,
     );
+    check(
+      tentative(n).some((is) => is) === ((n.flags & Flag.Bare) !== 0),
+      `${label}: BARE of node ${id(n)} disagrees with its tentative relations`,
+    );
+    const tags: number[] = [];
+    for (let e = n.firstDep; e !== null; e = e.nextDep)
+      if (e.ver <= Seen.Tentative) tags.push(e.ver);
+    check(
+      tags.every(
+        (tag, i) =>
+          (tag === Seen.LastTentative) === (i === tags.length - 1),
+      ),
+      `${label}: the tags of node ${id(n)} do not end at its last tentative relation`,
+    );
+    check(
+      (n.flags & (Flag.Busy | Flag.Indexed)) !== Flag.Indexed,
+      `${label}: node ${id(n)} is INDEXED outside a run`,
+    );
+    check(
+      (n.flags & Flag.Bare) === 0 || (n.flags & Flag.Fell) !== 0,
+      `${label}: node ${id(n)} has a tentative relation after a success`,
+    );
     if (n.fn !== null && (n.flags & Flag.Pending) === 0) {
       for (let e = n.firstDep; e !== null; e = e.nextDep) {
         const f = e.from.flags;
@@ -132,7 +164,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
           `${label}: clean node ${id(n)} has an invalidated source ${id(e.from)}`,
         );
         check(
-          e.ver === e.from.ver,
+          (e.ver & Seen.Version) === e.from.ver,
           `${label}: clean node ${id(n)} holds a stale version of source ${id(e.from)}`,
         );
       }

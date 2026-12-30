@@ -19,4 +19,9 @@ export const stats = {
   runs: 0,
   marks: 0,
   checks: 0,
+  /**
+   * Edges a failure makes the kernel look at: those of its run, when it ends and
+   * when the next run starts, and those of earlier failures.
+   */
+  pruned: 0,
 };

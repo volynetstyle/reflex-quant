@@ -1,7 +1,7 @@
 // What happens to one consumer's dependency list when it reads its sources in a new order.
 // Two models, both checked against the real, instrumented libraries by scripts/validate-reorder.mjs:
 //
-//   quant  The kernel's tracking tiers (src/kernel.ts, `read`, `miss`, `near`; LOG 47) for one
+//   quant  The kernel's tracking tiers (src/kernel.ts, `read`, `miss`; LOG 47) for one
 //          consumer whose sources nobody else reads. The list is kept in read order; the cursor
 //          stands after the relations this pass has read. A read is, in this order:
 //            hit     the relation under the cursor;

@@ -11,7 +11,7 @@ import Snippet from "../components/Snippet.astro";
 import TrackingLab from "../components/TrackingLab.astro";
 import EvidenceLinks from "../components/EvidenceLinks.astro";
 import { BLOB, REPO, href } from "../site";
-import { reorders, x } from "../bench";
+import { atLargest, reorders, x } from "../bench";
 import "../styles/tracking.css";
 
 const CHAT = `
@@ -29,8 +29,8 @@ set(unread, 4);    // nothing runs
 set(muted, false); // 4 new`;
 
 const PROOFS = `
-// "this run is indexed": the cursor's source points back at the cursor
-cursor !== null && cursor.from.witness === cursor
+// "this run is indexed": a bit on the node
+(c.flags & INDEXED) !== 0
 // "this run is marked": its unread edges form one contiguous suffix
 next !== null && next.ver === UNREAD`;
 
@@ -60,7 +60,7 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   <p>Most signals libraries can do the trick above. They differ in what it costs to keep the connections right. Take a leaderboard, which reads its scores from first place to last. One player moves up, and the same scores are now read in a new order. Nothing was added and nothing was removed.</p>
   <Standings />
   <p>alien-signals, one of the fastest signals libraries, reuses a connection only when it is the next one in line. Once the order shifts, it throws connections away and creates them again. Quant finds the connection it already has and moves it.</p>
-  <p>The result on the page is the same. The difference is work: every rebuilt connection is an object to create now and to clean up later. With 256 players, one move took Quant 1.4 µs and alien-signals 6.1 µs in Chrome on our desktop. The button above measures it on yours.</p>
+  <p>The result on the page is the same. The difference is work: every rebuilt connection is an object to create now and to clean up later. With 256 players, one move took Quant 1.4 µs and alien-signals 6.1 µs in Chrome on our desktop, measured with version 1.4. The button above measures it on yours.</p>
 
   <h2>When you will notice</h2>
   <p>Connections created per update, when your code reads 256 values:</p>
@@ -151,8 +151,8 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
     <figcaption>C1 read a, b, c; C2 read c, then a. Blue: each consumer's dependency list, in its read order (<code>prevDep</code>/<code>nextDep</code>, <code>firstDep</code>/<code>lastDep</code>). Green: each source's subscriber list, in the order the edges were born (<code>prevSub</code>/<code>nextSub</code>). The dashed back pointer is the one irregularity: the first subscriber's <code>prevSub</code> is the last subscriber, so a new edge is appended in O(1) and the tail is one load from the head.</figcaption>
   </figure>
   <div class="cols">
-    <div class="card"><h3>An edge</h3><code>from</code>, <code>to</code>; <code>ver</code>, the source's version when this run first read it (or a marker: <code>UNREAD</code>, <code>SKIPPED</code>); <code>gen</code>, the consumer's run in which it was born; four list links. Eight fields, nothing else.</div>
-    <div class="card"><h3>A node, for tracking</h3><code>firstDep</code>, <code>lastDep</code>, <code>firstSub</code>; <code>gen</code>, its count of successful runs; <code>witness</code>, one cell that serves as a <em>slot</em> while a run that reads the node is indexed. No set, no map, no array per node.</div>
+    <div class="card"><h3>An edge</h3><code>from</code>, <code>to</code>; <code>ver</code>, the source's version when this run first read it and a low bit that is on if that run made the edge, or a marker (<code>UNREAD</code>, <code>SKIPPED</code>, <code>TENTATIVE</code>); four list links. Seven fields, nothing else.</div>
+    <div class="card"><h3>A node, for tracking</h3><code>firstDep</code>, <code>lastDep</code>, <code>firstSub</code>; <code>witness</code>, one cell that serves as a <em>slot</em> while a run that reads the node is indexed; and two of its flags, <code>INDEXED</code> and <code>BARE</code> (it has tentative edges). No set, no map, no array per node.</div>
   </div>
   </details>
   <details class="deep">
@@ -161,8 +161,8 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   <table class="proofs">
     <tr><th>#</th><th>Proof</th><th>Cost</th><th>Shown in</th></tr>
     <tr class="grp"><td colspan="4">in <code>read</code>: not a miss</td></tr>
-    <tr><td>1</td><td><strong>Hit.</strong> The edge after the cursor is this source's. The cursor moves on.</td><td>1 comparison</td><td set:html={lab("reorder", "Reorders")} /></tr>
-    <tr><td>2</td><td><strong>The cursor's own source</strong> again: a repeat. Nothing moves; the edge keeps the first read's version (P5).</td><td>1 comparison</td><td set:html={lab("versions", "Versions")} /></tr>
+    <tr><td>1</td><td><strong>Hit.</strong> The edge under the cursor, the first one not read yet, is this source's. The cursor moves on.</td><td>1 comparison</td><td set:html={lab("reorder", "Reorders")} /></tr>
+    <tr><td>2</td><td><strong>The source read last</strong>, again: a repeat. Nothing moves; the edge keeps the first read's version (P5).</td><td>1 comparison</td><td set:html={lab("versions", "Versions")} /></tr>
     <tr><td>3</td><td><strong>An empty list</strong>: the first edge of a first run.</td><td>O(1)</td><td set:html={lab("failure", "Failure")} /></tr>
     <tr class="grp"><td colspan="4"><code>miss</code>: the run's mode, then the source's side</td></tr>
     <tr><td>4</td><td><strong>The run is indexed</strong>: the source's slot holds this consumer's edge (move it, or a repeat) or it does not (absent: a new edge, claimed into the slot).</td><td>1 load</td><td set:html={lab("shared", "Shared sources")} /></tr>
@@ -197,20 +197,20 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   </details>
   <details class="deep">
   <summary>Marking and indexing <span>the worst case stays linear</span></summary>
-  <p>A read the scans cannot settle asks the source's subscribers. A matching edge with <code>SKIPPED</code> already proves it is unread and moves directly to the cursor. For other matches, if this consumer's edge is the source's <em>first</em> subscriber, that lookup cost nothing beyond the read itself, and it is likely to be as cheap for the run's other sources. The run then <strong>marks</strong> its unread edges (one walk over the rest of its list, setting <code>ver</code> to <code>UNREAD</code>), and every later out-of-place read is one lookup through the source's subscribers: an unread edge moves to the cursor, a read one is a repeat. In the <a href="#lab" data-lab="shuffle">Shuffle</a> scenario, sixteen sources in a new order cost one mark walk, then hits and moves only.</p>
+  <p>A read the scans cannot settle asks the source's subscribers. A matching edge with <code>SKIPPED</code> already proves it is unread and moves directly to the cursor. For other matches, if this consumer's edge is the source's <em>first</em> subscriber, that lookup cost nothing beyond the read itself, and it is likely to be as cheap for the run's other sources. The run then <strong>marks</strong> its unread edges (one walk over the rest of its list, setting <code>ver</code> to <code>UNREAD</code>; it ends at the first edge that a failed run has left marked), and every later out-of-place read is one lookup through the source's subscribers: an unread edge moves to the cursor, a read one is a repeat. In the <a href="#lab" data-lab="shuffle">Shuffle</a> scenario, sixteen sources in a new order cost one mark walk, then hits and moves only.</p>
   <p>If the edge is deeper, or the source has more than 8 subscribers before it, a subscriber lookup would walk other consumers' edges on every read. The run <strong>indexes</strong> instead: one walk over its own list puts each edge into its source's slot (the <code>witness</code> field), and every later miss in the run is one load. The slot is not a persistent structure. It holds this consumer's edge only while this run is indexed and is cleared when the run ends; a new edge born in an indexed run is claimed into its slot at once.</p>
-  <p>No mode flag says which of the two a run is in. The structure proves it: an indexed run's cursor is in its source's slot, and a marked run's unread edges form one suffix starting right after the cursor.</p>
+  <p>An indexed run has a flag, since it has to give the slots back at its end. A marked run needs none: its unread edges form one suffix that starts at the cursor, so the edge under the cursor answers for the run.</p>
   <Snippet code={PROOFS} />
   <p><strong>Nesting.</strong> A computed read in the middle of a run may run itself, and index the same sources. Its <code>claim</code> finds the outer run's edge in a slot and pushes it onto the kernel's shared work stack before taking the slot; when the inner run ends, <code>unindex</code> clears its own slots and pops the outer cells back. The outer run's next read finds every cell where it left it. Nothing is rebuilt, and the stack is the same one propagation uses, kept between walks. The <a href="#lab" data-lab="nesting">Nesting</a> scenario shows all twelve of an outer run's cells taken and given back. Even a first run can index: once its list holds nine edges, the scan behind the cursor no longer reaches the start of the list, so it cannot prove a new source absent, and a source with more than 8 readers sends the run to its slots.</p>
   </details>
   <details class="deep">
   <summary>The end of a run <span>success, failure, disposal</span></summary>
   <ul id="end" class="fingers">
-    <li><strong>Success.</strong> The unread suffix is cut: each edge leaves its source's subscriber list, and its own links are cleared. A cut edge that kept pointing into live lists would tie old garbage to newer garbage across collections; that is the retention bug the same invariant exposed in Vue 3.6 (<a href="https://github.com/vuejs/core/issues/16176">vuejs/core#16176</a>). The consumer's <code>gen</code> advances, which commits every edge born in the run. The graph holds live edges only (S4).</li>
-    <li><strong>Failure.</strong> Nothing is committed and the node owes a run. Every edge stays: those the attempt read, and those of the last success it did not reach, since they are still real dependencies and must still wake it. Edges born in the failed attempt are tentative (their <code>gen</code> is one ahead): they wake the node, and since they exist only while a run is owed, a watcher's check never pulls through them. A failed attempt drops the tentative edges an earlier one left beyond its cursor, so repeated failures do not pile up (S5).</li>
+    <li><strong>Success.</strong> The unread suffix is cut: each edge leaves its source's subscriber list, and its own links are cleared. A cut edge that kept pointing into live lists would tie old garbage to newer garbage across collections; that is the retention bug the same invariant exposed in Vue 3.6 (<a href="https://github.com/vuejs/core/issues/16176">vuejs/core#16176</a>). Nothing is stored to commit the edges born in the run: they already hold what they saw. The graph holds live edges only (S4).</li>
+    <li><strong>Failure.</strong> Nothing is committed and the node owes a run. Every edge of the last success stays, read or not, since it is still a real dependency and must still wake the node. The edges born in the failed attempt stay too, but they are tentative: the low bit of <code>ver</code> finds them, and their <code>ver</code> becomes a tag. They wake the node, and a watcher's check never pulls through them. The next run puts them on the work stack before it reads anything. If it fails as well, it drops those it has not read, so repeated failures do not pile up (S5); if it succeeds, the ones it read are ordinary edges.</li>
     <li><strong>Disposal</strong> cuts every edge. A computed disposed during its own run keeps its list until that run ends.</li>
     <li><strong>Untracked reads</strong> (<code>peek</code>, <code>untracked</code>, the function passed to <code>update</code>) bring the value up to date and record nothing.</li>
-    <li><strong>Generations wrap</strong> at 2<sup>30</sup>. Twice a cycle a successful run restamps its edges with its own generation, so no committed edge can ever look tentative.</li>
+    <li><strong>Versions wrap</strong> after 2<sup>29</sup> changes of one source. At that moment every edge to it gets a <code>ver</code> that equals no version, so an old observation can never pass for a new one.</li>
   </ul>
   </details>
   <details class="deep">
@@ -232,7 +232,7 @@ const lab = (id: string, text: string) => `<a href="#lab" data-lab="${id}">${tex
   </details>
   <details class="deep">
   <summary>What it costs <span>against alien-signals and Reflex</span></summary>
-  <p>Against a runtime that relinks on every out-of-place read, moving is a large win: Quant takes {reorders("alien")} of alien-signals' time on the reorder scenarios. Against Reflex, whose tracking is specialized for permutations, it depends on the permutation: a rotation, two out-of-place reads per run, takes Quant {x("reorder.rotate-256", "reflex")} of Reflex's time, while a reversal and a uniform random permutation take {x("reorder.reverse-8", "reflex")} and {x("long-reorder.256", "reflex")}. The general machinery is cheaper to state and to check; it is not the fastest possible answer to a pure permutation. Numbers and method: <a href={href("/benchmarks/")}>benchmarks</a>. The rest of the runtime, propagation and validation: <a href={href("/reactive-runtime-anatomy/")}>anatomy</a>. The tracking code itself is <code>read</code> and everything from <code>index</code> to <code>take</code> in <a href={`${REPO}/blob/main/src/kernel.ts`}>src/kernel.ts</a>.</p>
+  <p>Against a runtime that relinks on every out-of-place read, moving is a large win: Quant takes {reorders("alien")} of alien-signals' time on the reorder scenarios. Against Reflex, whose tracking is specialized for permutations, it depends on the permutation: a rotation, two out-of-place reads per run, takes Quant {x("reorder.rotate-256", "reflex")} of Reflex's time, a reversal of 8 {x("reorder.reverse-8", "reflex")}, a uniform random permutation of 256 {x("long-reorder.256", "reflex")}, and a shuffle of 4,096 {atLargest("shuffle", "reflex")}. The general machinery is cheaper to state and to check; it is not the fastest possible answer to a pure permutation. Numbers and method: <a href={href("/benchmarks/")}>benchmarks</a>. The rest of the runtime, propagation and validation: <a href={href("/reactive-runtime-anatomy/")}>anatomy</a>. The tracking code itself is <code>read</code> and everything from <code>index</code> to <code>take</code> in <a href={`${REPO}/blob/main/src/kernel.ts`}>src/kernel.ts</a>.</p>
   </details>
   <EvidenceLinks items={["source", "contract", "log", "churn", "bench"]} />
 </Base>

@@ -35,9 +35,14 @@ jobs:
         run: node research/mutants.mjs --validate-anchors
       - name: Each validation mutant fails its named witness
         run: node research/mutants.mjs --validation --mode ${{ matrix.mode }}
-  ablation:
+  parts:
+    name: ablation ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,16 +52,46 @@ jobs:
           node-version: "22.23.4"
           cache: npm
       - run: npm ci
-      - run: cp research/mutants.json "$RUNNER_TEMP/mutants.base.json"
       - name: Remove one mechanism at a time
-        run: node research/mutants.mjs
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          echo "NUMBER=${PART%/*}" >> "$GITHUB_ENV"
+          node research/mutants.mjs --part "$PART" --out "mutants-${PART%/*}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants-${{ env.NUMBER }}
+          path: mutants-${{ env.NUMBER }}.json
+  ablation:
+    needs: parts
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutants-*
+          path: parts
+          merge-multiple: true
       - name: No mutant killed before survives or disappears
-        run: node research/ablation-diff.mjs research/mutants.json "$RUNNER_TEMP/mutants.base.json"
+        run: |
+          jq --slurp add parts/mutants-1.json parts/mutants-2.json parts/mutants-3.json parts/mutants-4.json > mutants.json
+          node research/ablation-diff.mjs mutants.json research/mutants.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mutants
-          path: research/mutants.json
+          path: mutants.json
+      - name: Every part has run to its end
+        if: needs.parts.result != 'success'
+        run: exit 1
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 30

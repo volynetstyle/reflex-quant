@@ -12,8 +12,9 @@ import type { Observation, Op, Program } from "../../reference/reflex/test/diffe
 import { RuntimeMachine } from "../../reference/reflex/test/differential/internal/machine/RuntimeMachine";
 import { createNode, read, track, write } from "../../src/kernel";
 import type { Node } from "../../src/graph";
-import { run, stop, watcher } from "../../src/host";
+import { stop, watcher } from "../../src/host";
 import { ContractSpecMachine } from "./contract-spec";
+import { run } from "./deliver";
 
 /** Every node the current quant machine created, for structural checks. */
 export const quantNodes: Node[] = [];

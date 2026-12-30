@@ -2,11 +2,11 @@ import { stats } from "./instrumentation";
 
 // Graph types, constants and intrusive list operations.
 
-// The aliases name different facts but do not brand numbers: counters wrap at
-// MASK and edge versions can carry tracking and expiration markers.
+// The aliases name different facts but do not brand numbers: versions wrap at
+// their mask, and an edge's `ver` can carry a marker instead (`Seen`).
 export type Flags = number;
+/** Even: the low bit belongs to edges (`Seen.New`). */
 export type Version = number;
-export type Generation = number;
 
 /** A computed's or watcher's body; a signal has none. */
 export type NodeFn = (prev: unknown) => unknown;
@@ -29,8 +29,6 @@ export interface Node {
    * ends at null); a backward walk must stop at firstSub, or it loops.
    */
   firstSub: Edge | null;
-  /** Successful runs; edges born since the last one are tentative. */
-  gen: Generation;
   /**
    * An exact edge certificate; its immutable ends tell which.
    * - `witness.from === this` (slot): while a reader indexes, this node's
@@ -44,7 +42,7 @@ export interface Node {
    *   nothing.
    * A slot displaces a cause, never the reverse: the cause is only an
    * optimization. Dropped when the edge is unlinked (`unlinkSub`), so a
-   * cause is always one of this node's dependencies. `advance` relies on
+   * cause is always one of this node's dependencies. `pull` relies on
    * that: a cut cause would keep its authority and send a validation to a
    * former source (T1, D1). The drop also retains nothing (S4).
    * UNCERTIFIED decides whether a live cause is trusted.
@@ -52,23 +50,48 @@ export interface Node {
   witness: Edge | null;
 }
 
-export interface Edge {
-  readonly from: Node;
-  readonly to: Node;
-  /** Observed version, EXPIRED after wrap, or an unread tracking marker. */
-  ver: Version | typeof UNREAD | typeof SKIPPED | typeof EXPIRED;
-  /** to.gen + 1 at birth: tentative while it still equals to.gen + 1. */
-  gen: Generation;
-  /** Neighbours in the consumer's dependency list. */
-  prevDep: Edge | null;
-  nextDep: Edge | null;
+/**
+ * A class for the sake of `from` and `to`. V8 keeps the class of the objects a
+ * field has held if a constructor stores them, and then a step from an edge to
+ * its node needs no check. An object literal forgets it at its second
+ * allocation. The order of the stores is the object layout: what each walk
+ * reads sits together.
+ */
+export class Edge {
+  declare readonly from: Node;
   /**
-   * Neighbours in the source's subscriber list. prevSub is the predecessor,
-   * except on the source's firstSub, where it is the last subscriber (the
-   * tail: attach appends there). Null only on a detached edge.
+   * Observed version, with NEW if the run that observed it made the edge;
+   * EXPIRED after a wrap; or a marker of an edge that has not been read.
    */
-  prevSub: Edge | null;
-  nextSub: Edge | null;
+  declare ver: number;
+  /** Neighbours in the consumer's dependency list: nextDep and prevDep. */
+  declare nextDep: Edge | null;
+  declare readonly to: Node;
+  /**
+   * Neighbours in the source's subscriber list: nextSub and prevSub. prevSub
+   * is the predecessor, except on the source's firstSub, where it is the last
+   * subscriber (the tail: attach appends there). Null only on a detached edge.
+   */
+  declare nextSub: Edge | null;
+  declare prevDep: Edge | null;
+  declare prevSub: Edge | null;
+
+  constructor(
+    from: Node,
+    ver: number,
+    nextDep: Edge | null,
+    to: Node,
+    prevDep: Edge | null,
+    prevSub: Edge | null,
+  ) {
+    this.from = from;
+    this.ver = ver;
+    this.nextDep = nextDep;
+    this.to = to;
+    this.nextSub = null;
+    this.prevDep = prevDep;
+    this.prevSub = prevSub;
+  }
 }
 
 /** Shared LIFO of the kernel's walks: resume edges and displaced slot cells. */
@@ -115,6 +138,22 @@ export const enum Flag {
   Uncertified = 1 << 6,
   /** Host policy: already in its queue. */
   Queued = 1 << 7,
+  /**
+   * The last run failed (F1, F3). Until one succeeds, a watcher's committed
+   * computeds can be pending without a mark on it: the failed run cleared the
+   * mark its cleanup left (no hot retry), and a computed that failed itself
+   * leaves none. So the next delivery validates, whatever woke it (P4). Not a
+   * reason to run or to be delivered: no mask of those has it.
+   */
+  Fell = 1 << 8,
+  /** It has tentative edges, the last of them tagged as such (`Seen`). */
+  Bare = 1 << 9,
+  /** Disposed in its own run, which still has to detach it. */
+  Gone = 1 << 10,
+  /** Its run owns the slots of its sources, and has to give them back. */
+  Indexed = 1 << 11,
+  /** What a successful run may leave to do besides its commit. */
+  After = Bare | Gone | Indexed,
   // A computed due to run because of a write, and what a write leaves there:
   // that, as the only cause, or one more source for the walk.
   ByWrite = Dirty | Uncertified,
@@ -131,45 +170,66 @@ export const enum Flag {
   AutoQueued = Auto | Queued,
 }
 
-/** Counters wrap inside the SMI range. */
+/** Versions are even (`Seen.New`) and wrap inside the SMI range. */
 export const enum CounterLimit {
-  Mask = 0x3fffffff,
+  Unit = 2,
+  Mask = 0x3ffffffe,
 }
 
-/** edge.ver of an edge the marked or indexed run has not read yet. */
-export const UNREAD = -1;
-/**
- * edge.ver of an unread edge a read has skipped once in this pass (`skip` in
- * the kernel). Like UNREAD it only stands where the old version is never
- * read: a read overwrites it, a successful run cuts what is left unread, and
- * a failed one leaves its node DIRTY.
- */
-export const SKIPPED = -2;
-/** An observation from before the producer's current version cycle. */
-export const EXPIRED = -3;
-/**
- * A committed edge keeps its birth generation, and generations wrap: an edge
- * 2^30 - 1 commits old would read as born in the next run (tentative). So a
- * node restamps its edges with its own generation whenever a commit makes
- * `gen & SETTLE` zero, twice a cycle, and no edge falls that far behind.
- */
-export const SETTLE = 0x1fffffff;
-/** Scan budget of every bounded search: a constant keeps a run linear. */
-export const SCAN = 8;
-/**
- * Budget of the scan from the end of a reader's list (LOG 47). Skipped edges
- * go to the end in skip order, so the latest is last: a swap, a reversal and
- * a source moved to the front find theirs there. Each absent source pays the
- * whole budget, so it is small.
- */
-export const TAIL = 2;
-/**
- * Work-stack (and host-queue) slots kept at rest, and the length past which the outermost
- * walk's end cuts the stack back to them. The gap keeps walks only a little
- * deeper than KEEP from cutting and regrowing on every pass.
- */
-export const KEEP = 256;
-export const TRIM = 512;
+/** What edge.ver says besides a version. Markers are even and negative. */
+export const enum Seen {
+  /**
+   * The low bit: the run that has observed this version made the edge. A read
+   * that finds its edge stores a plain version, so among the reads of a failed
+   * run the bit tells the edges it made from those it found (`fail` in the
+   * kernel). It stays after a success, where it says nothing: a validation
+   * compares versions, and the next read stores a plain one.
+   */
+  New = 1,
+  /** The rest: the version, or a marker that equals none. */
+  Version = ~New,
+  /**
+   * An observation from before the producer's current version cycle. The
+   * markers below it are those of an unread edge.
+   */
+  Expired = -2,
+  /** An edge the marked or indexed run has not read yet. */
+  Unread = -4,
+  /**
+   * An unread edge a read has skipped once in this pass (`miss` in the
+   * kernel). Like UNREAD it only stands where the old version is never read:
+   * a read overwrites it, a successful run cuts what is left unread, and a
+   * failed one leaves its node DIRTY.
+   */
+  Skipped = -6,
+  /**
+   * A tentative edge at rest: only failed runs have read it. The last failed
+   * run read every one that is left, so they stand among its reads.
+   */
+  Tentative = -8,
+  /** The last of them in read order, where a walk that collects them ends. */
+  LastTentative = -10,
+}
+
+/** Constants of the walks. An enum, so that a bundle holds literals. */
+export const enum Limit {
+  /** Scan budget of every bounded search: a constant keeps a run linear. */
+  Scan = 8,
+  /**
+   * Budget of the scan from the end of a reader's list (LOG 47). Skipped
+   * edges go to the end in skip order, so the latest is last: a swap, a
+   * reversal and a source moved to the front find theirs there. Each absent
+   * source pays the whole budget, so it is small.
+   */
+  Tail = 2,
+  /**
+   * Work-stack (and host-queue) slots kept at rest, and the length past which
+   * the outermost walk's end cuts the stack back to them. The gap keeps walks
+   * only a little deeper than KEEP from cutting and regrowing on every pass.
+   */
+  Keep = 256,
+  Trim = 512,
+}
 
 // Intrusive graph operations independent of the execution context.
 
@@ -182,7 +242,6 @@ export function createNode(fn: Node["fn"], value: unknown, flags: Flags): Node {
     firstDep: null,
     lastDep: null,
     firstSub: null,
-    gen: 0,
     witness: null,
   };
 }
@@ -222,7 +281,7 @@ export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
   tail.nextDep = next;
   c.lastDep = next;
   // A failed marked pass can leave a marked suffix behind: stay inside it.
-  if (tail.ver === UNREAD) next.ver = UNREAD;
+  if (tail.ver === Seen.Unread) next.ver = Seen.Unread;
 
   if (e !== after) moveDep(c, e, last, after);
 }
@@ -243,18 +302,11 @@ export function cutDeps(c: Node, last: Edge | null): void {
   for (; e !== null; e = e.nextDep) unlinkSub(e);
 }
 
-/** Restamp every edge of `c`, all of them committed, with its generation (SETTLE). */
-export function settleDeps(c: Node): void {
-  const gen = c.gen;
-
-  for (let e = c.firstDep; e !== null; e = e.nextDep) e.gen = gen;
-}
-
 /** Take an edge out of its source's subscriber list. */
 export function unlinkSub(e: Edge): void {
   if (__STATS__) stats.unlinks++;
 
-  // A cause leaves with its edge: `advance` trusts only a dependency.
+  // A cause leaves with its edge: `pull` trusts only a dependency.
   if (e.to.witness === e) e.to.witness = null;
 
   const s = e.from;

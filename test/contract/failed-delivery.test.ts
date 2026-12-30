@@ -1,17 +1,10 @@
-// Contract layer (test/README.md): P4 at the delivery after a failed one.
-//
-// A KNOWN DEFECT of the kernel, kept as it is on purpose (research/LOG.md,
-// "P4 after a failed run"): when a cleanup makes a committed computed pending,
-// the body then fails, and the next wake is a written signal, the watcher runs
-// without asking that computed first. The two histories below state what the
-// contract demands. They are expected to fail here, and `it.fails` turns red
-// once they pass: then drop it. QUANT_REQUIRE_P4=1 demands them from another
-// source tree (QUANT_SRC).
+// Contract layer (test/README.md): P4 at the delivery after a failed one. A
+// cleanup makes a committed computed pending, the body then fails, and the next
+// wake is a written signal: that computed is asked before the body runs. The
+// kernel of 1.5.1 fails both histories (research/LOG.md, "What 1.x takes from
+// the kernel without versions").
 import { describe, expect, it } from "vitest";
 import { batch, computed, effect, read, set, signal, type Signal } from "../../src/index";
-
-const required = process.env.QUANT_REQUIRE_P4 === "1";
-const demanded = required ? it : it.fails;
 
 interface Program {
   a: Signal<number>;
@@ -58,8 +51,6 @@ function step(log: string[], operation: () => void): string[] {
 
 /** The committed source is asked first, and its error ends the delivery. */
 const CONTRACT = ["c", "throws c"];
-/** What the kernel does: the body starts, and only its own read asks `c`. */
-const DEFECT = ["body 2", "c", "throws c"];
 
 const histories: [name: string, bodyFailsFirst: boolean, second: string[]][] = [
   ["the body failed before it read the pending computed", true, ["body 1", "throws body"]],
@@ -75,13 +66,8 @@ describe("P4 at the delivery after a failed run", () => {
       return step(log, () => set(a, 2));
     };
 
-    demanded("the whole committed set is validated before the body runs (P4)", () => {
+    it("the whole committed set is validated before the body runs (P4)", () => {
       expect(next()).toEqual(CONTRACT);
-    });
-
-    // `it.fails` accepts any failure: this says that it is the known one.
-    it("runs in one of the two known ways", () => {
-      expect([CONTRACT, DEFECT]).toContainEqual(next());
     });
   });
 

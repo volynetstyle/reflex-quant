@@ -9,7 +9,7 @@ import Install from "../components/Install.astro";
 import Example from "../components/Example.astro";
 import BenchStrip from "../components/BenchStrip.astro";
 import ReorderCallout from "../components/ReorderCallout.astro";
-import { BLOB, href } from "../site";
+import { BLOB, REPO, href } from "../site";
 import { BROAD } from "../bench";
 ---
 <Base
@@ -24,7 +24,7 @@ import { BROAD } from "../bench";
   ]}
 >
   <Hero slot="hero" />
-  <p class="lede">Reflex Quant is a signals library for JavaScript and TypeScript, under 3 KB gzip and tied to no framework. You write values and the formulas between them. It works out what to run again, and runs nothing else.</p>
+  <p class="lede">Reflex Quant is a signals library for JavaScript and TypeScript, about 3 KB gzip and tied to no framework. You write values and the formulas between them. It works out what to run again, and runs nothing else.</p>
   <div id="install"><Install /></div>
 
   <h2>Pick a seat, watch the graph</h2>
@@ -33,7 +33,7 @@ import { BROAD } from "../bench";
   <p>The formula behind the total, ready to run and edit:</p>
   <Example />
 
-  <h2>New in 1.4: one edge speaks for all</h2>
+  <h2>One edge speaks for all</h2>
   <p>256 sensors feed one alarm, and one of them moves by a degree. Checked in order, that takes 256 comparisons to learn that nothing happened. Quant remembers which edge raised the question and goes straight to it.</p>
   <CauseLab />
   <p>How the proof works and when it does not apply: <a href={href("/reactive-runtime-anatomy/")}>anatomy of the engine</a>.</p>
@@ -53,6 +53,7 @@ import { BROAD } from "../bench";
 
   <h2>Performance</h2>
   <BenchStrip />
+  <p>Version 1.6 does less work per read, write and run. Over 171 benchmark rows its median time is 0.86 of 1.5.1's, with the same API (<a href={`${REPO}/releases/tag/v1.6.0`}>release notes</a>).</p>
   <ReorderCallout />
   <p>In the separate <a href={BROAD.snapshot}>JS Reactivity Benchmark of {BROAD.date}</a>, maintained by Quant's author, Quant {BROAD.quantVersion} ranked first with a score of {BROAD.quant}× against {BROAD.alien}× for alien-signals {BROAD.alienVersion} (lower is better). It does not win every workload. <a href={href("/benchmarks/")}>All results and how they were measured</a>.</p>
 

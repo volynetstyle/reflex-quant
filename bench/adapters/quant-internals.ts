@@ -2,7 +2,7 @@
 // handles (a handle is the node), the kernel and graph primitives the probes
 // time in isolation, and replicas of the private steps they need. Research
 // only; never part of a release.
-import { CounterLimit, Flag } from "../../src/graph.ts";
+import { CounterLimit, Flag, Seen } from "../../src/graph.ts";
 import type { Node } from "../../src/graph.ts";
 
 // `get` is the public signal read, `readSignal` (`read` names the kernel read here).
@@ -14,8 +14,9 @@ export const name = "quant-internals";
 
 /** The flags `read` tests before it pulls. */
 export const PULL_FLAGS: number = Flag.Pending | Flag.Busy;
-export { UNREAD } from "../../src/graph.ts";
+export const UNREAD: number = Seen.Unread;
 export const VERSION_MASK: number = CounterLimit.Mask;
+export const VERSION_UNIT: number = CounterLimit.Unit;
 
 /**
  * Replica of the kernel's private `unindex` for a consumer whose index

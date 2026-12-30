@@ -15,12 +15,11 @@
 // dropped first, and each `find` must occur exactly once. Source copies stay
 // in .cache/cost/src/<id> (QUANT_SRC=<dir> runs the test suite against one).
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
+import { bundle as bundled } from "../../scripts/bundle.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const out = path.join(root, ".cache/cost");
-const esbuild = createRequire(path.join(root, "package.json"))("esbuild");
 const F = "graph.ts";
 const T = "kernel.ts";
 const K = "kernel.ts";
@@ -28,7 +27,7 @@ const H = "host.ts";
 const I = "index.ts";
 
 const prefixScan =
-  "  let p = last !== null ? last.prevDep : null;\n  let budget = SCAN;\n  while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;\n  }\n";
+  "    let p = last !== null ? last.prevDep : null;\n    let budget = Limit.Scan;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;\n    }\n";
 const displaced = [
   [K, "  if (cell !== null && cell.from === s) stack[top++] = cell;", ""],
 ];
@@ -39,17 +38,17 @@ const firstMiss = [
 /** variant -> [what it removes, ...edits] */
 export const variants = {
   identity: ["no edit: the same bytes as quant (control for the noise of one cell)"],
-  "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "export const SCAN = 8;", "export const SCAN = 1;"]],
+  "scan-1": ["bounded scans look at one edge (SCAN = 8 -> 1)", [F, "  Scan = 8,", "  Scan = 1,"]],
   "no-absent": ["no source-side absence proof: an unproven miss indexes", [T, "  return null;\n}", "  return undefined;\n}"]],
-  "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "  const p = last;\n"]],
+  "no-prefix-scan": ["no backward scan for a repeated read: repeats go to the index", [T, prefixScan, "    const p = last;\n"]],
   "index-first-miss": ["the first miss indexes at once: no fresh-source, scan or absence steps", ...firstMiss],
   "no-displaced": ["no save/restore of displaced slot cells (nesting unsupported)", ...displaced],
   lean: ["index-first-miss and no-displaced together", ...firstMiss, ...displaced],
 };
 
-const setGuard = "  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)\n    drainNow();";
-const hostImport = 'import { drainNow, hold, size, start, stop, watcher } from "./host";';
-const withFlush = 'import { drainNow, flush, hold, size, start, stop, watcher } from "./host";';
+const setGuard = "  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)\n    drain(null);";
+const hostImport = 'import { drain, hold, size, stop, watcher } from "./host";';
+const withFlush = 'import { drain, flush, hold, size, stop, watcher } from "./host";';
 const setFlush = [
   [I, hostImport, withFlush],
   [I, setGuard, "  write(source as unknown as Node, value);\n  flush();"],
@@ -95,9 +94,9 @@ export const reorderVariants = {
   "refresh-repeats": [
     "release dd13a76, before P5: a repeated read refreshes the observed version (fails the P5 semantic tests; kept to time the change)",
     // Both copies of the tracking body: kernel read and track (readSignal).
-    [T, "      if (__STATS__) stats.repeats++;\n      return n.value;", "      last.ver = n.ver;\n      return n.value;", 2],
-    [T, "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (p !== null && p.from === s) {\n    if (__STATS__) stats.dups++;\n    p.ver = s.ver;\n    return;"],
-    [T, "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    return;", "  if (e.ver !== UNREAD) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return;"],
+    [T, "    if (__STATS__) stats.repeats++;\n    return n.value;", "    last.ver = n.ver;\n    return n.value;", 2],
+    [T, "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;", "    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      p.ver = s.ver;\n      return s.value;"],
+    [T, "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    return s.value;", "  if (e.ver !== Seen.Unread) {\n    if (__STATS__) stats.dups++;\n    e.ver = s.ver;\n    return s.value;"],
   ],
   "mark-any": [
     "release 7b14509: a pair found anywhere within the budget marks the pass (deeper pairs walk other readers' edges per read)",
@@ -108,9 +107,8 @@ export const reorderVariants = {
 async function bundle(name, entry, plugins = [], stats = false) {
   const dir = path.join(out, name);
   mkdirSync(dir, { recursive: true });
-  await esbuild.build({
+  await bundled({
     entryPoints: [entry],
-    bundle: true,
     format: "esm",
     platform: "neutral",
     minify: true,

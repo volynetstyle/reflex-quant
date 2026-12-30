@@ -278,13 +278,13 @@ const leaf = {
   },
   "write.B-version": (q) => {
     const n = q.signal(0);
-    const M = q.VERSION_MASK;
+    const M = q.VERSION_MASK, U = q.VERSION_UNIT;
     return (i) => {
       for (let k = 0; k < OPS; k++) {
         const v = (i & 0xffff) * OPS + k;
         if (!Object.is(n.value, v)) {
           n.value = v;
-          n.ver = (n.ver + 1) & M;
+          n.ver = (n.ver + U) & M;
         }
       }
       return n.value;
@@ -292,14 +292,14 @@ const leaf = {
   },
   "write.C-subs": (q) => {
     const n = q.signal(0);
-    const M = q.VERSION_MASK;
+    const M = q.VERSION_MASK, U = q.VERSION_UNIT;
     return (i) => {
       let t = 0;
       for (let k = 0; k < OPS; k++) {
         const v = (i & 0xffff) * OPS + k;
         if (!Object.is(n.value, v)) {
           n.value = v;
-          n.ver = (n.ver + 1) & M;
+          n.ver = (n.ver + U) & M;
           for (let e = n.firstSub; e !== null; e = e.nextSub) t++;
         }
       }

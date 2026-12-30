@@ -5,7 +5,7 @@ import ScenarioChart from "../components/ScenarioChart.astro";
 import ScalingChart from "../components/ScalingChart.astro";
 import EvidenceLinks from "../components/EvidenceLinks.astro";
 import { BLOB, href } from "../site";
-import { AGG, BROAD, RUN, reorders, x } from "../bench";
+import { AGG, BROAD, RUN, atLargest, reorders, x } from "../bench";
 ---
 <Base
   path="/benchmarks/"
@@ -23,16 +23,18 @@ import { AGG, BROAD, RUN, reorders, x } from "../bench";
   <h2>Where Quant is ahead</h2>
   <ul class="fingers">
     <li><strong>Changing read order.</strong> Rotating 256 reads takes {x("reorder.rotate-256", "reflex")} of Reflex's time and {x("reorder.rotate-256", "alien")} of alien-signals'. Quant moves the edges it has; <a href={href("/dynamic-dependency-tracking/")}>the counters show it without a clock</a>.</li>
+    <li><strong>Reads in the usual order.</strong> A computed that reads the same 256 sources again takes {x("stable.wide-256", "reflex")} of Reflex's time and {x("stable.wide-256", "alien")} of alien-signals'.</li>
     <li><strong>Batched writes.</strong> 32 writes and one effect take {x("batch.writes-32", "best")} of the faster rival's time. A batch only delays effects; there is no transaction to open or commit.</li>
     <li><strong>Edited lists.</strong> Inserting one source among 256 takes {x("edit.insert-one-256", "best")}, replacing half of them {x("replace-half.256", "best")}. An edge is allocated only when it is new.</li>
     <li><strong>Branches.</strong> Switching 100 conditional computeds takes {x("branch.switch-100", "best")}.</li>
   </ul>
 
-  <h2>Where it is behind</h2>
+  <h2>Where it is behind, or level</h2>
   <ul class="fingers">
-    <li><strong>Plain permutations.</strong> A random order of 256 sources takes {x("long-reorder.256", "reflex")} of Reflex's time and a reversal of 8 takes {x("reorder.reverse-8", "reflex")}. Reflex's tracking is built for permutations; Quant's is general.</li>
-    <li><strong>Many small effects.</strong> Waking 1,000 effects takes {x("fan-out.effects-1000", "alien")} of alien-signals' time, and creating and disposing 100 takes {x("lifecycle.mount-100", "alien")}.</li>
-    <li><strong>Wide reads that never change.</strong> {x("stable.wide-256", "reflex")} of Reflex's time.</li>
+    <li><strong>Creating effects.</strong> Creating and disposing 100 takes {x("lifecycle.mount-100", "alien")} of alien-signals' time.</li>
+    <li><strong>One reader out of thousands.</strong> A write reaches 4,096 computeds with 16 sources each, and only one of them is asked for its value. That takes {atLargest("frontier-one", "alien")} of alien-signals' time. Nearly all of it is marking, and Quant also notes which edge each mark came through.</li>
+    <li><strong>Large shuffles.</strong> A random order of 256 sources takes {x("long-reorder.256", "reflex")} of Reflex's time, one of 4,096 takes {atLargest("shuffle", "reflex")}. Reflex's tracking is built for permutations; Quant's is general.</li>
+    <li><strong>Reading what is up to date.</strong> 1,000 reads of a clean computed take {x("static.read-clean", "reflex")} of Reflex's time. There is little left to save.</li>
   </ul>
 
   <h2>Growth with the size of the graph</h2>
@@ -59,7 +61,7 @@ import { AGG, BROAD, RUN, reorders, x } from "../bench";
   <p><a href={`${BLOB}/bench/README.md`}>Reproduce it, and the statistical limits</a>.</p>
 
   <h2>What these numbers are not</h2>
-  <p>The {AGG.n} scenarios are this project's own, so they are not a ranking of signals libraries. Reorders weigh heavily in the mean against alien-signals: there Quant takes {reorders("alien")} of its time. These are primitives, not applications, and rendering usually costs far more. Numbers also move between runs; <a href={`${BLOB}/research/HISTORY.md`}>HISTORY.md</a> has every one.</p>
+  <p>The {AGG.n} scenarios are this project's own, so they are not a ranking of signals libraries. Reorders weigh heavily in the mean against alien-signals: there Quant takes {reorders("alien")} of its time. These are primitives, not applications, and rendering usually costs far more. Numbers also move between runs; <a href={`${BLOB}/research/HISTORY.md`}>HISTORY.md</a> shows by how much, over the runs of November 2026.</p>
   <p>Benchmarks reward skipped work, too. Quant's timings count only for a build that passes its differential tests. A benchmark may choose between two correct implementations, and may not change what correct means.</p>
   <EvidenceLinks items={["bench", "report", "history"]} />
 </Base>

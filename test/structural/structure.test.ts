@@ -1,4 +1,4 @@
-import { CounterLimit, EXPIRED, Flag, KEEP, SKIPPED, TRIM } from "../../src/graph";
+import { CounterLimit, Flag, Limit, Seen } from "../../src/graph";
 // Structural layer (test/README.md): work bounds that are not semantics.
 // Each assertion pins an optimization (O1, O2) or an asymptotic property;
 // removing the mechanism keeps every value correct and fails here.
@@ -6,10 +6,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { idle, createNode, read, stackHighWater, stackLength, stats, write } from "../../src/kernel";
 import type { Node } from "../../src/graph";
 import { check, checkGraph, edgeCount, resetStats } from "../support/graph";
-import { queueLength, run } from "../../src/host";
+import { queueLength } from "../../src/host";
+import { run } from "../support/deliver";
 import { batch as publicBatch, dispose as publicDispose, effect as publicEffect, compute as publicCompute, read as publicRead, set as publicSet, signal as publicSignal } from "../../src/index";
 import { foundRepeat, prefixRepeat } from "../support/p5";
 
+const KEEP: number = Limit.Keep;
+const TRIM: number = Limit.Trim;
 const signal = (v: unknown) => createNode(null, v, 0);
 const computed = (fn: (prev: unknown) => unknown) => createNode(fn, undefined, Flag.Dirty);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -159,7 +162,7 @@ describe("structural bounds", () => {
 
     write(tick, 1);
     expect(() => read(c)).toThrow("retry after the skips");
-    expect(edge.ver).toBe(SKIPPED);
+    expect(edge.ver).toBe(Seen.Skipped);
 
     write(tick, 2);
     resetStats();
@@ -212,14 +215,122 @@ describe("structural bounds", () => {
     write(tick, 1);
     resetStats();
     expect(read(c)).toBe(sum + change);
-    expect(tag).toBe(SKIPPED);
+    expect(tag).toBe(Seen.Skipped);
     expect(source.firstSub === edge).toBe(true);
     expect(edge.ver).toBe(0);
-    expect(early.firstSub!.ver).toBe(EXPIRED);
+    expect(early.firstSub!.ver).toBe(Seen.Expired);
     expect([stats.sweeps, stats.indexes]).toEqual([0, 0]);
     // The expired observation of `early` cannot validate: P5 reruns.
     expect(read(c)).toBe(sum + 2 * change);
     expect(early.firstSub!.ver).toBe(early.ver);
+  });
+
+  it("BARE: a failure looks at its reads and at the edges earlier failures have left, and at no other", () => {
+    const n = 1024;
+    const reason = signal(0);
+    const ps = range(n).map(signal);
+    const tick = signal(0);
+    const c = computed(() => {
+      const t = (read(tick) as number) % 8;
+      // 1 to 3 fail on what the last success had read, 4 on a new source, 5
+      // reads it again, 6 does not.
+      if (t === 4 || t === 5) read(reason);
+      if (t !== 0 && t !== 7) throw new Error("early");
+      let sum = 0;
+      for (const p of ps) sum += read(p) as number;
+      return sum;
+    });
+    const attempt = (t: number) => {
+      write(tick, t);
+      resetStats();
+      if (t % 8 === 0 || t % 8 === 7) read(c);
+      else expect(() => read(c)).toThrow("early");
+      return stats.pruned;
+    };
+    read(c);
+    // Twice, with successes between. Every run reads `tick`. The fifth looks at
+    // what the fourth has read, at the one tentative edge and at its own reads.
+    for (const t of [0, 8]) {
+      expect([1, 2, 3, 4, 5].map((k) => attempt(t + k))).toEqual([1, 1, 1, 2, 5]);
+      expect(edgeCount([c])).toBe(n + 2);
+      checkGraph([c]);
+      expect([6, 7, 8].map((k) => attempt(t + k))).toEqual([4, 0, 0]);
+      expect(edgeCount([c])).toBe(n + 1);
+      checkGraph([c]);
+    }
+  });
+
+  it("a wide reader that fails early again and again costs what it reads, in whatever order", () => {
+    const n = 1000;
+    const ps = range(n).map(signal);
+    const at = signal(0);
+    const c = computed(() => {
+      const k = read(at) as number;
+      if (k === 0) return ps.reduce((s, p) => s + (read(p) as number), 0);
+      // Two from the middle of the list, others every time.
+      read(ps[(k * 37) % n]!);
+      read(ps[(k * 91) % n]!);
+      throw new Error("early");
+    });
+    read(c);
+    resetStats();
+    for (let k = 1; k < n; k++) {
+      write(at, k);
+      expect(() => read(c)).toThrow("early");
+      if (k % 97 === 0) checkGraph([c]);
+    }
+    expect(stats.reads).toBeLessThan(3 * n);
+    expect(stats.links).toBe(0);
+    // The first failure marks the list; what is read later is marked again.
+    expect(stats.indexed).toBeLessThanOrEqual(n + 1 + 2 * stats.reads);
+    expect(stats.pruned).toBeLessThanOrEqual(stats.reads);
+    write(at, 0);
+    expect(read(c)).toBe(n * (n - 1) / 2);
+    expect(edgeCount([c])).toBe(n + 1);
+    checkGraph([c]);
+  });
+
+  it("a run that throws before its first read leaves everything as it was", () => {
+    const ps = range(64).map(signal);
+    let broken = false;
+    let runs = 0;
+    const c = computed(() => {
+      runs++;
+      if (broken) throw new Error("at once");
+      return ps.reduce((s, p) => s + (read(p) as number), 0);
+    });
+    read(c);
+    broken = true;
+    write(ps[0]!, 1);
+    resetStats();
+    for (let k = 0; k < 10; k++) expect(() => read(c)).toThrow("at once");
+    expect(runs).toBe(11);
+    expect([stats.pruned, stats.indexed, stats.unlinks]).toEqual([0, 0, 0]);
+    expect(edgeCount([c])).toBe(ps.length);
+    broken = false;
+    expect(read(c)).toBe(64 * 63 / 2 + 1);
+    expect(stats.links).toBe(0);
+    checkGraph([c]);
+    expect(idle()).toBe(true);
+  });
+
+  it("FELL: a watcher that has recovered is woken by signals without the universal validation", () => {
+    const ps = range(512).map(signal);
+    const w = createNode(() => {
+      for (const p of ps) if (read(p) === -1) throw new Error("w");
+    }, undefined, Flag.Watch | Flag.Stale | Flag.Dirty);
+    run(w);
+    const wake = (v: number) => {
+      write(ps[300]!, v);
+      resetStats();
+      if (v === -1) expect(() => run(w)).toThrow("w");
+      else run(w);
+      return stats.checks;
+    };
+    expect(wake(-1)).toBe(0);
+    // Its committed sources may be pending: all of them are looked at.
+    expect(wake(1)).toBe(ps.length);
+    expect(wake(2)).toBe(0);
   });
 
   it("O1: new private sources are proven absent without indexing", () => {
@@ -498,6 +609,39 @@ describe("work stack at rest", () => {
     expect(stackLength()).toBe(KEEP);
     expect(read(end)).toBe(2001);
     expect(stackLength()).toBe(KEEP);
+  });
+
+  it.each([
+    ["fails", true, false],
+    ["succeeds", false, false],
+    ["fails, disposed", true, true],
+    ["succeeds, disposed", false, true],
+  ])("the edges a run holds after a failure leave the stack when it %s", (_, fails, disposed) => {
+    const ps = range(2 * TRIM).map(signal);
+    const tick = signal(0);
+    let during = 0;
+    const c: Node = computed(() => {
+      const t = read(tick);
+      if (t === 0) return 0;
+      for (const p of ps) read(p);
+      if (t === 1) throw new Error("retry");
+      during = stackLength();
+      if (disposed) publicDispose(c as never);
+      if (fails) throw new Error("retry");
+      return 1;
+    });
+    read(c);
+    write(tick, 1);
+    expect(() => read(c)).toThrow("retry");
+    // Between runs the edges say it themselves: nothing waits on the stack.
+    expect(idle()).toBe(true);
+    write(tick, 2);
+    if (fails) expect(() => read(c)).toThrow("retry");
+    else expect(read(c)).toBe(1);
+    expect(during).toBeGreaterThan(TRIM);
+    expect(stackLength()).toBe(KEEP);
+    expect(idle()).toBe(true);
+    checkGraph([c, tick, ...ps]);
   });
 
   it("a validation no deeper than TRIM leaves the stack as it is", () => {

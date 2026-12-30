@@ -19,10 +19,9 @@ import Playground from "../components/Playground.astro";
 import Snippet from "../components/Snippet.astro";
 import StackViz from "../components/StackViz.astro";
 import { BLOB, href } from "../site";
-import { AGG, RUN, scaling, x } from "../bench";
+import { AGG, RUN, atLargest, scaling, x } from "../bench";
 
-const last = (family: string) => scaling(family).at(-1)!;
-const wide = last("validate-wide"), narrow = last("frontier-narrow");
+const wide = scaling("validate-wide").at(-1)!;
 
 const DEEP = `
 import { computed, read, set, signal } from "reflex-quant";
@@ -39,8 +38,8 @@ set(first, 2);
 console.log(read(last)); // 100002`;
 
 const PROOFS = `
-// an indexed run: the cursor's source points back at the cursor
-cursor !== null && cursor.from.witness === cursor
+// an indexed run: a bit on the node
+(c.flags & INDEXED) !== 0
 // a marked run: its unread edges form one unbroken suffix
 next !== null && next.ver === UNREAD`;
 
@@ -114,19 +113,23 @@ const FLAGS: [string, string, string][] = [
   ["UNVERIFIED", "a check was cut short by an error", "not used"],
   ["WATCH", "not set", "it is an effect"],
   ["CHECKING / WOKEN", "being checked (development build only)", "woken by a signal it reads directly, so no check is needed"],
-  ["AMBIGUOUS / AUTO", "more than one edge made it stale", "the built-in queue delivers it"],
+  ["UNCERTIFIED / AUTO", "a second edge marked it, or a write reached it, so its witness proves nothing", "the built-in queue delivers it"],
   ["QUEUED", "not used", "already has a place in the queue"],
+  ["FELL", "its last run failed", "the same; its next turn checks its sources, whatever woke it"],
+  ["BARE", "it has edges that only failed runs have read", "the same"],
+  ["GONE", "disposed during its own run, which will cut its edges", "the same"],
+  ["INDEXED", "its run keeps its edges in the slots of their sources", "the same"],
 ];
 ---
 <Base
   path="/reactive-runtime-anatomy/"
-  title="Inside a Signals Runtime: Anatomy of a Reactive Engine Under 3 KB"
+  title="Inside a Signals Runtime: Anatomy of a 3 KB Reactive Engine"
   headline="Anatomy of a Reactive Engine"
   description="What happens between a click and the screen in a JavaScript signals library, shown live: no wrong totals, no wasted checks, recovery after errors. Then the engine itself, part by part."
   faq={[
     ["How does a signals library work?", "It remembers which formulas read which values. When a value changes, it marks everything that might be affected, runs only what is needed, and stops as soon as a result comes out the same."],
     ["What happens when a calculation throws an error?", "In Reflex Quant the last good result stays on the screen, the calculation keeps listening to its values, and it runs again when one of them changes or when it is next read."],
-    ["What is a causal certificate?", "When exactly one connection made a formula uncertain, all its other values are still where it left them. Reflex Quant 1.4.0 remembers that connection and checks it instead of checking every value."],
+    ["What is a causal certificate?", "When exactly one connection made a formula uncertain, all its other values are still where it left them. Reflex Quant remembers that connection and checks it instead of checking every value."],
     ["Why not just store dependencies in a Set?", "A Set rebuilt on every run allocates on every execution and loses read order. Reusing the previous run's edges, in read order, makes stable and reordered reads allocation-free."],
   ]}
 >
@@ -149,7 +152,7 @@ const FLAGS: [string, string, string][] = [
   <h2>One sensor out of thousands</h2>
   <p>An alarm watches 256 sensors. One of them moves by a degree, far from the limit. Most of the work in finding out that nothing happened is asking the sensors that did not move. Quant remembers which connection raised the question and goes straight to it.</p>
   <CauseLab />
-  <p>With 4,096 sensors, one such change took Quant 40 nanoseconds and alien-signals 10 microseconds in Chrome on our desktop. It helps when one thing changes at a time; change two at once, and Quant checks them all like everyone else.</p>
+  <p>In our benchmark, with 4,096 values, the check takes Quant {Math.round(wide[1])} nanoseconds and alien-signals {(wide[3] / 1000).toFixed(0)} microseconds. It helps when one thing changes at a time; change two at once, and Quant checks them all like everyone else.</p>
 
   <h2>A typo does not break the page</h2>
   <p>Someone types a price, hits the wrong key, and corrects it. The calculation fails once. Does the total come back?</p>
@@ -161,7 +164,7 @@ const FLAGS: [string, string, string][] = [
   <Playground code={DEEP} />
 
   <h2>What it costs</h2>
-  <p>Less than 3 KB in your bundle. It is not the fastest at everything: waking 1,000 tiny effects takes {x("fan-out.effects-1000", "alien")}× alien-signals' time, and creating 100 effects {x("lifecycle.mount-100", "alien")}×. Over all {AGG.n} of our scenarios it takes {AGG.alien}× its time. <a href={href("/benchmarks/")}>All results</a>.</p>
+  <p>3.2 KB in your bundle, compressed. It is not the fastest at everything: creating and disposing 100 effects takes {x("lifecycle.mount-100", "alien")}× alien-signals' time. Over all {AGG.n} of our scenarios it takes {AGG.alien}× its time. <a href={href("/benchmarks/")}>All results</a>.</p>
 
   <h2>Try it</h2>
   <Install />
@@ -191,8 +194,8 @@ const FLAGS: [string, string, string][] = [
   </figure>
   </details>
   <details class="deep" id="flags">
-  <summary>The eight flags <span>the state of a node</span></summary>
-  <p>All state fits in eight bits. Two of them mean different things on a computed and on an effect, since no node is both.</p>
+  <summary>The twelve flags <span>the state of a node</span></summary>
+  <p>All state fits in twelve bits. Two of them mean different things on a computed and on an effect, since no node is both.</p>
   <table class="bits">
     <tr><th>Bit</th><th>On a computed</th><th>On an effect</th></tr>
     {FLAGS.map(([name, c, w]) => <tr><td><code>{name}</code></td><td>{c}</td><td>{w}</td></tr>)}
@@ -200,7 +203,7 @@ const FLAGS: [string, string, string][] = [
   </details>
   <details class="deep">
   <summary>A write only marks <span>versions, and why not a "changed" bit</span></summary>
-  <p><code>set</code> stores the value, moves the signal's version, and walks down the graph. Direct readers become DIRTY, since their source has surely changed. Everything below becomes STALE, because a computed in between may come out the same. No callback runs during the walk, so no callback can see half of it.</p>
+  <p><code>set</code> stores the value, moves the signal's version, and walks down the graph. Direct readers become DIRTY, since their source has surely changed. Everything below becomes STALE, because a computed in between may come out the same. A direct reader that also reads one of those is STALE too: a source it read earlier may send it down another branch, so the order of its reads decides. No callback runs during the walk, so no callback can see half of it.</p>
   <p>A change is a version that moved, not a value that differs. A bit could be cleared too early and two equal values could hide a round trip; a counter forgets neither.</p>
   <Playground code={RESTOCK} />
   </details>
@@ -212,17 +215,17 @@ const FLAGS: [string, string, string][] = [
   <details class="deep">
   <summary>One edge can speak for all <span>the causal certificate, and when it does not help</span></summary>
   <p>Checking in order has a weak spot: to learn that nothing happened, the alarm above compares all 256 sensors.</p>
-  <p>Version 1.4.0 removes that. When a mark makes a computed STALE, the node keeps the edge the mark came through, in its <code>witness</code> field. If no second edge has marked it since, every other source must be exactly where the computed left it. Check that one edge, and the answer covers them all.</p>
-  <p>Two changes at once, a write that lands while the computed is running, or a check cut short by an error each void the certificate, and the ordered walk takes over. It is an optimisation the engine may always decline.</p>
+  <p>Quant avoids that. When a mark makes a computed STALE, the node keeps the edge the mark came through, in its <code>witness</code> field. If no second edge has marked it since, every other source must be exactly where the computed left it. Check that one edge, and the answer covers them all.</p>
+  <p>Two changes at once, a write to one of its own signals, or a check cut short by an error each void the certificate, and the ordered walk takes over. It is an optimisation the engine may always decline.</p>
   <ScalingChart />
-  <p>With 4,096 sources the check takes {Math.round(wide[1])} ns, against {(wide[2] / 1000).toFixed(0)} µs in Reflex and {(wide[3] / 1000).toFixed(0)} µs in alien-signals. The lower row shows the limits. With two causes Quant is level with the others. With a single source per reader there is nothing to skip, and Quant pays for its bookkeeping: {(narrow[1] / narrow[2]).toFixed(2)}× Reflex's time. The <a href={`${BLOB}/research/LOG.md`}>design log</a> records every variant that was tried and dropped.</p>
+  <p>With 4,096 sources the check takes {Math.round(wide[1])} ns, against {(wide[2] / 1000).toFixed(0)} µs in Reflex and {(wide[3] / 1000).toFixed(0)} µs in alien-signals. The lower row shows the limits. With two causes there is no certificate, and Quant's time grows with the number of sources like everyone's. With a single source per reader there is nothing to skip: Quant takes {atLargest("frontier-narrow", "reflex")}× Reflex's time. The <a href={`${BLOB}/research/LOG.md`}>design log</a> records every variant that was tried and dropped.</p>
   </details>
   <details class="deep">
   <summary>Tracking <span>how a read finds its edge</span></summary>
   <p>A computed keeps last run's edges and a cursor moving along them. Usually the next read is the next edge: one comparison, done. When it is not, the engine looks for the old edge before making a new one, cheapest proof first.</p>
   <ol class="ladder">
-    <li><span><strong>The next edge</strong> is this source. Advance.</span><em>1 comparison</em></li>
-    <li><span><strong>The last edge</strong> is this source. A repeated read changes nothing.</span><em>1 comparison</em></li>
+    <li><span><strong>The next edge</strong> is this source's. Advance.</span><em>1 comparison</em></li>
+    <li><span><strong>The edge read last</strong> is this source's. A repeated read changes nothing.</span><em>1 comparison</em></li>
     <li><span><strong>The source knows.</strong> It has no readers, or one or two that are someone else.</span><em>1 or 2 loads</em></li>
     <li><span><strong>The list is nearly in order.</strong> Look one past the cursor, at the last two edges, 8 ahead and 8 behind.</span><em>up to 8 each</em></li>
     <li><span><strong>The source's first 8 readers</strong> include this one, or the list ends.</span><em>up to 8</em></li>
@@ -230,7 +233,7 @@ const FLAGS: [string, string, string][] = [
   </ol>
   <p>"Not found within 8" never means "absent". The limit caps the price of a search, and the next proof takes over. That is why shuffling hundreds of reads stays linear and builds nothing.</p>
   <ReorderCallout />
-  <p>No flag says which mode a run is in. The shape of the lists proves it:</p>
+  <p>One bit says that a run is indexed. A marked run needs none, because the shape of its list proves it:</p>
   <Snippet code={PROOFS} />
   <p>Every one of these steps can be watched, read by read, in the <a href={href("/dynamic-dependency-tracking/#lab")}>tracking lab</a>.</p>
   </details>
@@ -247,14 +250,14 @@ const FLAGS: [string, string, string][] = [
       <div><p><b>{t}</b><span>{sub}</span></p><ul>{es.map(([e, c], k) => <li class={c} style={`--d:${r * 260 + k * 70}ms`}>{e}</li>)}</ul></div>
     ))}
   </div>
-  <p>Solid: read and committed, or read again. Dashed: from a failed run, kept only to wake the node. Struck out: dropped. No log of changes is needed to undo anything. A new edge is stamped with the number of the <em>next</em> successful run, and a run that returns moves the counter, which commits all its edges at once.</p>
+  <p>Solid: read and committed, or read again. Dashed: from a failed run, kept only to wake the node. Struck out: dropped. No log of changes is needed to undo anything. Beside the version it saw, a new edge carries one bit: made by this run. A run that returns has nothing more to store. A run that throws finds its new edges by that bit and tags them, and the next failed run drops those it did not read.</p>
   <Playground code={BROKEN} />
   <p>A write that lands during a run is not lost either. The edge keeps the version of the <em>first</em> read, so the computed owes another run.</p>
   <Playground code={GUESTS} />
   </details>
   <details class="deep">
   <summary>Effects <span>check first, then clean up, then run</span></summary>
-  <p>A computed may run as soon as one source has changed. An effect cannot be that quick: its first step is the old cleanup, and a closed connection does not reopen. So it checks its sources before it touches anything. Only when nothing but signals woke it can it skip that: a written signal has surely changed.</p>
+  <p>A computed may run as soon as one source has changed. An effect cannot be that quick: its first step is the old cleanup, and a closed connection does not reopen. So it checks its sources before it touches anything. It can skip that only when nothing but signals woke it and its last run did not fail: a written signal has surely changed.</p>
   <figure class="dg">
     <svg viewBox="0 0 680 176" role="img" aria-label="Queue, then check the sources, then the old cleanup, then the run. If nothing changed, it ends after the check. If a source throws, it ends there with the cleanup untouched.">
       <defs><marker id="ef-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" class="dg-ah" /></marker></defs>
@@ -281,13 +284,13 @@ const FLAGS: [string, string, string][] = [
   </details>
   <details class="deep">
   <summary>Speed, scenario by scenario <span>against Reflex and alien-signals</span></summary>
-  <p>Over {AGG.n} scenarios, reflex-quant {RUN.version} takes {AGG.reflex}× Reflex's time and {AGG.alien}× that of alien-signals. It is slower than at least one of them on {AGG.slower}: small stable graphs, plain permutations, and creating or waking many effects.</p>
+  <p>Over {AGG.n} scenarios, reflex-quant {RUN.version} takes {AGG.reflex}× Reflex's time and {AGG.alien}× that of alien-signals. It is measurably slower than one of them on {AGG.slower}, which creates and disposes effects.</p>
   <ScenarioChart />
   <p>Method and limits: <a href={href("/benchmarks/")}>benchmarks</a>.</p>
   </details>
   <details class="deep">
-  <summary>How it is checked <span>145,000 programs and 67 removed parts</span></summary>
-  <p>The semantics are written down as a <a href={`${BLOB}/CONTRACT.md`}>contract</a> with an executable model. The runtime is compared with it on 27,061 bounded programs, 18,660 that fail and recover, and 100,000 random ones, and the graph is inspected after every operation. Then parts are removed one at a time. Of 67 such ablations, 64 make a test fail; the other three only reorder internal stores. This shows that <em>this</em> engine needs its parts, not that every engine does.</p>
+  <summary>How it is checked <span>145,000 programs and 103 deliberate faults</span></summary>
+  <p>The semantics are written down as a <a href={`${BLOB}/CONTRACT.md`}>contract</a> with an executable model. The runtime is compared with it on 27,061 bounded programs, 18,660 that fail and recover, and 100,000 random ones, and the graph is inspected after every operation. Since 1.6 the order in which callbacks run is compared as well, on 12,000 more. Then parts are removed or weakened one at a time. Of 103 such changes, 100 make a test fail; the other three concern states that can be seen only when the native call stack overflows, which the contract does not cover. This shows that <em>this</em> engine needs its parts, not that every engine does.</p>
   </details>
   <details class="deep">
   <summary>What is missing on purpose <span>and why</span></summary>
