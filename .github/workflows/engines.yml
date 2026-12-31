@@ -153,11 +153,20 @@ jobs:
           mkdir -p artifacts .cache/consumer
           (cd .cache/consumer && npm init -y > /dev/null && npm install --no-audit --no-fund --ignore-scripts=false reflex-quant@1.8.0 esbuild@0.25 terser@5 rolldown@1 && npm ls --depth=0)
           node bench/engines/consumer.mjs .cache/consumer .cache/consumer/out | tee artifacts/consumer.md
+          cp -r .cache/consumer/out artifacts/minified
           of=()
           for name in dist esbuild terser rolldown; do of+=("$name=.cache/consumer/out/$name.mjs"); done
           with=()
           if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
           node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/consumer.json "${of[@]}" | tee -a artifacts/consumer.md
+          # The same with names, so that V8 can be asked what it inlines.
+          named=$(node --input-type=module -e "import { bundle } from './bench/tools/counted.mjs'; console.log(await bundle('named', process.cwd(), true));")
+          node bench/engines/consumer.mjs .cache/consumer artifacts/named "$named"
+          if [ "$ENGINE_KIND" != jsc ]; then
+            of=()
+            for name in dist esbuild terser rolldown; do of+=("$name=artifacts/named/$name.mjs"); done
+            node bench/tools/fresh.mjs --sizes --processes 24 --seed "$(jq .seed <<< "$PLAN")" "${of[@]}" | tee -a artifacts/consumer.md
+          fi
           cat artifacts/consumer.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -153,7 +153,7 @@ function fixture(t) {
     rmSync(dir, { recursive: true, force: true });
   });
   mkdirSync(path.join(dir, "bench"));
-  for (const file of ["run.mjs", "protocol.mjs"]) copyFileSync(path.join(import.meta.dirname, file), path.join(dir, "bench", file));
+  for (const file of ["run.mjs", "protocol.mjs", "sample.mjs"]) copyFileSync(path.join(import.meta.dirname, file), path.join(dir, "bench", file));
   writeFileSync(path.join(dir, "bench/suites.mjs"), 'export const suiteOf = () => ({ name: "fixture", scenarios: [{ id: "one", group: "fixture", note: "test" }] });');
   writeFileSync(path.join(dir, "bench/worker.mjs"), `
     import { appendFileSync } from "node:fs";

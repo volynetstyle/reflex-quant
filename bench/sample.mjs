@@ -26,10 +26,13 @@ export const median = (values) => quantile(values, 0.5);
 
 const g = globalThis;
 
-/** The best clock an engine offers, in milliseconds, and its name. */
+/**
+ * The best clock an engine offers, in milliseconds, and its name. In the shell of
+ * JavaScriptCore `performance.now` moves in steps of 20 us, `preciseTime` does not.
+ */
 export function clock() {
-  if (typeof g.performance?.now === "function") return ["performance.now", () => g.performance.now()];
   if (typeof g.preciseTime === "function") return ["preciseTime", () => g.preciseTime() * 1000];
+  if (typeof g.performance?.now === "function") return ["performance.now", () => g.performance.now()];
   return ["Date.now", () => Date.now()];
 }
 
