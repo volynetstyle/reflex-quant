@@ -4337,3 +4337,121 @@ of the user or one answer of a service. No closure there is made in a loop or a 
 **Reopen** the first if a real application holds so many computeds with a context that
 28 bytes each show in its heap, or if a node gets a free field for another reason. Reopen
 the second with a program that opens a batch in a frame.
+
+## The same releases in JavaScriptCore (2026-12-31)
+
+**The question.** 1.6.0 and 1.6.1 were shaped by what V8 does: 460 bytes, a room of 920,
+constants, one class of node. No time had been taken in JavaScriptCore, the engine of
+every iPhone. `bench/engines/` runs the same bundles of 1.5.1, 1.6.0, 1.6.1 and 1.8.0 in
+both, 1.8.0 twice for the noise: 92 rows, nine rounds, one process a cell, on x64 (Linux,
+WebKit's port) and on an M1 (macOS 26, the system's framework). Node 22 is the control.
+Run 53042587254. Results and callback runs are equal in all builds and both engines.
+
+**As a whole** (geometric mean of the medians; A/A is 1.8.0 over itself):
+
+| | JSC x64 | JSC M1 | V8 x64 | V8 M1 |
+|---|---:|---:|---:|---:|
+| steady, 1.6.0 / 1.5.1 | 0.922 | 0.911 | 0.868 | 0.891 |
+| steady, 1.6.1 / 1.6.0 | 0.994 | 1.002 | 1.026 | 1.027 |
+| steady, 1.8.0 / 1.6.1 | 1.005 | 1.000 | 0.993 | 0.992 |
+| steady, 1.8.0 / 1.5.1 | **0.897** | **0.896** | **0.888** | **0.899** |
+| steady, A/A | 1.006 | 0.982 | 1.002 | 1.004 |
+| first 1,023 steps, 1.8.0 / 1.5.1 | 0.988 | 0.994 | 0.934 | 0.945 |
+| first 63 steps, 1.8.0 / 1.5.1 | **1.061** | **1.067** | 0.964 | 0.993 |
+| first 63 steps, A/A | 0.996 | 1.004 | 1.003 | 0.998 |
+
+The first steps include the setup of the graph, not the loading of the bundle. The M1 is
+a virtual machine and noisy: in single rows only what x64 shows too is counted here.
+
+**What a call costs after a random past** (`fresh.mjs`, 100 processes a build; median ns,
+in brackets the slow ones of 100):
+
+| | 1.6.0 | 1.6.1 | 1.8.0 |
+|---|---:|---:|---:|
+| `read`, JSC x64 | 4.32 (64) | 2.13 (2) | 2.13 (4) |
+| `read`, JSC M1, harder past | 3.25 (61) | 1.43 (18) | 1.44 (27) |
+| four `read`s, JSC x64 | 4.49 (72) | 1.60 (29) | 1.60 (21) |
+| four `read`s, JSC M1, harder past | 2.79 (62) | 1.29 (37) | 1.23 (33) |
+| `set` without readers, JSC x64 | 5.29 (0) | 5.47 (1) | 5.47 (2) |
+| `set` without readers, V8 x64 | 5.47 (99) | 3.01 (1) | 3.01 (0) |
+| `set` runs an effect, JSC x64 | 33.27 (0) | 33.56 (0) | 34.25 (2) |
+| `set` runs an effect, V8 x64 | 35.22 (1) | 31.18 (1) | 31.19 (0) |
+| a computed made and read, JSC x64 | 46.62 (0) | 49.73 (0) | 50.34 (1) |
+| a computed made and read, V8 x64 | 42.28 (0) | 44.38 (2) | 44.10 (1) |
+
+**Classes.**
+
+- *Universal.* The whole step from 1.5.1 to 1.6.0: 53 of 92 rows gain in both engines on
+  x64, 35 on the M1. The room a `read` has since 1.6.1.
+- *V8 only.* The room a `set` has: JavaScriptCore's `set` was never slow in this way.
+  What 1.6.1 costs a read out of order (`reverse`, `replace-all`, `long-reorder`: 1.12 to
+  1.32) is V8's alone too; JavaScriptCore is level there.
+- *Loss in both.* 1.6.1 made creation dearer: computed-create 1.09 and 1.12,
+  effect-mount-dispose 1.12 and 1.05 (x64, JSC and V8). diamond@1024 1.29 and 1.15,
+  kd.cutoff-k4096 1.17 and 1.09. Over 1.5.1 none of them is slower than 1.02.
+- *Antagonistic.* track.swap-32 since 1.6.0: JSC 1.18 (1.15-1.22) where V8 has 0.73, on
+  the M1 1.16 and 0.76, and no later release has changed it. fan-out.computeds-1000 since
+  1.6.1: 1.19 and 0.88, on the M1 1.12 and 0.87, but the JSC rounds go from 0.85 to 1.60,
+  so it needs a repeat. And the first 63 steps as a whole, see above: each of the three
+  steps adds 1.6 to 3.3 % in JavaScriptCore.
+
+**So the shape of 1.6.1 stays.** It is written for V8's limits and does JavaScriptCore no
+harm: reads gain there as well, writes are level.
+
+**Open.** Why the first steps have become dearer in JavaScriptCore, and swap-32. Neither
+has a cause yet. swap-32 came with 1.6.0; the first steps are spread over all three.
+
+**Not shown.** Nothing here ran on a phone: no small cores, no heat, no page around it.
+
+## What an application's minifier does to a write (2026-12-31)
+
+**The question.** The sizes of 1.6.1 are those of the published file. An application
+minifies that file again. `bench/engines/consumer.mjs` puts `dist/index.js` of 1.8.0
+through esbuild, terser (webpack), swc (Next.js, Rspack) and rolldown (Vite 8), and
+`fresh.mjs` runs each build in 60 to 100 fresh processes.
+
+**Reads keep what 1.6.1 gave them, a `set` does not.** `set` of a signal without
+readers, median in ns, and in brackets the processes of 60 above 1.35 times the fast
+ones (run 53044931690; four machines, so compare down a column and not across):
+
+| build | Node 22 | Node 24 | Node 26 | JavaScriptCore |
+|---|---:|---:|---:|---:|
+| as published | 3.75 (0) | 2.23 (0) | 2.16 (0) | 5.50 (1) |
+| terser | 7.74 (60) | 3.89 (60) | 3.69 (60) | 8.09 (57) |
+| terser, comparisons left strict | 6.51 (60) | 3.02 (55) | 2.85 (58) | 7.97 (56) |
+| terser, no function put into its only caller | 5.31 (47) | 3.20 (60) | 2.99 (60) | 5.30 (0) |
+| terser, both | 3.75 (0) | 2.23 (0) | 2.17 (0) | 5.30 (0) |
+| swc | 5.30 (60) | 3.02 (57) | 2.91 (60) | 5.31 (0) |
+| swc, comparisons left strict | 3.75 (0) | 2.24 (0) | 2.04 (0) | 5.29 (0) |
+| rolldown | 6.87 (42) | 2.23 (6) | 2.17 (1) | 5.30 (1) |
+
+esbuild is level with the published file in this row on all four (runs 53043979321 and
+53042587254).
+
+**Three causes, each found by taking it away:**
+
+1. *A function made at every call.* `write` is called in one place, in `set`. terser
+   puts it there as `(function (s, value) {...})(s, value)`, so every `set` makes a
+   closure. Both engines pay. `/*@__NOINLINE__*/` at that call removes it.
+2. *A looser comparison.* `old !== old`, the test for NaN, becomes `old != old`: both
+   sides are the same variable, so terser and swc know the result is the same. After
+   values of several types V8 compiles it to something dearer, 0.7 to 1.6 ns a `set` in
+   all three versions. JavaScriptCore does not mind.
+3. *`mark` gets small enough to inline.* `(flags & 16) !== 0` becomes `flags & 16`. The
+   bytecode of `mark` falls from 474 to 442 (terser) and 436 (rolldown), below V8's 460,
+   and `set` has no room left again. Mostly Node 22, a few processes in 24 and 26. With
+   `--max-inlined-bytecode-size=430` rolldown's build is level: 3.75, no slow process.
+   `miss`, `pull` and `drain` stay above 460, `drain` with 465 only just.
+
+**A fourth, known since 1.6.0.** esbuild and swc turn `const` at the top into `var` or
+`let`. A read that runs a computed is then slow in Node 26 in 42 of 100 and 25 of 60
+processes with esbuild and in 38 of 60 with swc (32.1 against 26.1 ns), and in 0 to 3 with
+the published file, terser and rolldown, which keep the constants. Node 22, 24 and
+JavaScriptCore show nothing in this row. That the constants are the cause is an inference
+here: no build has only them changed. Stellune's build keeps them.
+
+**Nothing is repaired yet.** It is no part of the contract, and a repair has to survive
+the minifiers as they are. What suggests itself: the body of `write` in `set`; a test
+for NaN that no minifier can loosen; more distance from 460 for `mark` and `drain`; and
+a guard that looks at the bundle after terser, swc and rolldown, since
+`bench/inlining.test.mjs` sees the published file only.
