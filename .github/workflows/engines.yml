@@ -11,8 +11,6 @@ permissions:
 concurrency:
   group: engines-${{ github.ref }}
   cancel-in-progress: true
-env:
-  VERSIONS: v1.5.1 v1.6.0 v1.6.1 v1.8.0
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -53,10 +51,10 @@ jobs:
       - name: Build
         run: |
           of=()
-          for version in $VERSIONS; do
-            git worktree add --detach ".cache/at/$version" "$version"
-            of+=("$version=.cache/at/$version")
-          done
+          while read -r name ref; do
+            git worktree add --detach ".cache/at/$name" "$ref"
+            of+=("$name=.cache/at/$name")
+          done < <(jq -r '.versions | to_entries[] | "\(.key) \(.value)"' <<< "$PLAN" | tr -d '\r')
           node bench/engines/build.mjs "${of[@]}"
       - name: Probe
         run: node bench/engines/probe.mjs "node=$(command -v node)" "jsc=$JSC"
@@ -107,10 +105,10 @@ jobs:
         run: |
           mkdir -p artifacts
           of=()
-          for version in $VERSIONS; do
-            git worktree add --detach ".cache/at/$version" "$version"
-            of+=("$version=.cache/at/$version")
-          done
+          while read -r name ref; do
+            git worktree add --detach ".cache/at/$name" "$ref"
+            of+=("$name=.cache/at/$name")
+          done < <(jq -r '.versions | to_entries[] | "\(.key) \(.value)"' <<< "$PLAN" | tr -d '\r')
           with=()
           if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
           if [ "$PAST" = wide ]; then with+=(--wide); fi
@@ -142,6 +140,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -155,27 +154,19 @@ jobs:
           ENGINE_KIND: ${{ matrix.engine }}
         run: |
           mkdir -p artifacts .cache/consumer
-          (cd .cache/consumer && npm init -y > /dev/null && npm install --no-audit --no-fund --ignore-scripts=false reflex-quant@1.8.0 esbuild@0.25 terser@5 rolldown@1 @swc/core@1 && npm ls --depth=0)
-          node bench/engines/consumer.mjs .cache/consumer .cache/consumer/out | tee artifacts/consumer.md
-          cp -r .cache/consumer/out artifacts/minified
+          (cd .cache/consumer && npm init -y > /dev/null && npm install --no-audit --no-fund --ignore-scripts=false esbuild@0.25 terser@5 rolldown@1 @swc/core@1 && npm ls --depth=0)
+          files=()
+          while read -r name ref; do
+            git worktree add --detach ".cache/at/$name" "$ref"
+            node ".cache/at/$name/scripts/build.mjs"
+            files+=("$name=.cache/at/$name/dist/index.js")
+          done < <(jq -r '.versions | to_entries[] | "\(.key) \(.value)"' <<< "$PLAN")
+          node bench/engines/consumer.mjs .cache/consumer artifacts/minified "${files[@]}" | tee artifacts/consumer.md
           of=()
-          for name in dist terser terser-strict terser-calls terser-both terser-asked swc swc-strict rolldown; do of+=("$name=.cache/consumer/out/$name.mjs"); done
+          for file in artifacts/minified/*.mjs; do of+=("$(basename "$file" .mjs)=$file"); done
           with=()
           if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
           node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/consumer.json "${of[@]}" | tee -a artifacts/consumer.md
-          if [ "$ENGINE_KIND" = "node 22" ]; then
-            # With this limit `mark` after rolldown, 436 bytes, is a call again.
-            node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" --flags "--max-inlined-bytecode-size=430" dist=.cache/consumer/out/dist.mjs rolldown=.cache/consumer/out/rolldown.mjs terser-both=.cache/consumer/out/terser-both.mjs terser-calls=.cache/consumer/out/terser-calls.mjs | tee -a artifacts/consumer.md
-          fi
-          # The same with names, so that V8 can be asked what it inlines.
-          named=$(node --input-type=module -e "import { bundle } from './bench/tools/counted.mjs'; console.log(await bundle('named', process.cwd(), true));")
-          node bench/engines/consumer.mjs .cache/consumer artifacts/named "$named"
-          if [ "$ENGINE_KIND" != jsc ]; then
-            of=()
-            for name in dist terser terser-calls terser-both terser-asked swc-strict rolldown; do of+=("$name=artifacts/named/$name.mjs"); done
-            node bench/engines/sizes.mjs "${of[@]}" | tee -a artifacts/consumer.md
-            node bench/tools/fresh.mjs --sizes --processes 24 --seed "$(jq .seed <<< "$PLAN")" "${of[@]}" | tee -a artifacts/consumer.md
-          fi
           cat artifacts/consumer.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -16,8 +16,7 @@ both engines (`report.mjs`): *universal*, *V8 only*, *JSC only*, *antagonistic*,
 | `shell.mjs` | one measurement: the setup and the steps from the first one on, then the protocol of `bench/worker.mjs` |
 | `report.mjs` | `cold` (setup and 63 steps), `early` (setup and 1,023 steps), `steady`; classes and rows |
 | `probe.mjs` | refuses an engine that does not compile, and prints the limits it inlines by |
-| `consumer.mjs` | the published package after esbuild, terser, swc and rolldown |
-| `sizes.mjs` | the bytecode of the functions V8 must never inline, in each of those builds |
+| `consumer.mjs` | each version's published file after esbuild, terser, swc and rolldown, and with variables for constants |
 | `jsc.sh` | the engine for a CI job |
 
 What a call costs after different pasts is counted by `bench/tools/fresh.mjs`, with
