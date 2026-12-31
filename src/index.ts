@@ -88,9 +88,20 @@ export function computed<T>(
  * Runs before it returns, also inside another effect's run (W6), then on
  * every change it read. Only an open batch defers the first run: to the end
  * of the batch, or of the drain the batch was opened in.
+ *
+ * With `context` it is `effect(() => fn(context))` without the closure, held
+ * until the effect is disposed. Reading its fields is not an observation.
  */
-export function effect(fn: () => void | (() => void)): Effect {
-  const effectNode = watcher(fn, true);
+export function effect(fn: () => void | (() => void)): Effect;
+export function effect<P>(
+  fn: (context: P) => void | (() => void),
+  context: P,
+): Effect;
+export function effect<P>(
+  fn: (context: P) => void | (() => void),
+  context?: P,
+): Effect {
+  const effectNode = watcher(fn as NodeFn, true, context);
 
   try {
     drain(effectNode);

@@ -217,7 +217,7 @@ set(query, "dogs"); // dogs 2 uk
 | ------------------------ | --------------------------------------------------------------------------------------- |
 | `signal(value)`          | Create a writable signal.                                                               |
 | `computed(fn, initial?)` | Create a lazy computed. `fn(prev)` receives the last committed value.                   |
-| `effect(fn)`             | Create an effect and return its handle. `fn` may return a cleanup.                      |
+| `effect(fn, context?)`   | Create an effect that runs `fn(context)`; return its handle. `fn` may return a cleanup. |
 | `read(value)`            | Read and track a signal or computed. `get` is an alias for the same function.           |
 | `readSignal(signal)`     | Read and track a signal without the computed path. It accepts signals only.             |
 | `compute(computed)`      | Read and track a computed; the same function as `read` with a narrower type.            |

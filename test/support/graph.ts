@@ -1,9 +1,9 @@
-import { Flag, Seen } from "../../src/graph";
+import { Edge, Flag, Seen } from "../../src/graph";
 // Structural checks over the quant graph. Failures throw plain Errors with
 // indices and counts only: never hand a node or edge to an assertion library
 // (inspecting one walks the whole cyclic graph).
 import { index, stats } from "../../src/kernel";
-import type { Edge, Node } from "../../src/graph";
+import type { Node } from "../../src/graph";
 
 /** The node's slot: its witness when that is an outward edge. */
 export function slotOf(n: Node): Edge | null {
@@ -23,6 +23,27 @@ export function deps(n: Node): Node[] {
   return out;
 }
 
+const touched = () => {
+  throw new Error("the context of a watcher was used as an edge");
+};
+/**
+ * A context that nothing can look into: any operation on it but passing it on
+ * and comparing its identity throws.
+ */
+export const SEALED: object = new Proxy(
+  {},
+  {
+    get: touched,
+    set: touched,
+    has: touched,
+    ownKeys: touched,
+    getPrototypeOf: touched,
+    getOwnPropertyDescriptor: touched,
+    defineProperty: touched,
+    deleteProperty: touched,
+  },
+);
+
 /** Force indexing after an accepted read without exposing execution registers. */
 export function indexAfter(c: Node, s: Node): Edge {
   for (let e = c.firstDep; e !== null; e = e.nextDep) {
@@ -41,9 +62,14 @@ export function tentative(n: Node): boolean[] {
   return out;
 }
 
+/** The first subscriber edge. A watcher has none: it keeps its context there. */
+function firstSubOf(n: Node): Edge | null {
+  return (n.flags & Flag.Watch) !== 0 ? null : n.firstSub;
+}
+
 export function subs(n: Node): Node[] {
   const out: Node[] = [];
-  for (let e = n.firstSub; e !== null; e = e.nextSub) out.push(e.to);
+  for (let e = firstSubOf(n); e !== null; e = e.nextSub) out.push(e.to);
   return out;
 }
 
@@ -67,6 +93,8 @@ export function edgeCount(nodes: readonly Node[]): number {
  * - both lists are consistent doubly linked lists;
  * - every edge is in exactly one deps list and one subs list, of its own ends;
  * - one relation per (source, consumer) pair;
+ * - firstSub is an edge or null, except on a watcher: nothing subscribes to one,
+ *   it keeps its context there, and a stopped one keeps nothing;
  * - no pass is running, no slot cell is left behind;
  * - freshness: a live node that is neither STALE nor DIRTY has only clean
  *   sources, and every relation carries its source's current version, so a
@@ -81,7 +109,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
     if (all.has(n)) return;
     all.add(n);
     for (let e = n.firstDep; e !== null; e = e.nextDep) visit(e.from);
-    for (let e = n.firstSub; e !== null; e = e.nextSub) visit(e.to);
+    for (let e = firstSubOf(n); e !== null; e = e.nextSub) visit(e.to);
   };
   nodes.forEach(visit);
   const list = [...all];
@@ -110,6 +138,10 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
         `${label}: duplicate relation ${id(e.from)} -> ${id(n)}`,
       );
       check(!inDeps.has(e), `${label}: edge in two deps lists`);
+      check(
+        (e.from.flags & Flag.Watch) === 0,
+        `${label}: ${id(n)} subscribes to a watcher`,
+      );
       seen.add(e.from);
       inDeps.add(e);
       prev = e;
@@ -119,7 +151,16 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       `${label}: lastDep of ${id(n)} is not its last edge`,
     );
     prev = null;
-    for (let e = n.firstSub; e !== null; e = e.nextSub) {
+    const first = firstSubOf(n);
+    check(
+      first === null || first instanceof Edge,
+      `${label}: firstSub of ${id(n)} is no edge`,
+    );
+    check(
+      (n.flags & Flag.Watch) === 0 || n.fn !== null || n.firstSub === null,
+      `${label}: stopped watcher ${id(n)} keeps its context`,
+    );
+    for (let e = first; e !== null; e = e.nextSub) {
       check(
         e.from === n,
         `${label}: subs edge of ${id(n)} comes from ${id(e.from)}`,
@@ -131,7 +172,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       prev = e;
     }
     check(
-      n.firstSub === null || n.firstSub.prevSub === prev,
+      first === null || first.prevSub === prev,
       `${label}: first subscriber of ${id(n)} does not point at its last one`,
     );
     check(

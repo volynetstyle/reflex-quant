@@ -8,8 +8,8 @@ export type Flags = number;
 /** Even: the low bit belongs to edges (`Seen.New`). */
 export type Version = number;
 
-/** A computed's or watcher's body; a signal has none. */
-export type NodeFn = (prev: unknown) => unknown;
+/** A computed's body, given `prev`, or a watcher's, given its context. */
+export type NodeFn = (given: unknown) => unknown;
 /** A watcher's cleanup, run untracked. */
 export type Cleanup = () => unknown;
 
@@ -27,6 +27,10 @@ export interface Node {
    * First subscriber edge, in birth order. Its prevSub is the LAST subscriber,
    * not null: the list is circular backwards only. Walk it forwards (nextSub
    * ends at null); a backward walk must stop at firstSub, or it loops.
+   *
+   * Nothing subscribes to a watcher, so there it is no edge but the context its
+   * body is given (`effect(fn, context)`): undefined without one, null once
+   * stopped. Every walk of subscribers starts at a signal or a computed.
    */
   firstSub: Edge | null;
   /**

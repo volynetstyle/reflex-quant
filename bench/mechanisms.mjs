@@ -295,6 +295,17 @@ export const scenarios = [
     },
   },
   {
+    id: "effect.wake-100",
+    group: "effect",
+    note: "one write re-runs 100 effects reading one signal; none is made or disposed",
+    setup(api) {
+      const s = api.signal(0);
+      let out = 0;
+      for (let k = 0; k < 100; k++) api.effect(() => void (out += api.readSignal(s) & 1));
+      return (i) => (api.set(s, i), out);
+    },
+  },
+  {
     id: "effect.through-computed",
     group: "effect",
     note: "signal -> computed -> effect; one write",

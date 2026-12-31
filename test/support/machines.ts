@@ -15,6 +15,7 @@ import type { Node } from "../../src/graph";
 import { stop, watcher } from "../../src/host";
 import { ContractSpecMachine } from "./contract-spec";
 import { run } from "./deliver";
+import { SEALED } from "./graph";
 
 /** Every node the current quant machine created, for structural checks. */
 export const quantNodes: Node[] = [];
@@ -26,7 +27,8 @@ export class QuantMachine extends RuntimeMachine<Node, Node, Node> {
     super({
       createProducer: (value) => keep(createNode(null, value, 0)),
       createComputed: (compute) => keep(createNode(compute as Node["fn"], undefined, Flag.Dirty)),
-      createWatcher: (compute) => keep(watcher(compute, false)),
+      // Every program runs with a context that throws if it is taken for an edge.
+      createWatcher: (compute) => keep(watcher(compute, false, SEALED)),
       // Producers through track (readSignal), computeds through read: the
       // tracking body has two copies, and each is under this suite.
       readProducer: (n) => track(n) as never,

@@ -203,6 +203,9 @@ function bump(n: Node): void {
 
 /** The wrap's scan, kept out of `bump` so that `bump` stays inlinable. */
 function expire(n: Node): void {
+  // No edge observes a watcher, and its firstSub is none (`Node`).
+  if ((n.flags & Flag.Watch) !== 0) return;
+
   for (let e = n.firstSub; e !== null; e = e.nextSub)
     if (e.ver >= 0) e.ver = Seen.Expired | (e.ver & Seen.New);
 }
@@ -683,7 +686,8 @@ export function exec(n: Node): void {
   let value: unknown;
 
   try {
-    value = n.fn!(n.value);
+    // Nothing subscribes to a watcher: its firstSub is the context (`Node`).
+    value = (due & Flag.Watch) !== 0 ? n.fn!(n.firstSub) : n.fn!(n.value);
   } catch (error) {
     const next = cursor as Edge | null;
     active = prev;
