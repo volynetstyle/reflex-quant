@@ -122,7 +122,7 @@ It does **not** mean ownership of multiple effects, cleanups, resources, compone
 
 The host may decide **when** eligible watcher work runs. The kernel decides only **what reactive evidence exists** and when the host must be notified.
 
-**Host precondition: the wake hook is not reentrant.** The kernel calls the hook installed with `onWake` from inside `write` and `mark`, in the middle of a propagation whose flags, witnesses and work stack are not yet consistent. The hook must run no user code and call no kernel operation (read, write, validation, execution, disposal) synchronously; it may only record the watcher for later delivery, as `host.ts` `wake` does. Every soundness argument for the certificate and every tracking bound treats `mark` as one step that user code cannot interleave. The public API installs only the reference host, so no program can break this; a different host must keep it. The development build does not diagnose it.
+**Host precondition: the wake hook is not reentrant.** The kernel calls the hook installed with `onWake` from inside `write` and `mark`, in the middle of a propagation whose flags, witnesses and work stack are not yet consistent. The hook must run no user code and call no kernel operation (read, write, validation, execution, disposal) synchronously; it may only record the watcher for later delivery, as `host.ts` `wake` does. Every soundness argument for the certificate and every tracking bound treats `mark` as one step that user code cannot interleave. The public API installs only the reference host, so no program can break this; a different host must keep it. The development build does not diagnose it. The second hook, which delivers, is called at the end of `write`, when the propagation is complete, and may run user code.
 
 Do not move scheduling, ownership, or lifecycle policy into the kernel merely because another runtime does so.
 
@@ -259,6 +259,31 @@ may already eliminate a repeated load, while an extra local or parameter can
 change compilation. Compare production bundles repeatedly, including narrow
 stable reads and negative controls, before accepting a hot-path reshape.
 Record regressions and rejected candidates with the evidence for the result.
+
+### What a build may change
+
+An application minifies the published file again. That changes no answer, and it
+may still change the time: by an allocation that was not there, by a function that
+is small enough to inline now, by a comparison the engine has no short form for
+(research/LOG.md, "What an application's minifier does to a write"). So the
+properties a hot path was built for have to outlive the usual tools: esbuild,
+terser, swc and rolldown with their defaults. No other transformation is promised
+anything.
+
+- **A function with one caller stands after it, or is part of it.** A minifier may
+  put a function that is declared first into its only caller, as a closure made at
+  every call. It cannot do that with a constant which the caller names before it
+  exists.
+- **A comparison costs the same loosened.** `x !== x` becomes `x != x`. Where values
+  of several types come by, ask for the type first.
+- **A function that has to stay a call stays one after it has been shortened.** V8
+  offers no other way to say so than its size, so the size is checked after the
+  minifiers, and it comes from code the function needs, never from padding.
+
+`npm run test:bench` checks this in five steps, each apart from the others: the same
+answers, no function made inside another, no byte more allocated in any operation,
+the sizes, and the room in a caller. Time is measured (`bench/engines`), not
+guarded.
 
 ### Who pays for an asymptotic mechanism
 

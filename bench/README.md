@@ -14,7 +14,7 @@ counters per step (`bench/structure.mjs`, machine-independent), and timing
 
 | layer | question it answers | where | in CI |
 |---|---|---|---|
-| gate | Is the harness itself sound? Protocol, statistics, reports, engine budgets. | `protocol.test.mjs`, `inlining.test.mjs` (`npm run test:bench`) | every push |
+| gate | Is the harness itself sound? Protocol, statistics, reports, engine budgets. | `protocol.test.mjs`, `inlining.test.mjs`, `consumers.test.mjs` (`npm run test:bench`, after a build) | every push |
 | comparison | How does Quant compare with Reflex and alien-signals on graph shapes? The published set. | `scenarios.mjs` | scenario shards |
 | growth | How does cost per step grow with N? The slope, not the level. | `scaling.mjs`, `scaling-report.mjs` | one job per family |
 | mechanism | Which mechanism costs what, one at a time? | `mechanisms.mjs` | one job per mechanism |
