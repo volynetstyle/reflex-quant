@@ -1,10 +1,10 @@
 {
-  "why": "why a set is slow after terser and rolldown: the loose comparison, or functions that got small enough to inline",
+  "why": "one cause of a slow set less in each build: the loose comparison, the function made at every call, the mark that is small enough to inline",
   "jobs": ["consumer"],
   "systems": ["ubuntu-latest"],
   "shards": [0],
   "rounds": 0,
   "only": ".",
   "processes": 60,
-  "seed": 303
+  "seed": 405
 }

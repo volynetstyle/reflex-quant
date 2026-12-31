@@ -159,16 +159,20 @@ jobs:
           node bench/engines/consumer.mjs .cache/consumer .cache/consumer/out | tee artifacts/consumer.md
           cp -r .cache/consumer/out artifacts/minified
           of=()
-          for name in dist esbuild terser terser-strict swc rolldown; do of+=("$name=.cache/consumer/out/$name.mjs"); done
+          for name in dist terser terser-strict terser-calls terser-both terser-asked swc swc-strict rolldown; do of+=("$name=.cache/consumer/out/$name.mjs"); done
           with=()
           if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
           node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/consumer.json "${of[@]}" | tee -a artifacts/consumer.md
+          if [ "$ENGINE_KIND" = "node 22" ]; then
+            # With this limit `mark` after rolldown, 436 bytes, is a call again.
+            node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" --flags "--max-inlined-bytecode-size=430" dist=.cache/consumer/out/dist.mjs rolldown=.cache/consumer/out/rolldown.mjs terser-both=.cache/consumer/out/terser-both.mjs terser-calls=.cache/consumer/out/terser-calls.mjs | tee -a artifacts/consumer.md
+          fi
           # The same with names, so that V8 can be asked what it inlines.
           named=$(node --input-type=module -e "import { bundle } from './bench/tools/counted.mjs'; console.log(await bundle('named', process.cwd(), true));")
           node bench/engines/consumer.mjs .cache/consumer artifacts/named "$named"
           if [ "$ENGINE_KIND" != jsc ]; then
             of=()
-            for name in dist esbuild terser terser-strict swc rolldown; do of+=("$name=artifacts/named/$name.mjs"); done
+            for name in dist terser terser-calls terser-both terser-asked swc-strict rolldown; do of+=("$name=artifacts/named/$name.mjs"); done
             node bench/engines/sizes.mjs "${of[@]}" | tee -a artifacts/consumer.md
             node bench/tools/fresh.mjs --sizes --processes 24 --seed "$(jq .seed <<< "$PLAN")" "${of[@]}" | tee -a artifacts/consumer.md
           fi
