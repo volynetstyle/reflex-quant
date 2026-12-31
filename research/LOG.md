@@ -4432,7 +4432,10 @@ esbuild is level with the published file in this row on all four (runs 530439793
 
 1. *A function made at every call.* `write` is called in one place, in `set`. terser
    puts it there as `(function (s, value) {...})(s, value)`, so every `set` makes a
-   closure. Both engines pay. `/*@__NOINLINE__*/` at that call removes it.
+   closure of 64 bytes. Both engines pay. `/*@__NOINLINE__*/` at that call removes it.
+   It is not the only one, as this entry first said: `watcher` goes into `effect` and
+   `skipDep` into `miss` the same way. The search had looked for `(function(){})()` and
+   missed `(function(){}())`.
 2. *A looser comparison.* `old !== old`, the test for NaN, becomes `old != old`: both
    sides are the same variable, so terser and swc know the result is the same. After
    values of several types V8 compiles it to something dearer, 0.7 to 1.6 ns a `set` in

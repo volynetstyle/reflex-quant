@@ -14,6 +14,7 @@ both engines (`report.mjs`): *universal*, *V8 only*, *JSC only*, *antagonistic*,
 | `build.mjs` | bundles every version as its release is, and the last one twice for the noise |
 | `run.mjs` | verifies results and callback runs over all builds and engines, then times; one fresh process a cell |
 | `shell.mjs` | one measurement: the setup and the steps from the first one on, then the protocol of `bench/worker.mjs` |
+| `parts.mjs` | takes a change apart: each part alone, beside the others, and whether they add up |
 | `report.mjs` | `cold` (setup and 63 steps), `early` (setup and 1,023 steps), `steady`; classes and rows |
 | `probe.mjs` | refuses an engine that does not compile, and prints the limits it inlines by |
 | `consumer.mjs` | each version's published file after esbuild, terser, swc and rolldown, and with variables for constants |

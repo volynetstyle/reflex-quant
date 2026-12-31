@@ -1,6 +1,6 @@
 // Published files after somebody else's minifier, for fresh.mjs.
 //
-//   node bench/engines/consumer.mjs <directory with node_modules> <out directory> <name>=<dist/index.js> [...]
+//   node bench/engines/consumer.mjs <directory with node_modules> <out directory> [--tools esbuild,terser,swc,rolldown,let] <name>=<dist/index.js> [...]
 //
 // `<name>` is the file as it is. The others are the same file after esbuild (Vite up
 // to 7), terser (webpack), swc (Next.js, Rspack) and rolldown (Vite 8), each with its
@@ -11,10 +11,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { option } from "../protocol.mjs";
 import { checkouts } from "../tools/counted.mjs";
 
 const [at, out] = process.argv.slice(2).map((arg) => path.resolve(arg));
 const refs = checkouts(process.argv.slice(4));
+const tools = option(process.argv, "--tools", "esbuild,terser,swc,rolldown,let").split(",");
 const require = createRequire(path.join(at, "package.json"));
 const load = async (name) => import(pathToFileURL(require.resolve(name)).href);
 const ts = createRequire(import.meta.url)("typescript");
@@ -49,6 +51,7 @@ for (const [name, entry] of refs) {
     [`${name}-let`]: variables(code),
   };
   for (const [build, text] of Object.entries(made)) {
+    if (build !== name && !tools.includes(build.slice(name.length + 1))) continue;
     writeFileSync(path.join(out, `${build}.mjs`), text);
     const count = { functions: 0, inside: 0, constant: 0, variable: 0 };
     const visit = (node, inside) => {

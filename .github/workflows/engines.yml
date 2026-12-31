@@ -64,7 +64,7 @@ jobs:
           OS: ${{ matrix.os }}
         run: |
           of=$(jq '.shards | length' <<< "$PLAN")
-          node bench/engines/run.mjs --rounds "$(jq .rounds <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" --only "$(jq -r .only <<< "$PLAN")" --shard "$SHARD/$of" --out "artifacts/suite-$OS-$SHARD.json" "node=$(command -v node)" "jsc=$JSC"
+          node bench/engines/run.mjs ${{ fromJSON(needs.plan.outputs.plan).same && '--same-past' || '' }} --rounds "$(jq .rounds <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" --only "$(jq -r .only <<< "$PLAN")" --shard "$SHARD/$of" --out "artifacts/suite-$OS-$SHARD.json" "node=$(command -v node)" "jsc=$JSC"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suite-${{ matrix.os }}-${{ matrix.shard }}
@@ -112,6 +112,7 @@ jobs:
           with=()
           if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
           if [ "$PAST" = wide ]; then with+=(--wide); fi
+          if [ "$(jq .same <<< "$PLAN")" = true ]; then with+=(--same-past); fi
           node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/fresh.json "${of[@]}" | tee artifacts/fresh.md
           cat artifacts/fresh.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -126,7 +127,7 @@ jobs:
     needs: plan
     if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'consumer') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -161,10 +162,13 @@ jobs:
             node ".cache/at/$name/scripts/build.mjs"
             files+=("$name=.cache/at/$name/dist/index.js")
           done < <(jq -r '.versions | to_entries[] | "\(.key) \(.value)"' <<< "$PLAN")
-          node bench/engines/consumer.mjs .cache/consumer artifacts/minified "${files[@]}" | tee artifacts/consumer.md
+          node bench/engines/consumer.mjs .cache/consumer artifacts/minified --tools "$(jq -r '.tools // "esbuild,terser,swc,rolldown,let"' <<< "$PLAN")" "${files[@]}" | tee artifacts/consumer.md
           of=()
-          for file in artifacts/minified/*.mjs; do of+=("$(basename "$file" .mjs)=$file"); done
+          first=$(jq -r '.versions | keys_unsorted[0]' <<< "$PLAN")
+          of+=("$first=artifacts/minified/$first.mjs")
+          for file in artifacts/minified/*.mjs; do [ "$(basename "$file" .mjs)" = "$first" ] || of+=("$(basename "$file" .mjs)=$file"); done
           with=()
+          if [ "$(jq .same <<< "$PLAN")" = true ]; then with+=(--same-past); fi
           if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
           node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/consumer.json "${of[@]}" | tee -a artifacts/consumer.md
           cat artifacts/consumer.md >> "$GITHUB_STEP_SUMMARY"
@@ -173,6 +177,75 @@ jobs:
           name: consumer-${{ matrix.engine }}
           path: artifacts/
           retention-days: 30
+
+  # Why: V8 with one thread and fixed seeds, counted by valgrind, and what it inlines.
+  why:
+    name: why / ${{ matrix.suite }}
+    needs: plan
+    if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'why') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.plan).why.*.suite }}
+    env:
+      PLAN: ${{ needs.plan.outputs.plan }}
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq valgrind
+      - run: |
+          mkdir -p artifacts
+          of=()
+          while read -r name ref; do
+            git worktree add --detach ".cache/at/$name" "$ref"
+            of+=("$name=.cache/at/$name")
+          done < <(jq -r '.versions | to_entries[] | "\(.key) \(.value)"' <<< "$PLAN")
+          rows=$(jq -r --arg s "$SUITE" '.why[] | select(.suite == $s).only' <<< "$PLAN")
+          node bench/tools/instructions.mjs --suite "$SUITE" --only "$rows" --out "artifacts/why-$SUITE.json" "${of[@]}" | tee "artifacts/why-$SUITE.md"
+          if [ "$SUITE" = mechanisms ]; then node bench/tools/fresh.mjs --sizes "${of[@]}" | tee artifacts/sizes.md; fi
+          cat artifacts/*.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: why-${{ matrix.suite }}
+          path: artifacts/
+          retention-days: 30
+
+  # Every version is right before it is fast.
+  tests:
+    needs: plan
+    if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'tests') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: |
+          failed=0
+          while read -r name ref; do
+            git worktree add --detach ".cache/at/$name" "$ref"
+            ln -s "$PWD/node_modules" ".cache/at/$name/node_modules"
+            if (cd ".cache/at/$name" && npm run typecheck && npm test && npm run test:production) > "$name.log" 2>&1; then echo "$name: passed"; else echo "$name: FAILED"; tail -40 "$name.log"; failed=1; fi
+          done < <(jq -r '.versions | to_entries[] | "\(.key) \(.value)"' <<< "$PLAN")
+          exit $failed
 
   report:
     needs: [plan, suite]
@@ -192,7 +265,7 @@ jobs:
           path: found
           merge-multiple: true
       - run: |
-          node bench/engines/report.mjs found/*.json --out report.md > /dev/null
+          node bench/engines/${{ fromJSON(needs.plan.outputs.plan).report || 'report' }}.mjs found/*.json --out report.md > /dev/null
           cat report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

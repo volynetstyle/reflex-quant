@@ -34,7 +34,8 @@ function verified(api, scenario) {
   return { sum, ran };
 }
 
-export function measure(api, scenario, verify) {
+/** With `plan`, `{ groups, batch }` of another build's run, it takes exactly those steps: builds of one row then have the same past. */
+export function measure(api, scenario, verify, plan = null) {
   if (verify) return say(JSON.stringify(verified(api, scenario)));
 
   const [clockName, now] = clock();
@@ -45,7 +46,7 @@ export function measure(api, scenario, verify) {
   let sink = 0;
   let i = 1;
   const groups = [];
-  for (let size = 1, spent = 0; spent < 300 || (i <= 2000 && spent < 1500); size *= 2) {
+  for (let size = 1, spent = 0; plan === null ? spent < 300 || (i <= 2000 && spent < 1500) : groups.length < plan.groups; size *= 2) {
     const t = now();
     for (let k = 0; k < size; k++) sink = fold(sink, step(i++));
     const ms = now() - t;
@@ -57,7 +58,7 @@ export function measure(api, scenario, verify) {
   for (;;) {
     const t = now();
     for (let k = 0; k < batch; k++) sink = fold(sink, step(i++));
-    if (now() - t > 10 || batch >= 1 << 24) break;
+    if (plan === null ? now() - t > 10 || batch >= 1 << 24 : batch >= plan.batch) break;
     batch *= 2;
   }
   const collected = typeof g.gc === "function";

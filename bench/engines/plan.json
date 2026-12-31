@@ -1,11 +1,64 @@
 {
-  "why": "a write that a minifier cannot slow down (fix/minified-write), against 1.8.0",
-  "versions": { "v1.8.0": "v1.8.0", "fix": "origin/fix/minified-write" },
-  "jobs": ["suite", "fresh", "consumer"],
-  "systems": ["ubuntu-latest", "macos-26"],
-  "shards": [0, 1, 2, 3, 4],
+  "why": [
+    {
+      "suite": "mechanisms",
+      "only": "^(track.link-shared-1|batch.coalesce-64|effect.rerun-1|write.no-subscribers|write.same-value)$"
+    },
+    {
+      "suite": "scaling",
+      "only": "^(settled-cause|fan-out-effects|diamonds)@1024$"
+    },
+    {
+      "suite": "scenarios",
+      "only": "^(batch.writes-32|fan-in.1024|fan-out.effects-1000)$"
+    },
+    {
+      "suite": "topologies",
+      "only": "^(topo.select-keyed|topo.diamonds-256|topo.clock-frame)$"
+    }
+  ],
+  "about": "the five parts of fix/minified-write, each alone, all but each, and all (branch research/minified-parts)",
+  "versions": {
+    "base": "v1.8.0",
+    "A": "fd81b636cf4a7d0941baf46273878a28cda62289",
+    "N": "8045b00e13746dadc37fbef0195da1e15666ba94",
+    "M": "8dc961f88c9d1729abbb68dd3b556db89120cef5",
+    "S": "fec5492e5ed756efa15f1247f6e9fec5ffa73e92",
+    "E": "ed4a37705bbe3d8651b81431af8a08a153998180",
+    "noA": "8c61f1c0eea43c17c6fdb1cc824dd8b12f165f97",
+    "noN": "46804771f7c777e0e3c872ee16b050e213a779c3",
+    "noM": "45ed3e32199fd5355fc8ef19c2dd3f71c61aa8b1",
+    "noS": "c8c736ace15dc14ff515d922fee2027998dc87d5",
+    "noE": "cd1121fd8579f7f7e00a8c337272b747c0542bdc",
+    "all": "15bf606b386aa0535534974697dbfd833af7cb1a"
+  },
+  "jobs": [
+    "tests",
+    "suite",
+    "fresh",
+    "consumer",
+    "why"
+  ],
+  "report": "parts",
+  "same": true,
+  "tools": "esbuild,terser,swc,rolldown",
+  "systems": [
+    "ubuntu-latest"
+  ],
+  "shards": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
   "rounds": 9,
   "only": ".",
-  "processes": 60,
-  "seed": 506
+  "processes": 40,
+  "seed": 733
 }

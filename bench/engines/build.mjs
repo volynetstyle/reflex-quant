@@ -21,8 +21,8 @@ await createRequire(import.meta.url)("esbuild").build({
   stdin: {
     contents: `import { suites } from "../suites.mjs";
 import { measure } from "./shell.mjs";
-export function run(api, suite, id, verify) {
-  measure(api, suites[suite].find((scenario) => scenario.id === id), verify);
+export function run(api, suite, id, verify, plan) {
+  measure(api, suites[suite].find((scenario) => scenario.id === id), verify, plan);
 }
 `,
     resolveDir: import.meta.dirname,

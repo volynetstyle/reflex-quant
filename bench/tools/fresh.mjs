@@ -5,7 +5,7 @@
 // processes hides that: one process keeps what it got.
 //
 //   node bench/tools/fresh.mjs [--processes 100] [--seed <n>] [--flags "<engine flags>"]
-//     [--wide] [--shell <path of jsc>] [--out <file.json>] <name>=<checkout or bundle> [...]
+//     [--wide] [--same-past] [--shell <path of jsc>] [--out <file.json>] <name>=<checkout or bundle> [...]
 //   node bench/tools/fresh.mjs --sizes [--processes 20] <name>=<checkout> [...]
 //
 // Every process is a small application (application.mjs) with a past drawn from
@@ -14,6 +14,10 @@
 // before. The builds take turns. A process is slow in a case if the median of its
 // rounds is above 1.35 times the fast ones, the first tenth over all builds of
 // this runner.
+//
+// The loops of an application run for a time, so a faster build gets further in its
+// past. With --same-past the first build runs every seed once more, before the others,
+// and all of them then go round each loop exactly as often as it did.
 //
 // A build is a checkout, bundled as its release is, or a module that somebody has
 // bundled already. --shell runs the processes in another engine: the shell gets a
@@ -72,9 +76,9 @@ async function cells(refs, files, wide) {
     mkdirSync(path.join(dir, name), { recursive: true });
     copyFileSync(files[k], path.join(dir, name, "quant.mjs"));
   });
-  return (k, seed) => {
+  return (k, seed, given) => {
     const file = path.join(dir, refs[k][0], `${seed}.mjs`);
-    writeFileSync(file, `import * as api from "./quant.mjs";\nimport { application } from "../application.mjs";\napplication(api, ${seed}, ${wide});\n`);
+    writeFileSync(file, `import * as api from "./quant.mjs";\nimport { application } from "../application.mjs";\napplication(api, ${seed}, ${wide}, ${given});\n`);
     return file;
   };
 }
@@ -94,18 +98,19 @@ async function main(args) {
   for (const [name, from] of refs) files.push(statSync(from).isFile() ? from : await bundle(name, from, true));
   const execute = promisify(execFile);
   const written = shell === null ? null : await cells(refs, files, wide);
-  const start = async (k, n, extra = []) => {
+  const same = args.includes("--same-past");
+  const start = async (k, n, extra = [], counts = "null") => {
     const of = (seed + n) >>> 0;
     const [command, given] = shell === null
-      ? [process.execPath, [...flags, ...extra, import.meta.filename, "--application", files[k], String(of), ...(wide ? ["wide"] : [])]]
-      : [shell, [...flags, "-m", written(k, of)]];
+      ? [process.execPath, [...flags, ...extra, import.meta.filename, "--application", files[k], String(of), wide ? "wide" : "usual", counts]]
+      : [shell, [...flags, "-m", written(k, of, counts)]];
     return (await execute(command, given, { encoding: "utf8", maxBuffer: 1 << 29, timeout: 120_000 })).stdout;
   };
   const machine = `${shell === null ? `Node ${process.version}, V8 ${process.versions.v8}` : process.env.ENGINE ?? shell}, ${cpus()[0].model}${wide ? ", the harder past" : ""}`;
   const jobs = refs.flatMap((_, k) => Array.from({ length: processes }, (_, n) => [k, n]));
 
   if (sizes) {
-    const NAMES = ["read", "track", "set", "write", "pull"];
+    const NAMES = ["read", "track", "set", "write", "pull", "mark", "drain", "miss", "flush"];
     const found = await pool(jobs, availableParallelism(), async ([k, n]) => candidates(await start(k, n, ["--trace-turbo-inlining"]), NAMES));
     console.log(`### Bytecode of a candidate and what its optimized code has inlined\n\n${machine}; the most of ${processes} processes, and how many are over ${ROOM}\n`);
     const cell = (k, name) => {
@@ -121,9 +126,11 @@ async function main(args) {
 
   const results = refs.map(() => []);
   const random = randomOf(seed);
+  const said = async (k, n, given) => JSON.parse((await start(k, n, [], given)).trim().split("\n").pop());
   for (let n = 0; n < processes; n++) {
+    const given = same ? JSON.stringify((await said(0, n)).did) : "null";
     for (const k of shuffle(refs.map((_, i) => i), random)) {
-      const { seen, times } = JSON.parse((await start(k, n)).trim().split("\n").pop());
+      const { seen, times } = await said(k, n, given);
       if (!seen) throw new Error(`${refs[k][0]}: a sum is not a number`);
       results[k].push(times);
     }
@@ -147,6 +154,6 @@ async function main(args) {
 
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === import.meta.filename) {
   const args = process.argv.slice(2);
-  if (args[0] === "--application") application(await import(pathToFileURL(args[1]).href), Number(args[2]), args[3] === "wide");
+  if (args[0] === "--application") application(await import(pathToFileURL(args[1]).href), Number(args[2]), args[3] === "wide", JSON.parse(args[4]));
   else await main(args);
 }

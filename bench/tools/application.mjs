@@ -10,13 +10,30 @@ import { clock as clockOf, median, randomOf, say, shuffle } from "../sample.mjs"
 
 export const CASES = ["read", "four reads", "readSignal", "set without readers", "read and set", "read that runs a computed", "read in another order", "set that runs an effect", "computed made and read", "effect made and disposed"];
 
-/** Prints one line of JSON: the median nanoseconds of every case. */
-export function application(api, seed, wide = false) {
+/**
+ * Prints one line of JSON: the median nanoseconds of every case, and how often it
+ * has gone round each of its loops. It goes round for a time, so a faster build gets
+ * further; with `given`, the counts of another run of this seed, it does the same.
+ */
+export function application(api, seed, wide = false, given = null) {
   const { signal, computed, effect, compute: read, readSignal, set, batch, dispose } = api;
   const [, now] = clockOf();
   const random = randomOf(seed);
   const below = (n) => Math.floor(random() * n);
   let seen = 0;
+  const did = [];
+  /** Eight times `loop`, again and again, for `ms` or as often as it is given. */
+  const around = (loop, ms) => {
+    const limit = given === null ? Infinity : given[did.length];
+    const from = now();
+    let n = 0;
+    do {
+      for (let i = 0; i < 8; i++) loop();
+      n++;
+    } while (given === null ? now() - from < ms : n < limit);
+    did.push(n);
+    return [n * 8, now() - from];
+  };
   let turn = 0;
 
   const clock = signal(0);
@@ -108,8 +125,7 @@ export function application(api, seed, wide = false) {
   // Every step for a while, and some of them again: the feedback of the kernel and
   // the moment its functions are optimized differ from process to process.
   for (const step of [...shuffle(steps, random), ...shuffle(steps, random).slice(below(steps.length))]) {
-    const until = now() + 1 + below(16);
-    while (now() < until) for (let i = 0; i < 8; i++) step();
+    around(step, 1 + below(16));
   }
 
   const one = signal(1);
@@ -139,14 +155,7 @@ export function application(api, seed, wide = false) {
   ];
   /** Nanoseconds of one operation, over about `ms`. */
   function time(loop, ms) {
-    let n = 0;
-    let spent = 0;
-    const from = now();
-    do {
-      for (let i = 0; i < 8; i++) loop();
-      n += 8;
-      spent = now() - from;
-    } while (spent < ms);
+    const [n, spent] = around(loop, ms);
     return (spent * 1e6) / (n * 1000);
   }
   const at = shuffle(loops.map((_, i) => i), random);
@@ -154,6 +163,6 @@ export function application(api, seed, wide = false) {
   const times = loops.map(() => []);
   for (let round = 0; round < 7; round++) for (const i of at) times[i].push(time(loops[i], 3));
   // On a line of its own, after whatever the engine has printed.
-  say(`\n${JSON.stringify({ seen: Number.isFinite(seen), times: times.map(median) })}`);
+  say(`\n${JSON.stringify({ seen: Number.isFinite(seen), times: times.map(median), did })}`);
 }
 
