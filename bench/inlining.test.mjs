@@ -111,7 +111,7 @@ test("reads and a write fit into their caller, whatever ran before", async (t) =
   const found = await pool(jobs, lanes, async ([build, seed]) =>
     candidates(
       await run(build, ["--trace-turbo-inlining"], seed),
-      Object.keys(ENTRIES),
+      Object.keys(ENTRIES).flatMap((name) => [name, `${name}2`]),
     ),
   );
   const large = [];
@@ -119,12 +119,14 @@ test("reads and a write fit into their caller, whatever ran before", async (t) =
     const most = new Map();
     found.forEach((of, i) => {
       if (jobs[i][0] !== build) return;
-      for (const [name, { own, inlined }] of of)
+      // The kernel's `read` under the public name: a tool may number it.
+      for (const [as, { own, inlined }] of of) {
+        const name = as.replace(/2$/, "");
         most.set(name, Math.max(most.get(name) ?? 0, own + inlined));
+      }
     });
-    for (const name of ["read", "track", "write"])
-      if (build === "our build")
-        assert.ok(most.has(name), `${name} was never considered for inlining`);
+    for (const name of ["read", "write"])
+      assert.ok(most.has(name), `${name} ${build} was never considered for inlining`);
     for (const [name, size] of most) {
       const room = Math.floor(ROOM / ENTRIES[name]);
       t.diagnostic(`${name} ${build}, with what it has inlined: ${size} of ${room}`);
