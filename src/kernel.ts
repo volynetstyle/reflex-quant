@@ -130,13 +130,15 @@ export function write(s: Node, value: unknown): void {
   // `compare` (P1), spelled out here: V8 compiles Object.is on untyped
   // values to a SameValue builtin call, while this site's `===` keeps the
   // feedback of what is written. Equal operands differ only as +0 and -0,
-  // unequal ones are the same only as two NaNs. The commit in `exec` keeps
-  // Object.is: it sees `undefined` first and watchers' cleanups, and the
-  // spelled form measured slower there.
+  // unequal ones are the same only as two NaNs. Only numbers are asked for
+  // that: a minifier writes `value != value`, which means the same and which V8
+  // compiles to a call once it has seen values of several types. The commit in
+  // `exec` keeps Object.is: it sees `undefined` first and watchers' cleanups,
+  // and the spelled form measured slower there.
   if (
     old === value
       ? value !== 0 || 1 / (old as number) === 1 / (value as number)
-      : old !== old && value !== value
+      : typeof value === "number" && value !== value && old !== old
   )
     return;
 
@@ -233,8 +235,7 @@ function expire(n: Node): void {
  *
  * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
  * call, so a write stays small enough to be inlined whatever an application
- * writes (`bench/inlining.test.mjs`). So `bump`, `woken`, `written` and `trim`
- * are spelled out here, and it stays a call after a minifier has shortened it.
+ * writes (`bench/inlining.test.mjs`).
  */
 function mark(s: Node | null, first: Edge): void {
   const base = top;
@@ -242,10 +243,7 @@ function mark(s: Node | null, first: Edge): void {
   let e: Edge | null = first;
 
   if (s !== null) {
-    const version = (s.ver + CounterLimit.Unit) & CounterLimit.Mask;
-
-    if (version === 0) expire(s);
-    s.ver = version;
+    bump(s);
     direct = first;
     e = null;
   }
@@ -259,6 +257,7 @@ function mark(s: Node | null, first: Edge): void {
 
       if (__STATS__) stats.marks++;
 
+      // `woken` and `written`, spelled out: this function is to stay a call.
       if ((f & Flag.Watch) !== 0) {
         n.flags =
           f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
@@ -334,7 +333,7 @@ function mark(s: Node | null, first: Edge): void {
       e = stack[--top] as Edge;
       stack[top] = null;
     } else if (direct === null) {
-      if (stack.length > Limit.Trim) cut();
+      trim();
       return;
     }
   }
