@@ -66,6 +66,27 @@ function grow(): void {
   head = 0;
 }
 
+/** The public `effect`: a scheduled watcher and its first run. */
+export function start(fn: NodeFn, context?: unknown): Node {
+  const w = watcher(fn, true, context);
+
+  try {
+    drain(w);
+  } catch (error) {
+    // W5: roll the unpublished watcher back. The rollback detaches before it
+    // runs the cleanup, so a throwing cleanup still leaves nothing live, and
+    // its error does not replace the run's (F5).
+    try {
+      stop(w);
+    } catch {
+      /** F5 */
+    }
+    throw error;
+  }
+
+  return w;
+}
+
 /** A watcher runs `fn(context)` and keeps a returned function as its cleanup. */
 export function watcher(fn: NodeFn, auto: boolean, context?: unknown): Node {
   const w = createNode(
