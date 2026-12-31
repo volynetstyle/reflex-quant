@@ -3,10 +3,12 @@
 //
 //   node bench/engines/probe.mjs <engine>=<command> [...]
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const dir = path.resolve(import.meta.dirname, "../../.cache/engines");
-const file = path.join(dir, "v1.8.0", "scenarios.stable.wide-8.mjs");
+const { builds } = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
+const file = path.join(dir, builds[0], "scenarios.stable.wide-8.mjs");
 for (const arg of process.argv.slice(2)) {
   const at = arg.indexOf("=");
   const [engine, command] = [arg.slice(0, at), arg.slice(at + 1)];
