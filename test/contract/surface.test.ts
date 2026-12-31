@@ -186,6 +186,80 @@ describe("untracked with an argument", () => {
   });
 });
 
+describe("effect with a context", () => {
+  it("does what effect(() => fn(context)) does, on every run", () => {
+    const a = signal(1);
+    const log: unknown[] = [];
+    const context = { name: "x" };
+    const body = (c: { name: string }) => {
+      const v = read(a);
+      log.push([c === context, c.name, v]);
+      return () => log.push(-v);
+    };
+    const e = effect(body, context);
+    expect(sources(e)).toEqual([asNode(a)]);
+    expect(typeOf(e)).toBe("effect");
+    set(a, 2);
+    context.name = "y"; // no observation: nothing runs
+    set(a, 3);
+    dispose(e);
+    set(a, 4);
+    expect(log).toEqual([[true, "x", 1], -1, [true, "x", 2], -2, [true, "y", 3], -3]);
+    checkGraph([asNode(a), asNode(e)]);
+    expect(idle()).toBe(true);
+  });
+
+  it("passes any value, and undefined to a callback alone, whatever a run returned", () => {
+    const a = signal(0);
+    const seen: unknown[] = [];
+    const see = (c?: unknown): void => {
+      read(a);
+      seen.push(c);
+      return 7 as never;
+    };
+    const all = [effect(see), ...[0, "", null, undefined, false, a].map((c) => effect(see, c))];
+    set(a, 1);
+    const once = [undefined, 0, "", null, undefined, false, a];
+    expect(seen).toEqual([...once, ...once]);
+    checkGraph([asNode(a), ...all.map(asNode)]);
+    all.forEach(dispose);
+  });
+
+  it("is given its own context when created inside another, and in a batch", () => {
+    const a = signal(1);
+    const log: string[] = [];
+    const inner = (c: string) => void log.push(c + read(a));
+    const outer = effect((c: string) => {
+      const e = effect(inner, c + "/inner ");
+      log.push(c);
+      return () => dispose(e);
+    }, "outer");
+    let late!: ReturnType<typeof effect>;
+    batch(() => {
+      late = effect(inner, "late ");
+      expect(log).toEqual(["outer/inner 1", "outer"]);
+    });
+    set(a, 2);
+    expect(log).toEqual(["outer/inner 1", "outer", "late 1", "outer/inner 2", "late 2"]);
+    dispose(outer);
+    dispose(late);
+  });
+
+  it("keeps its context after a run that throws (F3)", () => {
+    const a = signal(0);
+    const seen: string[] = [];
+    const e = effect((c: string) => {
+      const v = read(a);
+      if (v === 1) throw new Error(c);
+      seen.push(c + v);
+    }, "c");
+    expect(() => set(a, 1)).toThrow("c");
+    set(a, 2);
+    expect(seen).toEqual(["c0", "c2"]);
+    dispose(e);
+  });
+});
+
 describe("update: a write computed from the current value", () => {
   it("writes fn(current) and propagates like set", () => {
     const count = signal(1);

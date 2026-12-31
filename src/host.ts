@@ -1,7 +1,7 @@
 // Policy around the kernel: the watcher lifecycle (check, consume the
 // cleanup, run), a FIFO queue for scheduled watchers, and batching.
 import { Flag, Limit } from "./graph";
-import type { Cleanup, Node, NodeFn } from "./graph";
+import type { Cleanup, Edge, Node, NodeFn } from "./graph";
 import { check, createNode, dispose, exec, onWake, untracked } from "./kernel";
 
 /**
@@ -66,13 +66,16 @@ function grow(): void {
   head = 0;
 }
 
-/** A watcher runs `fn` and keeps a returned function as its cleanup. */
-export function watcher(fn: NodeFn, auto: boolean): Node {
-  return createNode(
+/** A watcher runs `fn(context)` and keeps a returned function as its cleanup. */
+export function watcher(fn: NodeFn, auto: boolean, context?: unknown): Node {
+  const w = createNode(
     fn,
     undefined,
     Flag.Watch | Flag.Stale | Flag.Dirty | (auto ? Flag.Auto : 0),
   );
+  w.firstSub = context as Edge | null;
+
+  return w;
 }
 
 /** Terminal: detach, then run the last cleanup outside tracking. */
@@ -81,6 +84,8 @@ export function stop(w: Node): void {
 
   const cleanup = w.value;
   w.value = undefined;
+  // A handle that is kept does not keep the context.
+  w.firstSub = null;
   dispose(w);
 
   if (typeof cleanup === "function") untracked(cleanup as Cleanup);

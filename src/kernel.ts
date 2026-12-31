@@ -683,7 +683,8 @@ export function exec(n: Node): void {
   let value: unknown;
 
   try {
-    value = n.fn!(n.value);
+    // Nothing subscribes to a watcher: its firstSub is the context (`Node`).
+    value = (due & Flag.Watch) !== 0 ? n.fn!(n.firstSub) : n.fn!(n.value);
   } catch (error) {
     const next = cursor as Edge | null;
     active = prev;

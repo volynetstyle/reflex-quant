@@ -41,9 +41,14 @@ export function tentative(n: Node): boolean[] {
   return out;
 }
 
+/** The first subscriber edge. A watcher has none: it keeps its context there. */
+function firstSubOf(n: Node): Edge | null {
+  return (n.flags & Flag.Watch) !== 0 ? null : n.firstSub;
+}
+
 export function subs(n: Node): Node[] {
   const out: Node[] = [];
-  for (let e = n.firstSub; e !== null; e = e.nextSub) out.push(e.to);
+  for (let e = firstSubOf(n); e !== null; e = e.nextSub) out.push(e.to);
   return out;
 }
 
@@ -81,7 +86,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
     if (all.has(n)) return;
     all.add(n);
     for (let e = n.firstDep; e !== null; e = e.nextDep) visit(e.from);
-    for (let e = n.firstSub; e !== null; e = e.nextSub) visit(e.to);
+    for (let e = firstSubOf(n); e !== null; e = e.nextSub) visit(e.to);
   };
   nodes.forEach(visit);
   const list = [...all];
@@ -119,7 +124,8 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       `${label}: lastDep of ${id(n)} is not its last edge`,
     );
     prev = null;
-    for (let e = n.firstSub; e !== null; e = e.nextSub) {
+    const first = firstSubOf(n);
+    for (let e = first; e !== null; e = e.nextSub) {
       check(
         e.from === n,
         `${label}: subs edge of ${id(n)} comes from ${id(e.from)}`,
@@ -131,7 +137,7 @@ export function checkGraph(nodes: readonly Node[], label = "graph"): void {
       prev = e;
     }
     check(
-      n.firstSub === null || n.firstSub.prevSub === prev,
+      first === null || first.prevSub === prev,
       `${label}: first subscriber of ${id(n)} does not point at its last one`,
     );
     check(

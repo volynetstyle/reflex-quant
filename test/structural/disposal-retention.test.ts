@@ -48,6 +48,31 @@ function released(handle: object): void {
   expect(slotOf(c) === null).toBe(true);
 }
 
+describe("the context of an effect", () => {
+  it("is held in the field for subscribers, and let go by disposal", () => {
+    const context = {};
+    const e = effect(() => {}, context);
+    expect((n(e).firstSub as unknown) === context).toBe(true);
+    dispose(e);
+    expect(n(e).firstSub === null).toBe(true);
+  });
+
+  it("is let go when the effect disposes itself, and its run still has it", () => {
+    const context = { runs: 0 };
+    const source = signal(0);
+    const e: Effect = effect((c: typeof context) => {
+      if (read(source) === 1) dispose(e);
+      c.runs++;
+    }, context);
+    set(source, 1);
+    set(source, 2);
+    expect(context.runs).toBe(2);
+    expect(n(e).firstSub === null).toBe(true);
+    expect(n(source).firstSub === null).toBe(true);
+    checkGraph([n(source), n(e)]);
+  });
+});
+
 describe("disposed dependency retention", () => {
   it.each([0, 1, 8, 64, 512])(
     "a retained handle releases a %i-source dependency graph",
