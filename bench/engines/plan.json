@@ -1,9 +1,10 @@
 {
-  "why": "the whole comparison: every core row, 9 rounds, and 100 pasts a build",
-  "systems": ["ubuntu-latest", "macos-26"],
-  "shards": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-  "rounds": 9,
+  "why": "why a set is slow after terser and rolldown: the loose comparison, or functions that got small enough to inline",
+  "jobs": ["consumer"],
+  "systems": ["ubuntu-latest"],
+  "shards": [0],
+  "rounds": 0,
   "only": ".",
-  "processes": 100,
-  "seed": 202
+  "processes": 60,
+  "seed": 303
 }

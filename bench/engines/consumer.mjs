@@ -3,7 +3,7 @@
 //   node bench/engines/consumer.mjs <directory with node_modules> <out directory> [<bundle>]
 //
 // `dist` is the file of the package as it is. The others are the same file after
-// esbuild, terser (what webpack uses) and rolldown (what Vite uses). A minifier
+// esbuild, terser (webpack), swc (Next.js, Rspack) and rolldown (Vite 8). A minifier
 // may put a function that has one call into its caller, and then the sizes V8 goes
 // by are others (research/LOG.md, "A read and a write leave room"). So the number
 // of functions left, and of constant and variable bindings, says what it did.
@@ -24,11 +24,15 @@ const code = readFileSync(entry, "utf8");
 
 const esbuild = await load("esbuild");
 const terser = await load("terser");
+const { default: swc } = await load("@swc/core");
 const { rolldown } = await load("rolldown");
 const made = {
   dist: code,
   esbuild: (await esbuild.build({ entryPoints: [entry], bundle: true, minifySyntax: true, minifyWhitespace: mangle, minifyIdentifiers: mangle, format: "esm", target: "es2022", write: false })).outputFiles[0].text,
-  terser: (await terser.minify(code, { module: true, compress: { passes: 2 }, mangle, format: { beautify: !mangle } })).code,
+  terser: (await terser.minify(code, { module: true, compress: {}, mangle, format: { beautify: !mangle } })).code,
+  // The same without the rule that makes `x !== x` into `x != x`.
+  "terser-strict": (await terser.minify(code, { module: true, compress: { comparisons: false }, mangle, format: { beautify: !mangle } })).code,
+  swc: (await swc.minify(code, { module: true, compress: true, mangle, format: { beautify: !mangle } })).code,
   rolldown: (await (await rolldown({ input: entry })).generate({ format: "esm", minify: mangle ? true : { compress: true, mangle: false, codegen: false } })).output[0].code,
 };
 

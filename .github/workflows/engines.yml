@@ -4,7 +4,7 @@ name: Engines
 # on the default branch, so it cannot be dispatched.
 on:
   push:
-    branches: [research/engines-jsc]
+    branches: [research/engines-jsc, research/minifiers]
     paths: ["bench/engines/plan.json"]
 permissions:
   contents: read
@@ -29,6 +29,7 @@ jobs:
   suite:
     name: suite / ${{ matrix.os }} / ${{ matrix.shard }}
     needs: plan
+    if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'suite') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -76,6 +77,7 @@ jobs:
   fresh:
     name: fresh / ${{ matrix.os }} / ${{ matrix.engine }} / ${{ matrix.past }}
     needs: plan
+    if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'fresh') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -124,6 +126,7 @@ jobs:
   consumer:
     name: consumer / ${{ matrix.engine }}
     needs: plan
+    if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'consumer') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -131,6 +134,7 @@ jobs:
       matrix:
         include:
           - { engine: node 22, node: "22.23.4" }
+          - { engine: node 24, node: "24" }
           - { engine: node 26, node: "26" }
           - { engine: jsc, node: "22.23.4" }
     env:
@@ -151,11 +155,11 @@ jobs:
           ENGINE_KIND: ${{ matrix.engine }}
         run: |
           mkdir -p artifacts .cache/consumer
-          (cd .cache/consumer && npm init -y > /dev/null && npm install --no-audit --no-fund --ignore-scripts=false reflex-quant@1.8.0 esbuild@0.25 terser@5 rolldown@1 && npm ls --depth=0)
+          (cd .cache/consumer && npm init -y > /dev/null && npm install --no-audit --no-fund --ignore-scripts=false reflex-quant@1.8.0 esbuild@0.25 terser@5 rolldown@1 @swc/core@1 && npm ls --depth=0)
           node bench/engines/consumer.mjs .cache/consumer .cache/consumer/out | tee artifacts/consumer.md
           cp -r .cache/consumer/out artifacts/minified
           of=()
-          for name in dist esbuild terser rolldown; do of+=("$name=.cache/consumer/out/$name.mjs"); done
+          for name in dist esbuild terser terser-strict swc rolldown; do of+=("$name=.cache/consumer/out/$name.mjs"); done
           with=()
           if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
           node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/consumer.json "${of[@]}" | tee -a artifacts/consumer.md
@@ -164,7 +168,8 @@ jobs:
           node bench/engines/consumer.mjs .cache/consumer artifacts/named "$named"
           if [ "$ENGINE_KIND" != jsc ]; then
             of=()
-            for name in dist esbuild terser rolldown; do of+=("$name=artifacts/named/$name.mjs"); done
+            for name in dist esbuild terser terser-strict swc rolldown; do of+=("$name=artifacts/named/$name.mjs"); done
+            node bench/engines/sizes.mjs "${of[@]}" | tee -a artifacts/consumer.md
             node bench/tools/fresh.mjs --sizes --processes 24 --seed "$(jq .seed <<< "$PLAN")" "${of[@]}" | tee -a artifacts/consumer.md
           fi
           cat artifacts/consumer.md >> "$GITHUB_STEP_SUMMARY"
@@ -176,7 +181,7 @@ jobs:
 
   report:
     needs: [plan, suite]
-    if: ${{ !cancelled() && fromJSON(needs.plan.outputs.plan).rounds >= 5 }}
+    if: ${{ !cancelled() && needs.suite.result != 'skipped' && fromJSON(needs.plan.outputs.plan).rounds >= 5 }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
