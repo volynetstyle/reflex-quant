@@ -4294,3 +4294,46 @@ among 100 has a spread of -8 to +16 % there and decides nothing.
 
 **Rejected.** *The same for `computed`.* It has subscribers, so it would need the ninth
 field, and every signal would pay for it.
+
+## Not added: a context for a computed, an argument for a batch (2026-12-31)
+
+**Surface API, two candidates, both closed without an experiment.** After
+`untracked(fn, arg)` and `effect(fn, context)` they would make the interface
+symmetrical. Symmetry is no witness. What each could save follows from what has been
+measured already.
+
+**`computed(fn, initial, context)`.** A memo of Stellune's JSX core weighs 200 bytes in
+Chrome (its CI run 52970349042, twelve readings of twelve). The other weights of that
+run fix the parts, and they add up:
+
+| part of a memo | bytes |
+|---|---:|
+| the node | 44 |
+| its edge to the one signal it reads | 40 |
+| the owner | 32 |
+| two closures, 28 each: `() => run(owner)` for Quant, `() => read(cell)` for the JSX | 56 |
+| the scope that both closures share: `owner` and `cell` | 24 |
+| its place in the array that holds it | 4 |
+
+With a context the first closure goes, and `owner` leaves the scope: 32 bytes. The
+second closure stays, because dom-expressions calls an accessor, and so does the scope
+that holds `cell`. The context itself needs 4. So a memo would be 172 bytes, 14 % less;
+an effect became 29 % smaller because its only closure went, scope and all.
+
+Neither place for the context is free:
+
+- *A ninth field in every node.* Measured for 1.8.0: 4 bytes on every signal, and
+  signals 3 to 5 % slower to create.
+- *A shape of its own for such computeds.* `from` and `to` hold nodes of one shape, and
+  V8 uses that to walk the graph without checking them (1.6.0, "An edge comes from a
+  constructor": two-causes@1024 0.927, stable-64 0.936 of the instructions). The first
+  computed of a second shape would take that away from every walk of the application.
+  This is an inference from that measurement; it has not been timed by itself.
+
+**`batch(fn, arg)`.** Stellune calls `batch` in five places: a place is chosen, a place
+is forgotten, a move is refused, the time jumps, and a debugging hook. Each is one act
+of the user or one answer of a service. No closure there is made in a loop or a frame.
+
+**Reopen** the first if a real application holds so many computeds with a context that
+28 bytes each show in its heap, or if a node gets a free field for another reason. Reopen
+the second with a program that opens a batch in a frame.
