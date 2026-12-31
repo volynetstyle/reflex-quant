@@ -1,0 +1,193 @@
+name: Engines
+# The same programs in V8 and in JavaScriptCore (bench/engines). A push that
+# changes bench/engines/plan.json starts a run of that plan: this workflow is not
+# on the default branch, so it cannot be dispatched.
+on:
+  push:
+    branches: [research/engines-jsc]
+    paths: ["bench/engines/plan.json"]
+permissions:
+  contents: read
+concurrency:
+  group: engines-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VERSIONS: v1.5.1 v1.6.0 v1.6.1 v1.8.0
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.read.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: echo "plan=$(jq -c . bench/engines/plan.json)" >> "$GITHUB_OUTPUT"
+
+  suite:
+    name: suite / ${{ matrix.os }} / ${{ matrix.shard }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.plan).systems }}
+        shard: ${{ fromJSON(needs.plan.outputs.plan).shards }}
+    env:
+      PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: bash bench/engines/jsc.sh
+      - name: Build
+        run: |
+          of=()
+          for version in $VERSIONS; do
+            git worktree add --detach ".cache/at/$version" "$version"
+            of+=("$version=.cache/at/$version")
+          done
+          node bench/engines/build.mjs "${of[@]}"
+      - name: Probe
+        run: node bench/engines/probe.mjs "node=$(command -v node)" "jsc=$JSC"
+      - name: Time
+        env:
+          SHARD: ${{ matrix.shard }}
+          OS: ${{ matrix.os }}
+        run: |
+          of=$(jq '.shards | length' <<< "$PLAN")
+          node bench/engines/run.mjs --rounds "$(jq .rounds <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" --only "$(jq -r .only <<< "$PLAN")" --shard "$SHARD/$of" --out "artifacts/suite-$OS-$SHARD.json" "node=$(command -v node)" "jsc=$JSC"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suite-${{ matrix.os }}-${{ matrix.shard }}
+          path: artifacts/
+          retention-days: 30
+
+  # What a call costs after different pasts: many processes, two kinds of past.
+  fresh:
+    name: fresh / ${{ matrix.os }} / ${{ matrix.engine }} / ${{ matrix.past }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.plan).systems }}
+        engine: [node, jsc]
+        past: [usual, wide]
+    env:
+      PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - if: matrix.engine == 'jsc'
+        run: bash bench/engines/jsc.sh
+      - name: Count
+        env:
+          ENGINE_KIND: ${{ matrix.engine }}
+          PAST: ${{ matrix.past }}
+        run: |
+          mkdir -p artifacts
+          of=()
+          for version in $VERSIONS; do
+            git worktree add --detach ".cache/at/$version" "$version"
+            of+=("$version=.cache/at/$version")
+          done
+          with=()
+          if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
+          if [ "$PAST" = wide ]; then with+=(--wide); fi
+          node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/fresh.json "${of[@]}" | tee artifacts/fresh.md
+          cat artifacts/fresh.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fresh-${{ matrix.os }}-${{ matrix.engine }}-${{ matrix.past }}
+          path: artifacts/
+          retention-days: 30
+
+  # The published package after the minifiers of applications.
+  consumer:
+    name: consumer / ${{ matrix.engine }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: node 22, node: "22.23.4" }
+          - { engine: node 26, node: "26" }
+          - { engine: jsc, node: "22.23.4" }
+    env:
+      PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - if: matrix.engine == 'jsc'
+        run: bash bench/engines/jsc.sh
+      - name: Count
+        env:
+          ENGINE_KIND: ${{ matrix.engine }}
+        run: |
+          mkdir -p artifacts .cache/consumer
+          (cd .cache/consumer && npm init -y > /dev/null && npm install --no-audit --no-fund --ignore-scripts=false reflex-quant@1.8.0 esbuild@0.25 terser@5 rolldown@1 && npm ls --depth=0)
+          node bench/engines/consumer.mjs .cache/consumer .cache/consumer/out | tee artifacts/consumer.md
+          of=()
+          for name in dist esbuild terser rolldown; do of+=("$name=.cache/consumer/out/$name.mjs"); done
+          with=()
+          if [ "$ENGINE_KIND" = jsc ]; then with+=(--shell "$JSC"); fi
+          node bench/tools/fresh.mjs --processes "$(jq .processes <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" ${with[@]+"${with[@]}"} --out artifacts/consumer.json "${of[@]}" | tee -a artifacts/consumer.md
+          cat artifacts/consumer.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: consumer-${{ matrix.engine }}
+          path: artifacts/
+          retention-days: 30
+
+  report:
+    needs: [plan, suite]
+    if: ${{ !cancelled() && fromJSON(needs.plan.outputs.plan).rounds >= 5 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: suite-*
+          path: found
+          merge-multiple: true
+      - run: |
+          node bench/engines/report.mjs found/*.json --out report.md > /dev/null
+          cat report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report.md
+          retention-days: 30

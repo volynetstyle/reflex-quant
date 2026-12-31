@@ -1,0 +1,9 @@
+{
+  "why": "smoke: every job starts, every engine compiles and gives the same results",
+  "systems": ["ubuntu-latest", "macos-15", "macos-26"],
+  "shards": [0, 1],
+  "rounds": 0,
+  "only": "stable|read|wake",
+  "processes": 4,
+  "seed": 101
+}

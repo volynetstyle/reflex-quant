@@ -2,6 +2,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { median, quantile, randomOf, shuffle } from "./sample.mjs";
+
+export { median, quantile, randomOf, shuffle };
 
 export const PROTOCOL = "isolated-blocks-v2";
 export const TIMING = { warmupMs: 300, warmupSteps: 2000, targetBatchMs: 10, batches: 21, gcBeforeSampling: true };
@@ -21,19 +24,6 @@ export function integer(value, name, min = 1, max = Number.MAX_SAFE_INTEGER) {
   return n;
 }
 
-export function randomOf(seed) {
-  return () => ((seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 2 ** 32);
-}
-
-export function shuffle(values, random) {
-  const list = [...values];
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-  return list;
-}
-
 // Each runtime occupies each position once per cycle. Reversing the next
 // cycle also balances which runtime immediately precedes another.
 export function roundOrder(base, round) {
@@ -41,16 +31,6 @@ export function roundOrder(base, round) {
   const order = [...base.slice(offset), ...base.slice(0, offset)];
   return Math.floor(round / base.length) % 2 ? order.reverse() : order;
 }
-
-export function quantile(values, p) {
-  if (values.length === 0) throw new Error("cannot summarize an empty sample");
-  const sorted = [...values].sort((a, b) => a - b);
-  const at = (sorted.length - 1) * p;
-  const lo = Math.floor(at);
-  return sorted[lo] + (sorted[Math.ceil(at)] - sorted[lo]) * (at - lo);
-}
-
-export const median = (values) => quantile(values, 0.5);
 
 export function summarize(values) {
   if (values.some((x) => !Number.isFinite(x) || x <= 0)) throw new Error("timings must be finite and positive");
