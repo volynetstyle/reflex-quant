@@ -41,27 +41,19 @@ const stack: WorkStack = new Array(256).fill(null);
 let top = 0;
 /** Longest the work stack has been when `trim` cut it (research). */
 let peak = 0;
-const nothing = (): void => {};
-let wake: (w: Node) => void = nothing;
-let deliver: () => void = nothing;
+let wake: (w: Node) => void = () => {};
 
 /**
- * The host's part of a write: `record` gets every watcher a push reaches, and
+ * The host's part of a push: `record` gets every watcher it reaches, and
  * deduplicates. A push can stop at an already stale computed before reaching a
- * watcher whose previous check failed (D7). `run` is called once the push of a
- * signal that has readers is complete, and delivers what is recorded if the
- * host's policy says it is time.
+ * watcher whose previous check failed (D7).
  *
  * Precondition (ARCHITECTURE.md, host policy): `record` runs inside `write`,
  * mid-propagation. It must run no user code and call no kernel operation
- * synchronously; it may only record the watcher. `run` may do both.
+ * synchronously; it may only record the watcher.
  */
-export function onWake(
-  record: (w: Node) => void,
-  run: () => void = nothing,
-): void {
+export function onWake(record: (w: Node) => void): void {
   wake = record;
-  deliver = run;
 }
 
 /**
@@ -116,42 +108,40 @@ function cut(): void {
 // ------------------------------------------------------------------- write
 
 /**
- * Store a changed value, tell its readers, and let the host deliver. A source
+ * Store a changed value and tell its readers; whether there were any. A source
  * without subscribers keeps its version: only an edge holds an observation, and
  * an edge attached later records the version current then. Skipping the bump
  * also keeps the version out of a loop-carried read-modify-write.
- *
- * It is the public `set` itself, as `read` is. A function of its own in front of
- * it would be its only caller, and a minifier may put a function with one caller
- * into it, as a closure made at every call (`bench/consumers.test.mjs`).
  */
-export function write(s: Node, value: unknown): void {
+export function write(s: Node, value: unknown): boolean {
   const old = s.value;
 
   // `compare` (P1), spelled out here: V8 compiles Object.is on untyped
   // values to a SameValue builtin call, while this site's `===` keeps the
   // feedback of what is written. Equal operands differ only as +0 and -0,
-  // unequal ones are the same only as two NaNs. The commit in `exec` keeps
-  // Object.is: it sees `undefined` first and watchers' cleanups, and the
-  // spelled form measured slower there.
+  // unequal ones are the same only as two NaNs. Only numbers are asked for
+  // that: a minifier writes `value != value`, which means the same and which V8
+  // compiles to a call once it has seen values of several types. The commit in
+  // `exec` keeps Object.is: it sees `undefined` first and watchers' cleanups,
+  // and the spelled form measured slower there.
   if (
     old === value
       ? value !== 0 || 1 / (old as number) === 1 / (value as number)
-      : old !== old && value !== value
+      : typeof value === "number" && value !== value && old !== old
   )
-    return;
+    return false;
 
   s.value = value;
 
   let e = s.firstSub;
 
-  if (e === null) return;
+  if (e === null) return false;
 
   // Readers that pass nothing on: watchers, and computeds that have no readers
   // or have told them already. The first other one takes the rest of the list
   // along.
-  for (;;) {
-    const n: Node = e.to;
+  do {
+    const n = e.to;
     const f = n.flags;
 
     if ((f & Flag.Watch) !== 0) {
@@ -162,20 +152,16 @@ export function write(s: Node, value: unknown): void {
     } else {
       if ((f & Flag.Stale) === 0 && n.firstSub !== null) {
         mark(s, e);
-        break;
+        return true;
       }
       if (__STATS__) stats.marks++;
 
       n.flags = written(f);
     }
     e = e.nextSub;
-
-    if (e === null) {
-      bump(s);
-      break;
-    }
-  }
-  deliver();
+  } while (e !== null);
+  bump(s);
+  return true;
 }
 
 /**
