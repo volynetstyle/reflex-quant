@@ -15,7 +15,7 @@ import {
 } from "../../src/index";
 import type { Edge, Node } from "../../src/graph";
 import { idle } from "../../src/kernel";
-import { checkGraph, indexAfter, slotOf } from "../support/graph";
+import { checkGraph, indexAfter, SEALED, slotOf } from "../support/graph";
 
 const n = (handle: object) => handle as Node;
 
@@ -55,6 +55,40 @@ describe("the context of an effect", () => {
     expect((n(e).firstSub as unknown) === context).toBe(true);
     dispose(e);
     expect(n(e).firstSub === null).toBe(true);
+  });
+
+  it("is never taken for an edge: failure, reordering, a write to itself, a full queue", () => {
+    const sources = Array.from({ length: 24 }, (_, i) => signal(i));
+    const [mode, own] = [signal(0), signal(0)];
+    const sum = computed(() => sources.reduce((t, s) => t + read(s), 0));
+    let given = 0;
+    const body = (c: object) => {
+      if (c === SEALED) given++;
+      const m = read(mode);
+      const order = m % 2 ? [...sources].reverse() : sources;
+      for (const s of order) read(s), read(order[0]!);
+      read(sum);
+      if (m === 2) throw new Error("body");
+      if (m === 3 && read(own) === 0) set(own, 1);
+      return () => {};
+    };
+    const effects = Array.from({ length: 300 }, () => effect(body, SEALED));
+    const nodes = [mode, own, sum, ...sources, ...effects].map(n);
+    const step = (write: () => void) => {
+      given = 0;
+      write();
+      expect(given >= effects.length).toBe(true);
+      expect(effects.every((e) => (n(e).firstSub as unknown) === SEALED)).toBe(true);
+      checkGraph(nodes);
+      expect(idle()).toBe(true);
+    };
+    step(() => set(mode, 1));
+    step(() => expect(() => set(mode, 2)).toThrow("body"));
+    step(() => set(mode, 3));
+    step(() => batch(() => sources.forEach((s) => set(s, 100))));
+    effects.forEach(dispose);
+    expect(effects.every((e) => n(e).firstSub === null)).toBe(true);
+    checkGraph(nodes);
   });
 
   it("is let go when the effect disposes itself, and its run still has it", () => {

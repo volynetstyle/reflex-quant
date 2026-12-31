@@ -4252,13 +4252,29 @@ before, `queued-in-deliver`, is killed by a new test of the delivery;
 ## A context for an effect (2026-12-31)
 
 **Surface API and optimization.** `effect(fn, context)` is `effect(() => fn(context))`
-without the closure. No new semantics, no new field.
+without the closure. No new field, and nothing new in the documented contract.
+
+**One observable change, for the release notes.** A callback without a context is given
+undefined on every run. Until now it was given what its last run had returned, if that
+was no function. This was never documented, but a program could have relied on it.
 
 **Where the context lives.** Nothing subscribes to a watcher, so its `firstSub` was
 always null. It holds the context now, and null again once the watcher is stopped, so
 a kept handle does not keep the context. `exec` chooses what the body is given by
-`Watch`, which it has loaded already. A callback without a context is given undefined;
-until now it was given the value its last run had returned, if that was no function.
+`Watch`, which it has loaded already.
+
+**No walk takes it for an edge.** `Watch(n)` implies that `firstSub(n)` is the context, or
+null once stopped; otherwise it is an `Edge` or null. The places that load `firstSub`:
+
+- `write` and `mark` test `Watch` first and load it only of a computed;
+- `attach`, `miss` and `unlinkSub` load it of a source, and a source is what was read. A
+  watcher is not `Readable`;
+- `expire` could reach a watcher: a run that returns another cleanup changes its value
+  and so its version, and after 2^29 such runs the version wraps. It leaves watchers
+  alone now. Nothing observes their version.
+
+The differential machine gives every watcher a context that throws when it is looked
+into (`SEALED`), and `checkGraph` holds the invariant and that no edge starts at a watcher.
 
 **Measured in Stellune's production build** (Chrome, ARM and x64, eight runs each,
 against 1.7.0). Its JSX core keeps an owner object for each effect, and the closure did

@@ -203,6 +203,9 @@ function bump(n: Node): void {
 
 /** The wrap's scan, kept out of `bump` so that `bump` stays inlinable. */
 function expire(n: Node): void {
+  // No edge observes a watcher, and its firstSub is none (`Node`).
+  if ((n.flags & Flag.Watch) !== 0) return;
+
   for (let e = n.firstSub; e !== null; e = e.nextSub)
     if (e.ver >= 0) e.ver = Seen.Expired | (e.ver & Seen.New);
 }
