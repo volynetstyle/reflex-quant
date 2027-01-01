@@ -403,10 +403,9 @@ function pull(root: Node): void {
   root.flags = __DEV__
     ? (f & ~Flag.Validate) | Flag.Checking
     : f & ~Flag.Validate;
-  // The top of the work stack goes through a local, as in `mark`'s exits: a run
-  // in between leaves it as it was, so here it is only written. Read back just
-  // after a node's flags were written, it costs JavaScriptCore a false
-  // dependency where the two addresses look alike.
+  // The top of the work stack is a local here. The module's own is written only
+  // where somebody may read it: before a run, which leaves it as it was, and at
+  // the exits.
   const base = top;
   let at = base;
   let n = root;
@@ -456,12 +455,12 @@ function pull(root: Node): void {
               s.flags = __DEV__
                 ? (sf & ~Flag.Validate) | Flag.Checking
                 : sf & ~Flag.Validate;
-              stack[at] = e;
-              top = ++at;
+              stack[at++] = e;
               n = s;
               e = s.firstDep;
               continue;
             }
+            top = at;
             exec(s);
 
             if (s.ver === (e.ver & Seen.Version)) {
@@ -469,7 +468,10 @@ function pull(root: Node): void {
               continue;
             }
           }
-          if (n.fn !== null) exec(n);
+          if (n.fn !== null) {
+            top = at;
+            exec(n);
+          }
           break settled;
         }
         // Every source unchanged: clean, and no longer on the walk.
@@ -479,13 +481,13 @@ function pull(root: Node): void {
       // Climb; a parent whose child changed runs as well.
       for (;;) {
         if (at === base) {
+          top = base;
           trim();
 
           return;
         }
 
         const up = stack[--at] as Edge;
-        top = at;
         stack[at] = null;
         n = up.to;
 
@@ -494,7 +496,10 @@ function pull(root: Node): void {
           break;
         }
 
-        if (n.fn !== null) exec(n);
+        if (n.fn !== null) {
+          top = at;
+          exec(n);
+        }
       }
     }
   } catch (error) {
@@ -502,9 +507,9 @@ function pull(root: Node): void {
       if (n.fn !== null) reopen(n);
       if (at === base) break;
       n = (stack[--at] as Edge).to;
-      top = at;
       stack[at] = null;
     }
+    top = base;
     trim();
     throw error;
   }
