@@ -162,8 +162,7 @@ function expire(n: Node): void {
  *
  * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
  * call, so a write stays small enough to be inlined whatever an application
- * writes (`bench/inlining.test.mjs`). So `bump`, `woken`, `written` and `trim`
- * are spelled out here, and it stays a call after a minifier has shortened it.
+ * writes (`bench/inlining.test.mjs`).
  */
 export function mark(s: Node | null, first: Edge): void {
   const base = top;
@@ -171,10 +170,7 @@ export function mark(s: Node | null, first: Edge): void {
   let e: Edge | null = first;
 
   if (s !== null) {
-    const version = (s.ver + CounterLimit.Unit) & CounterLimit.Mask;
-
-    if (version === 0) expire(s);
-    s.ver = version;
+    bump(s);
     direct = first;
     e = null;
   }
@@ -188,6 +184,7 @@ export function mark(s: Node | null, first: Edge): void {
 
       if (__STATS__) stats.marks++;
 
+      // `woken` and `written`, spelled out: this function is to stay a call.
       if ((f & Flag.Watch) !== 0) {
         n.flags =
           f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
@@ -263,7 +260,7 @@ export function mark(s: Node | null, first: Edge): void {
       e = stack[--top] as Edge;
       stack[top] = null;
     } else if (direct === null) {
-      if (stack.length > Limit.Trim) cut();
+      trim();
       return;
     }
   }
