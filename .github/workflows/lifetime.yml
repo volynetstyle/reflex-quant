@@ -23,6 +23,9 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --expose-gc bench/lifetime/example.mjs
+      - run: node --expose-gc --trace-deopt bench/lifetime/example.mjs | grep -c "marking dependent code.*weak" || true
+      - run: node --expose-gc bench/lifetime/example-one-frame.mjs
+      - run: node --expose-gc --trace-deopt bench/lifetime/example-one-frame.mjs | grep -c "marking dependent code.*weak" || true
   lifetime:
     # The long part runs for a commit that asks for it.
     if: contains(github.event.head_commit.message, '[all]')

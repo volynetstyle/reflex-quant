@@ -7,15 +7,18 @@ function sum(p) {
   for (; p !== null; p = p.next) s += p.x;
   return s;
 }
+// A function of its own: in the frame that calls gc(), a temporary would keep the last Point.
+function round() {
+  let list = null;
+  for (let i = 0; i < 500; i++) list = new Point(i, list);
+  const from = performance.now();
+  for (let i = 0; i < 20; i++) sum(list);
+  return performance.now() - from;
+}
 function measure(title, collect) {
   const times = [];
-  for (let round = 0; round < 400; round++) {
-    let list = null;
-    for (let i = 0; i < 500; i++) list = new Point(i, list);
-    const from = performance.now();
-    for (let i = 0; i < 20; i++) sum(list);
-    times.push(performance.now() - from);
-    list = null;
+  for (let i = 0; i < 400; i++) {
+    times.push(round());
     if (collect) gc();
   }
   console.log(title, (times.slice(200).sort((a, b) => a - b)[100] * 1000).toFixed(1), "us");
