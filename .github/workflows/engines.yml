@@ -213,6 +213,8 @@ jobs:
           rows=$(jq -r --arg s "$SUITE" '.why[] | select(.suite == $s).only' <<< "$PLAN")
           node bench/tools/instructions.mjs --suite "$SUITE" --only "$rows" --out "artifacts/why-$SUITE.json" "${of[@]}" | tee "artifacts/why-$SUITE.md"
           if [ "$SUITE" = mechanisms ]; then node bench/tools/fresh.mjs --sizes "${of[@]}" | tee artifacts/sizes.md; fi
+          code=$(jq -r --arg s "$SUITE" '.why[] | select(.suite == $s).code // empty' <<< "$PLAN")
+          if [ -n "$code" ]; then node bench/tools/machine.mjs --suite "$SUITE" --only "$code" --dir artifacts/machine "${of[@]}" | tee "artifacts/machine-$SUITE.md"; fi
           cat artifacts/*.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -14,6 +14,8 @@
 //                 parts do not add up
 //   A/A           the same build twice
 //
+// A build `X` without a `noX` is only compared with the base.
+//
 // Each is judged by the rule of protocol.mjs, 3 % in 7 rounds of 9. The last two
 // kinds divide more times by each other and are the noisier for it.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -40,14 +42,16 @@ for (const platform of [...new Set(runs.map((run) => run.platform))]) {
   const [base] = builds;
   const all = builds.at(-2);
   const parts = builds.filter((name) => builds.includes(`no${name}`));
+  const rest = builds.slice(1, -2).filter((name) => !parts.includes(name) && !parts.includes(name.replace(/^no/, "")));
   const samples = new Map(of.flatMap((run) => run.samples.map((s) => [[s.engine, s.build, s.suite, s.id, s.round].join("|"), s])));
   const rows = [...new Set(of.flatMap((run) => run.samples.map((s) => `${s.suite}|${s.id}`)))];
   const EFFECTS = [
     ...parts.map((x) => [`${x} alone`, (t) => t(x) / t(base)]),
     ...parts.map((x) => [`${x} beside`, (t) => t(all) / t(`no${x}`)]),
-    ["all", (t) => t(all) / t(base)],
+    ...rest.map((x) => [x, (t) => t(x) / t(base)]),
+    [all, (t) => t(all) / t(base)],
     ...parts.map((x) => [`${x}, others`, (t) => (t(all) * t(base)) / (t(`no${x}`) * t(x))]),
-    ["together", (t) => t(all) / t(base) / parts.reduce((product, x) => (product * t(x)) / t(base), 1)],
+    ...(parts.length === 0 ? [] : [["together", (t) => t(all) / t(base) / parts.reduce((product, x) => (product * t(x)) / t(base), 1)]]),
     ["A/A", (t) => t(`${all}-again`) / t(all)],
   ];
   lines.push(`## ${platform}`, "", `${engines.node} and ${engines.other}; ${[...new Set(of.map((run) => run.cpu))].join(", ")}; ${rows.length} rows, ${rounds} rounds. Below 1 is faster.`, "");
@@ -65,7 +69,7 @@ for (const platform of [...new Set(runs.map((run) => run.platform))]) {
         return [name, geomean(found.map(({ effects }) => effects[e].middle)).toFixed(3), words.filter((w) => w.endsWith("gain")).length, words.filter((w) => w.endsWith("regression")).length, words.filter((w) => w === "unclear").length];
       })), "");
       // A cell in bold has a verdict: 3 % in at least 7 of 9 rounds.
-      const told = found.filter(({ effects }) => effects.slice(0, 2 * parts.length + 1).some(({ word }) => moved(word)));
+      const told = found.filter(({ effects }) => effects.slice(0, 2 * parts.length + rest.length + 1).some(({ word }) => moved(word)));
       if (told.length !== 0) {
         lines.push(`<details><summary>${engine}, ${time}: ${told.length} rows that moved</summary>`, "", table(["row", ...EFFECTS.map(([name]) => name)], told.map(({ key, effects }) => [key.replace("|", " "), ...effects.map(({ middle, word }) => (moved(word) ? `**${middle.toFixed(3)}**` : middle.toFixed(3)))])), "", "</details>", "");
       }

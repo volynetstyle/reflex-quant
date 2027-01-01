@@ -1,43 +1,37 @@
 {
-  "why": [
-    {
-      "suite": "mechanisms",
-      "only": "^(track.link-shared-1|batch.coalesce-64|effect.rerun-1|write.no-subscribers|write.same-value)$"
-    },
-    {
-      "suite": "scaling",
-      "only": "^(settled-cause|fan-out-effects|diamonds)@1024$"
-    },
-    {
-      "suite": "scenarios",
-      "only": "^(batch.writes-32|fan-in.1024|fan-out.effects-1000)$"
-    },
-    {
-      "suite": "topologies",
-      "only": "^(topo.select-keyed|topo.diamonds-256|topo.clock-frame)$"
-    }
-  ],
-  "about": "the five parts of fix/minified-write, each alone, all but each, and all (branch research/minified-parts)",
+  "about": "what in part A costs time (its loop, its hook), and two ways to do without it (branch research/minified-parts)",
   "versions": {
     "base": "v1.8.0",
     "A": "fd81b636cf4a7d0941baf46273878a28cda62289",
-    "N": "8045b00e13746dadc37fbef0195da1e15666ba94",
-    "M": "8dc961f88c9d1729abbb68dd3b556db89120cef5",
-    "S": "fec5492e5ed756efa15f1247f6e9fec5ffa73e92",
-    "E": "ed4a37705bbe3d8651b81431af8a08a153998180",
-    "noA": "8c61f1c0eea43c17c6fdb1cc824dd8b12f165f97",
-    "noN": "46804771f7c777e0e3c872ee16b050e213a779c3",
-    "noM": "45ed3e32199fd5355fc8ef19c2dd3f71c61aa8b1",
-    "noS": "c8c736ace15dc14ff515d922fee2027998dc87d5",
-    "noE": "cd1121fd8579f7f7e00a8c337272b747c0542bdc",
-    "all": "15bf606b386aa0535534974697dbfd833af7cb1a"
+    "loop": "525ac94ca2acd2bba268d8c11840859983969cd3",
+    "do": "310b389861752214ebaf93712b3ebd6a7d910558",
+    "direct": "308af4b9e96f5f37e627d7e30235e012b77d6e02",
+    "wrap": "4bdcc846f7d0965f7406e7f641005adcf2594858",
+    "near": "e862fa45a5f5c29ffea6a618521bcd3ffc1d1f1c",
+    "all": "15bf606b386aa0535534974697dbfd833af7cb1a",
+    "allwrap": "3d61a8f8948de31faf4bf95f2b04857976539235",
+    "allnear": "d30033ee5b23f61f8ab3411a0dc3a4bc0ebc85c7"
   },
   "jobs": [
-    "tests",
     "suite",
     "fresh",
     "consumer",
     "why"
+  ],
+  "why": [
+    {
+      "suite": "mechanisms",
+      "only": "^(track.stable-1|track.swap-1|batch.coalesce-64|effect.rerun-1)$",
+      "code": "^(track.stable-1|effect.rerun-1)$"
+    },
+    {
+      "suite": "scaling",
+      "only": "^(settled-cause|fan-out-effects)@1024$"
+    },
+    {
+      "suite": "scenarios",
+      "only": "^(batch.writes-32|stable.wide-8)$"
+    }
   ],
   "report": "parts",
   "same": true,
@@ -60,5 +54,5 @@
   "rounds": 9,
   "only": ".",
   "processes": 40,
-  "seed": 733
+  "seed": 911
 }
