@@ -1,7 +1,7 @@
 // A row with two modes: how often a build is in the slow one, and what decides it.
 //
 //   node bench/engines/build.mjs <name>=<checkout> [...]
-//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap|store|moved|frames|shaken
+//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap|store|moved|frames|shaken|halves
 //     [--suite scaling] [--id diamonds@1024] [--processes 24] [--seed 1] --out <directory>
 //
 //   builds    every build as it is
@@ -20,6 +20,8 @@
 //             the nodes, the edges and the code lie
 //   shaken    other frames, or the same frames after something else: the TLB emptied,
 //             the caches filled with other data, other branches taken
+//   halves    other frames for a random half of the data, many times: the pages that
+//             are in every half that changed the mode are the ones that decide it
 //
 // Every process takes the same steps, one process at a time, in an order drawn from
 // the seed. A process is slow above 1.06 times the fastest tenth of its option.
@@ -52,6 +54,7 @@ const OPTIONS = {
   moved: { moved: ADDRESSES },
   frames: { moved: ADDRESSES },
   shaken: { shaken: [] },
+  halves: { halves: ADDRESSES },
   heap: {
     usual: [],
     "no collector": ["--useGC=0"],
@@ -100,11 +103,13 @@ for (let k = 0; k < ${level}; k++) {
 `);
 const execute = promisify(execFile);
 const frames = path.join(root, "frames");
-if (["store", "moved", "frames", "shaken"].includes(ask)) execFileSync("cc", ["-O1", "-o", frames, path.join(import.meta.dirname, "frames.c")], { stdio: "inherit" });
+if (["store", "moved", "frames", "shaken", "halves"].includes(ask)) execFileSync("cc", ["-O1", "-o", frames, path.join(import.meta.dirname, "frames.c")], { stdio: "inherit" });
 /** What is done to the process after each phase. `none` stops it as well. */
-const MOVES = ask === "frames" ? Array(14).fill("data") : ["none", "code", "code", "data", "code", "none", "data", "code", "code", "none", "data", "code", "data", "none", "code", "code", "none", "code", "data", "code"];
+const HALVES = 48;
+const listed = ask === "frames" || ask === "halves";
+const MOVES = ask === "halves" ? Array.from({ length: HALVES }, (_, i) => `half ${i + 1}`) : ask === "frames" ? Array(14).fill("data") : ["none", "code", "code", "data", "code", "none", "data", "code", "code", "none", "data", "code", "data", "none", "code", "code", "none", "code", "data", "code"];
 const SHAKEN = ["none", "data", "back", "caches", "branches"];
-const alive = ["moved", "frames", "shaken"].includes(ask);
+const alive = ["moved", "frames", "shaken", "halves"].includes(ask);
 /** The process that runs the engine: a shell script may have started it. */
 function leaf(pid) {
   for (;;) {
@@ -135,7 +140,7 @@ function movedProcess(build, flags) {
         phases.push(phase);
         if (move === null) { child.stdin.end("\n"); continue; }
         try {
-          phase.did = execFileSync("sudo", [frames, "move", String(leaf(child.pid)), ...({ back: ["data", "back"], caches: ["none"], branches: ["none"] }[move] ?? [move]), ...(ask === "frames" ? ["list"] : [])], { encoding: "utf8", maxBuffer: 1 << 26 }).trim();
+          phase.did = execFileSync("sudo", [frames, "move", String(leaf(child.pid)), ...({ back: ["data", "back"], caches: ["none"], branches: ["none"] }[move] ?? (ask === "halves" ? ["data", ...move.split(" ")] : [move])), ...(ask === "frames" ? ["list"] : [])], { encoding: "utf8", maxBuffer: 1 << 26 }).trim();
           child.stdin.write(`${move}\n`);
         } catch (error) {
           child.kill("SIGKILL");
@@ -256,7 +261,7 @@ export function kept(api) {
     outfile: path.join(root, "moved.mjs"),
     logLevel: "warning",
   });
-  for (const build of builds) writeFileSync(path.join(root, build, "moved.mjs"), `import * as api from "./quant.mjs";\nimport { kept, run } from "../moved.mjs";\nconst [noted, where] = kept(api);\nrun(${ask === "frames" ? "noted" : "api"}, ${JSON.stringify(suite)}, ${JSON.stringify(id)}, ${JSON.stringify(plan)}, ${ask === "shaken" ? 4 * SHAKEN.length + 1 : MOVES.length + 1});\n${ask === "frames" ? "where();\n" : ""}`);
+  for (const build of builds) writeFileSync(path.join(root, build, "moved.mjs"), `import * as api from "./quant.mjs";\nimport { kept, run } from "../moved.mjs";\nconst [noted, where] = kept(api);\nrun(${listed ? "noted" : "api"}, ${JSON.stringify(suite)}, ${JSON.stringify(id)}, ${JSON.stringify(plan)}, ${ask === "shaken" ? 4 * SHAKEN.length + 1 : MOVES.length + 1});\n${listed ? "where();\n" : ""}`);
 }
 try {
   writeFileSync(path.join(out, "options.txt"), execFileSync(jsc, ["--dumpOptions=3", "-e", "0"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
@@ -281,7 +286,7 @@ for (let round = 0; round < processes; round++) {
           const ips = execFileSync("sh", ["-c", `perf script -i ${path.join(out, "perf.data")} -F ip,sym 2> /dev/null | sed 's/^ *//' | sort | uniq -c | sort -rn | head -4000`], { encoding: "utf8", maxBuffer: 1 << 28 });
           writeFileSync(path.join(out, `${name}.ips.txt`), ips);
         }
-        if (ask === "say" || ask === "data" || ask === "moved" || ask === "frames") writeFileSync(path.join(out, `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}.txt`), said);
+        if (ask === "say" || ask === "data" || ask === "moved" || listed) writeFileSync(path.join(out, `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}.txt`), said);
       } catch (error) {
         broken.add(level);
         console.log(`${level}: ${String(error.stderr || error.message).slice(0, 300)}`);
@@ -303,7 +308,7 @@ for (const level of Object.keys(OPTIONS)) {
     return `${list.filter((ns) => ns > 1.06 * fast).length}, ${(median(list) / 1000).toFixed(1)}`;
   })]));
 }
-if (alive) {
+if (alive && ask !== "halves") {
   // From one phase to the next: a mode that stays, and a mode drawn again.
   const all = samples.flatMap((s) => s.phases.map((phase) => phase.ns)).sort((a, b) => a - b);
   const limit = 1.06 * all[Math.floor(all.length / 10)];

@@ -3,6 +3,7 @@
 //   frames move <pid> none|code|data     stop it, copy, put the copies in place
 //   frames move <pid> <from>-<to>        the same for one range of addresses (hex)
 //   frames move <pid> data back          taken away and put back: the same frames, no TLB entry left
+//   frames move <pid> data half <seed>   about half of it, by blocks of four pages, and the list
 //   frames move <pid> data list          and the frames of all resident data, the stack with it
 //   frames waiting <command> ...         run a command whose loads wait for earlier stores
 //
@@ -12,6 +13,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +31,7 @@
 static int mem, map;
 static pid_t pid;
 static struct user_regs_struct saved;
+static int came;
 
 static void die(const char *what) { perror(what); exit(1); }
 static uint64_t frame(uint64_t at) {
@@ -41,11 +44,16 @@ static long call(long nr, long a, long b, long c, long d, long e, long f) {
   struct user_regs_struct r = saved;
   r.rax = nr; r.rdi = a; r.rsi = b; r.rdx = c; r.r10 = d; r.r8 = e; r.r9 = f;
   r.rip = saved.rip - 2; r.orig_rax = -1;
-  int s;
-  if (ptrace(PTRACE_SETREGS, pid, 0, &r)) die("setregs");
-  if (ptrace(PTRACE_SINGLESTEP, pid, 0, 0)) die("step");
-  if (waitpid(pid, &s, __WALL) < 0 || !WIFSTOPPED(s)) die("wait");
-  if (ptrace(PTRACE_GETREGS, pid, 0, &r)) die("getregs");
+  const unsigned long at = r.rip;
+  // A signal stops it before the call is made: the signal is kept, the call made again.
+  do {
+    int s;
+    if (ptrace(PTRACE_SETREGS, pid, 0, &r)) die("setregs");
+    if (ptrace(PTRACE_SINGLESTEP, pid, 0, 0)) die("step");
+    if (waitpid(pid, &s, __WALL) < 0 || !WIFSTOPPED(s)) die("wait");
+    if (WSTOPSIG(s) != SIGTRAP && WSTOPSIG(s) != SIGSTOP) came = WSTOPSIG(s);
+    if (ptrace(PTRACE_GETREGS, pid, 0, &r)) die("getregs");
+  } while (r.rip == at);
   return r.rax;
 }
 static struct { uint64_t from, to; int prot, kind; } *areas;
@@ -67,6 +75,12 @@ static void read_areas(void) {
     areas[count++].kind = *path == '[' && path[1] != 'a' ? 's' : prot & PROT_EXEC ? 'c' : 'd';
   }
   fclose(f);
+}
+/** Whether a page is in the half of this seed; the analysis computes it again. */
+static int chosen(uint64_t page, uint64_t seed) {
+  uint64_t x = (page >> 2) * 0x9e3779b97f4a7c15UL + seed * 0xbf58476d1ce4e5b9UL;
+  x ^= x >> 29; x *= 0x94d049bb133111ebUL; x ^= x >> 32;
+  return x & 1;
 }
 int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "waiting")) {
@@ -101,7 +115,8 @@ int main(int argc, char **argv) {
   unsigned char insn[2];
   if (pread(mem, insn, 2, saved.rip - 2) != 2 || insn[0] != 0x0f || insn[1] != 0x05) { fprintf(stderr, "not in a system call\n"); return 3; }
 
-  int back = argc > 4 && !strcmp(argv[4], "back"), list = argc > 4 && !back;
+  int back = argc > 4 && !strcmp(argv[4], "back"), list = argc > 4 && !back, half = argc > 5;
+  const uint64_t seed = half ? strtoull(argv[5], 0, 10) : 0;
   read_areas();
   static char copy[RUN * PAGE];
   static uint64_t old[RUN];
@@ -119,6 +134,12 @@ int main(int argc, char **argv) {
       while (k < (uint64_t)got && at + k * PAGE < areas[i].to && !(table[k] >> 63)) k++;
       if (k) { at += k * PAGE; continue; }
       while (k < (uint64_t)got && at + k * PAGE < areas[i].to && at + k * PAGE < hi && table[k] >> 63) { old[k] = table[k] & ((1UL << 55) - 1); k++; }
+      if (half) {
+        if (!chosen(at / PAGE, seed)) { at += PAGE; continue; }
+        uint64_t same = 1;
+        while (same < k && chosen(at / PAGE + same, seed)) same++;
+        k = same;
+      }
       uint64_t size = k * PAGE;
       if (back) {
         long away = call(SYS_mmap, 0, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
@@ -154,6 +175,6 @@ int main(int argc, char **argv) {
   }
   printf("\n");
   if (ptrace(PTRACE_SETREGS, pid, 0, &saved)) die("restore");
-  for (int i = 0; i < n; i++) ptrace(PTRACE_DETACH, threads[i], 0, 0);
+  for (int i = 0; i < n; i++) ptrace(PTRACE_DETACH, threads[i], 0, threads[i] == pid ? (long)came : 0L);
   return 0;
 }
