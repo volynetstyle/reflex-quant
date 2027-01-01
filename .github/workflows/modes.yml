@@ -26,11 +26,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3, 4, 5, 6]
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         ask:
           - { ask: builds, builds: base none N M S E noN noM noS noE all, processes: 24 }
-          - { ask: options, builds: base all, processes: 24 }
-          - { ask: say, builds: base all, processes: 24 }
+          - { ask: shift, builds: base all, processes: 9 }
+          - { ask: where, builds: base all, processes: 16 }
     steps:
       - id: cpu
         run: |
@@ -51,6 +51,10 @@ jobs:
           BUILDS: ${{ matrix.ask.builds }}
         run: |
           npm ci
+          if [ ${{ matrix.ask.ask }} = where ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" > /dev/null
+            sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.perf_event_max_sample_rate=50000
+          fi
           GITHUB_ENV=env.txt bash bench/engines/jsc.sh
           export JSC=$(sed -n 's/^JSC=//p' env.txt)
           of=()
@@ -63,6 +67,7 @@ jobs:
           mkdir -p artifacts
           node bench/engines/modes.mjs --jsc "$JSC" --ask ${{ matrix.ask.ask }} --processes ${{ matrix.ask.processes }} --seed ${{ matrix.copy }} --out artifacts | tee artifacts/modes.md
           cat artifacts/modes.md >> "$GITHUB_STEP_SUMMARY"
+          rm -f artifacts/perf.data
           for name in $BUILDS; do cp ".cache/engines/$name/quant.mjs" "artifacts/$name.mjs"; done
       - if: steps.cpu.outputs.right
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
