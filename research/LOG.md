@@ -4419,3 +4419,79 @@ the same answers over the scenarios, no function inside another, and no operatio
 allocates two bytes more, counted in the interpreter. `inlining.test.mjs` asks V8 for
 the sizes and the room after each tool. On the sources of 1.8.0 both fail in Node 22, 24
 and 26, with the three closures, the 64 bytes and `mark` by name (run 53051376758).
+
+## How long V8's code for edges lives (2027-01-01, `research/jit-lifetime`)
+
+**The question.** `cellx30` of js-reactivity-benchmark showed that an application which
+disposes its whole graph can lose all optimized code of Quant. How much of that is
+Quant, what would prevent it, and does it happen when nobody calls `gc()`? Nothing in
+the kernel was changed for this. `bench/lifetime`, runs 53173484366 and 53175664427,
+Node 22.23.4, 24.24.0 and 26.15.1, two machines each.
+
+**It is V8, not Quant.** `example.mjs` has a class with two fields and a loop, and the
+loop is 7 to 18 times slower if all instances die before each `gc()`. Seven variants
+without Quant (`minimal.mjs`), us for the same walk on Node 24 (the first machine):
+
+| | collected | code thrown away |
+|---|---:|---:|
+| class | 212 | 94 |
+| class, an instance is kept | 20 | 0 |
+| class, an instance with one more field is kept | 20 | 0 |
+| class, an object of the same form made without the constructor is kept | 94 | 101 |
+| class, an instance with half of the fields is kept | 204 | 127 |
+| literal | 20 | 0 |
+| literal with `__proto__` | 19 | 63 |
+
+Optimized code holds the hidden class of `Edge` weakly. When the last edge is gone, the
+hidden class goes, and every function that embeds it goes too. What keeps it is an
+object whose hidden class is this one or comes after it. The names and the prototype
+are not enough. The literal with `__proto__` loses its code as often and is fast all the
+same; why was not looked into.
+
+**What keeps Quant's code.** us a write, graph disposed and collected every round, Node
+24, first machine. The other five tables agree:
+
+| | us | thrown away |
+|---|---:|---:|
+| as it is | 76.1 | 72 |
+| one edge, `null` at both ends | 26.8 | 0 |
+| one edge, two real nodes | 26.3 | 0 |
+| a live graph | 26.4 | 0 |
+| two nodes without an edge | 76.6 | 55 |
+| an object of the same form without the constructor | 76.1 | 64 |
+| edges as literals, or a class that returns a literal | 26.3, 26.4 | 0 |
+| a class with declared fields | 71.0 | 69 |
+
+Real nodes are not needed. On a standing graph every variant is within 3 % of today's
+kernel in this one workload, which is not the suite. Lost are the functions that touch
+edges: `read`, `exec`, `attach`, `detach`, `unlinkSub`, `cutDeps`, `mark`, `check`,
+`pull`, `miss`, `drain`, `dispose` and the constructor, all for the same reason.
+
+**Without `gc()`** V8 has a grace period: a dead hidden class is kept for two more full
+collections (`--retain-maps-for-n-gc`), but not in a collection meant to save memory, as
+in a quiet process, and evidently not under `gc()`.
+
+- *Graphs one after another*, 30 to 44 full collections in 6 s: nothing lost in any
+  version.
+- *A pause without a graph while the application works*, 300 requests after it, ms:
+
+| full collections in the pause | Node 22 | Node 24 | Node 26 | Node 26, one edge kept |
+|---|---:|---:|---:|---:|
+| 2 | 18.3, 18.3 | 13.7, 13.1 | 20.2, 14.6 | 18.7, 13.8 |
+| 3 | 18.2, 18.4 | 13.9, 13.1 | 44.4, 32.4 | 18.7, 13.6 |
+| 8 | 17.6, 17.6 | 13.3, 12.8 | 39.7, 30.9 | 16.6, 13.0 |
+
+- *A quiet process* (12 and 30 s): Node 24 and 26 throw the code away, Node 22 does
+  not. What it costs cannot be read from three pauses a process.
+
+So on Node 26 a pause with three full collections costs 18 to 26 ms once, until the code
+is optimized again. Later requests are level.
+
+**Why Node 26.** Until then V8 did not age a hidden class whose prototype was alive, so
+the class kept it. V8 commit 497c2e6a2434, "Always decrement age in RetainMaps()",
+ended that because it could keep maps for ever. It is in Node from 26.14.0. Node 24.24.0
+does not have it.
+
+**Not decided.** An edge kept in the kernel stays an experimental control. Semantics do
+not ask for it, and the cost is bounded: once a pause, not for every write. Not measured:
+browsers, JavaScriptCore, and literals over the whole suite with this in mind.
