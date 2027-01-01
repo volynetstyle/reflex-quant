@@ -1,0 +1,80 @@
+name: Placement
+# Where three nanoseconds of track.stable-1 come from (bench/tools/placement.mjs).
+on:
+  push:
+    branches: [research/placement]
+    paths: ["bench/tools/placement.mjs", ".github/workflows/placement.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: placement
+  cancel-in-progress: true
+env:
+  BUILDS: "base=v1.8.0 near=ef8b41d direct=5e08274c4f39d5a927eca1f7a9501b86be6eac28 A=fd81b636cf4a7d0941baf46273878a28cda62289"
+jobs:
+  factor:
+    name: ${{ matrix.factor }} / ${{ matrix.os }} / ${{ matrix.copy }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        factor: [flags, order, code, heap]
+        os: [ubuntu-latest]
+        copy: [1, 2]
+        include:
+          - { factor: say, os: ubuntu-latest, copy: 1 }
+          - { factor: flags, os: macos-26, copy: 1 }
+          - { factor: order, os: macos-26, copy: 1 }
+          - { factor: counters, os: ubuntu-latest, copy: 1 }
+          - { factor: counters, os: ubuntu-latest, copy: 2 }
+          - { factor: counters, os: ubuntu-latest, copy: 3 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: |
+          of=()
+          for one in $BUILDS; do
+            git worktree add --detach ".cache/at/${one%%=*}" "${one#*=}"
+            of+=("${one%%=*}=.cache/at/${one%%=*}")
+          done
+          node bench/engines/build.mjs "${of[@]}"
+      - if: matrix.factor != 'counters'
+        run: |
+          mkdir -p artifacts
+          node bench/tools/placement.mjs --factor ${{ matrix.factor }} --seed ${{ matrix.copy }} --out artifacts/${{ matrix.factor }}.json | tee artifacts/${{ matrix.factor }}.md
+          cat artifacts/*.md >> "$GITHUB_STEP_SUMMARY"
+      # What the processor counts, if the machine lets a guest see it, and where a
+      # clock finds the timed process in its own machine code.
+      - if: matrix.factor == 'counters'
+        run: |
+          mkdir -p artifacts
+          grep -m1 "model name" /proc/cpuinfo; grep -m1 ^flags /proc/cpuinfo | tr ' ' '\n' | grep -iE "perf|pmu|arch_perfmon" || echo "no counters among the flags"
+          sudo apt-get update -qq && sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" > /dev/null
+          sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 kernel.perf_event_max_sample_rate=50000
+          node bench/tools/placement.mjs --factor say --out artifacts/say/say.json | tee artifacts/say.md
+          EVENTS=task-clock,cycles,instructions,branches,branch-misses,stalled-cycles-frontend,stalled-cycles-backend,L1-icache-load-misses,iTLB-load-misses,L1-dcache-load-misses
+          for build in base near direct A; do
+            file=.cache/engines/$build/placement.say.0.mjs
+            for i in 1 2 3; do
+              echo "== $build $i"
+              perf stat -e "$EVENTS" node --expose-gc "$file" 2>&1 | sed 's/"groups":\[[^]]*\],//' || true
+            done
+            perf record -q -e cpu-clock -F 20000 -o "$build.data" node --expose-gc --print-opt-code "$file" > "artifacts/$build.code.txt" 2> /dev/null || true
+            perf script -i "$build.data" -F ip,sym 2> /dev/null | sed 's/^ *//' | sort | uniq -c | sort -rn | head -3000 > "artifacts/$build.ips.txt" || true
+          done | tee artifacts/counters.md
+          cat artifacts/*.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.factor }}-${{ matrix.os }}-${{ matrix.copy }}
+          path: artifacts/
+          retention-days: 30
