@@ -10,7 +10,6 @@ import {
   Seen,
   cutDeps,
   moveDep,
-  skipDep,
   unlinkSub,
 } from "./graph";
 import type { Flags, Node, WorkStack } from "./graph";
@@ -163,8 +162,7 @@ function expire(n: Node): void {
  *
  * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
  * call, so a write stays small enough to be inlined whatever an application
- * writes (`bench/inlining.test.mjs`). So `bump`, `woken`, `written` and `trim`
- * are spelled out here, and it stays a call after a minifier has shortened it.
+ * writes (`bench/inlining.test.mjs`).
  */
 export function mark(s: Node | null, first: Edge): void {
   const base = top;
@@ -172,10 +170,7 @@ export function mark(s: Node | null, first: Edge): void {
   let e: Edge | null = first;
 
   if (s !== null) {
-    const version = (s.ver + CounterLimit.Unit) & CounterLimit.Mask;
-
-    if (version === 0) expire(s);
-    s.ver = version;
+    bump(s);
     direct = first;
     e = null;
   }
@@ -189,6 +184,7 @@ export function mark(s: Node | null, first: Edge): void {
 
       if (__STATS__) stats.marks++;
 
+      // `woken` and `written`, spelled out: this function is to stay a call.
       if ((f & Flag.Watch) !== 0) {
         n.flags =
           f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
@@ -264,7 +260,7 @@ export function mark(s: Node | null, first: Edge): void {
       e = stack[--top] as Edge;
       stack[top] = null;
     } else if (direct === null) {
-      if (stack.length > Limit.Trim) cut();
+      trim();
       return;
     }
   }
@@ -1107,6 +1103,29 @@ function begin(c: Node, e: Edge, first: Edge | null, next: Edge | null): void {
 
     u.ver = Seen.Unread;
   }
+}
+
+/**
+ * A read found `e` past `next`, the edge under the cursor: `next` goes to the
+ * end of the list (read later or never, see `miss`), and `e`, unless it was
+ * right behind `next`, moves to the cursor, after `last`.
+ */
+function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
+  const after = next.nextDep!;
+  const tail = c.lastDep!;
+
+  if (last !== null) last.nextDep = after;
+  else c.firstDep = after;
+  after.prevDep = last;
+
+  next.prevDep = tail;
+  next.nextDep = null;
+  tail.nextDep = next;
+  c.lastDep = next;
+  // A failed marked pass can leave a marked suffix behind: stay inside it.
+  if (tail.ver === Seen.Unread) next.ver = Seen.Unread;
+
+  if (e !== after) moveDep(c, e, last, after);
 }
 
 /**
