@@ -1,5 +1,5 @@
 name: Placement
-# Where three nanoseconds of track.stable-1 come from (bench/tools/placement.mjs).
+# Why a row costs more in one build, asked of the timed process (bench/tools/placement.mjs).
 on:
   push:
     branches: [research/placement]
@@ -10,25 +10,38 @@ concurrency:
   group: placement
   cancel-in-progress: true
 env:
-  BUILDS: "base=v1.8.0 near=ef8b41d direct=5e08274c4f39d5a927eca1f7a9501b86be6eac28 A=fd81b636cf4a7d0941baf46273878a28cda62289"
+  NEAR: ef8b41d
+  DIRECT: 5e08274c4f39d5a927eca1f7a9501b86be6eac28
+  A: fd81b636cf4a7d0941baf46273878a28cda62289
+  WRAP: a9f953bc1b68371cdf0b8e5ec08f28b1f6c40ccf
+  M: 8dc961f88c9d1729abbb68dd3b556db89120cef5
 jobs:
-  factor:
-    name: ${{ matrix.factor }} / ${{ matrix.os }} / ${{ matrix.copy }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+  ask:
+    name: ${{ matrix.ask.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        factor: [flags, order, code, heap]
-        os: [ubuntu-latest]
-        copy: [1, 2]
-        include:
-          - { factor: say, os: ubuntu-latest, copy: 1 }
-          - { factor: flags, os: macos-26, copy: 1 }
-          - { factor: order, os: macos-26, copy: 1 }
-          - { factor: counters, os: ubuntu-latest, copy: 1 }
-          - { factor: counters, os: ubuntu-latest, copy: 2 }
-          - { factor: counters, os: ubuntu-latest, copy: 3 }
+        ask:
+          # Is the loss of the merged write a matter of which of two loops V8 inlines into?
+          - { name: driver stable-1, factor: driver, suite: mechanisms, id: track.stable-1, builds: near direct A allwrap, repeat: 7 }
+          - { name: driver swap-1, factor: driver, suite: mechanisms, id: track.swap-1, builds: near direct A allwrap, repeat: 7 }
+          - { name: driver link-shared-1, factor: driver, suite: mechanisms, id: track.link-shared-1, builds: near direct A allwrap, repeat: 7 }
+          - { name: driver writes-32, factor: driver, suite: scenarios, id: batch.writes-32, builds: near direct A allwrap, repeat: 7 }
+          - { name: driver wide-8, factor: driver, suite: scenarios, id: stable.wide-8, builds: near direct A allwrap, repeat: 7 }
+          - { name: driver settled-cause, factor: driver, suite: scaling, id: settled-cause@1024, builds: near direct A allwrap, repeat: 7 }
+          - { name: driver rerun-1, factor: driver, suite: mechanisms, id: effect.rerun-1, builds: near direct A allwrap, repeat: 7 }
+          # Has 1.8.0 the slow mode of JavaScriptCore as well, if its functions stand in another order?
+          - { name: jsc order 1, factor: order, suite: scaling, id: diamonds@1024, builds: near allwrap, repeat: 9, jsc: true, seed: 1 }
+          - { name: jsc order 2, factor: order, suite: scaling, id: diamonds@1024, builds: near allwrap, repeat: 9, jsc: true, seed: 1 }
+          - { name: jsc order 3, factor: order, suite: scaling, id: diamonds@1024, builds: near allwrap, repeat: 9, jsc: true, seed: 2 }
+          - { name: jsc order 4, factor: order, suite: scaling, id: diamonds@1024, builds: near allwrap, repeat: 9, jsc: true, seed: 2 }
+          - { name: jsc order 5, factor: order, suite: scaling, id: diamonds@1024, builds: near allwrap, repeat: 9, jsc: true, seed: 3 }
+          - { name: jsc order 6, factor: order, suite: scaling, id: diamonds@1024, builds: near allwrap, repeat: 9, jsc: true, seed: 3 }
+          # What the larger mark costs once, in a chain's first steps.
+          - { name: cold chain-cutoff, factor: cold, suite: scaling, id: chain-cutoff@1024, builds: near M allwrap, repeat: 15 }
+          - { name: say chain-cutoff, factor: say, suite: scaling, id: chain-cutoff@1024, builds: near M, repeat: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,42 +52,28 @@ jobs:
           node-version: "22.23.4"
           cache: npm
       - run: npm ci
-      - name: Build
+      - if: matrix.ask.jsc
+        run: bash bench/engines/jsc.sh
+      - name: Ask
+        env:
+          BUILDS: ${{ matrix.ask.builds }}
         run: |
-          of=()
-          for one in $BUILDS; do
-            git worktree add --detach ".cache/at/${one%%=*}" "${one#*=}"
-            of+=("${one%%=*}=.cache/at/${one%%=*}")
+          git worktree add --detach .cache/at/base v1.8.0
+          of=(base=.cache/at/base)
+          for name in $BUILDS; do
+            case $name in near) ref=$NEAR;; direct) ref=$DIRECT;; A) ref=$A;; allwrap) ref=$WRAP;; M) ref=$M;; esac
+            git worktree add --detach ".cache/at/$name" "$ref"
+            of+=("$name=.cache/at/$name")
           done
           node bench/engines/build.mjs "${of[@]}"
-      - if: matrix.factor != 'counters'
-        run: |
           mkdir -p artifacts
-          node bench/tools/placement.mjs --factor ${{ matrix.factor }} --seed ${{ matrix.copy }} --out artifacts/${{ matrix.factor }}.json | tee artifacts/${{ matrix.factor }}.md
-          cat artifacts/*.md >> "$GITHUB_STEP_SUMMARY"
-      # What the processor counts, if the machine lets a guest see it, and where a
-      # clock finds the timed process in its own machine code.
-      - if: matrix.factor == 'counters'
-        run: |
-          mkdir -p artifacts
-          grep -m1 "model name" /proc/cpuinfo; grep -m1 ^flags /proc/cpuinfo | tr ' ' '\n' | grep -iE "perf|pmu|arch_perfmon" || echo "no counters among the flags"
-          sudo apt-get update -qq && sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" > /dev/null
-          sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 kernel.perf_event_max_sample_rate=50000
-          node bench/tools/placement.mjs --factor say --out artifacts/say/say.json | tee artifacts/say.md
-          EVENTS=task-clock,cycles,instructions,branches,branch-misses,stalled-cycles-frontend,stalled-cycles-backend,L1-icache-load-misses,iTLB-load-misses,L1-dcache-load-misses
-          for build in base near direct A; do
-            file=.cache/engines/$build/placement.say.0.mjs
-            for i in 1 2 3; do
-              echo "== $build $i"
-              perf stat -e "$EVENTS" node --expose-gc "$file" 2>&1 | sed 's/"groups":\[[^]]*\],//' || true
-            done
-            perf record -q -e cpu-clock -F 20000 -o "$build.data" node --expose-gc --print-opt-code "$file" > "artifacts/$build.code.txt" 2> /dev/null || true
-            perf script -i "$build.data" -F ip,sym 2> /dev/null | sed 's/^ *//' | sort | uniq -c | sort -rn | head -3000 > "artifacts/$build.ips.txt" || true
-          done | tee artifacts/counters.md
-          cat artifacts/*.md >> "$GITHUB_STEP_SUMMARY"
+          with=()
+          if [ -n "${JSC:-}" ]; then with+=(--jsc "$JSC"); fi
+          node bench/tools/placement.mjs --factor ${{ matrix.ask.factor }} --suite ${{ matrix.ask.suite }} --id "${{ matrix.ask.id }}" --repeat ${{ matrix.ask.repeat }} --seed ${{ matrix.ask.seed || 1 }} ${with[@]+"${with[@]}"} --out artifacts/result.json | tee artifacts/result.md
+          cat artifacts/result.md >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.factor }}-${{ matrix.os }}-${{ matrix.copy }}
+          name: ${{ matrix.ask.name }}
           path: artifacts/
           retention-days: 30
