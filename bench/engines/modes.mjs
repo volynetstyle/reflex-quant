@@ -1,7 +1,7 @@
 // A row with two modes: how often a build is in the slow one, and what decides it.
 //
 //   node bench/engines/build.mjs <name>=<checkout> [...]
-//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap|store|moved|frames
+//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap|store|moved|frames|shaken
 //     [--suite scaling] [--id diamonds@1024] [--processes 24] [--seed 1] --out <directory>
 //
 //   builds    every build as it is
@@ -18,6 +18,8 @@
 //             physical frames under the same addresses (frames.c)
 //   frames    the same with data only; the frames of all its pages are kept, and where
 //             the nodes, the edges and the code lie
+//   shaken    other frames, or the same frames after something else: the TLB emptied,
+//             the caches filled with other data, other branches taken
 //
 // Every process takes the same steps, one process at a time, in an order drawn from
 // the seed. A process is slow above 1.06 times the fastest tenth of its option.
@@ -49,6 +51,7 @@ const OPTIONS = {
   store: { usual: [], "loads wait for stores": ["waiting"] },
   moved: { moved: ADDRESSES },
   frames: { moved: ADDRESSES },
+  shaken: { shaken: [] },
   heap: {
     usual: [],
     "no collector": ["--useGC=0"],
@@ -97,9 +100,11 @@ for (let k = 0; k < ${level}; k++) {
 `);
 const execute = promisify(execFile);
 const frames = path.join(root, "frames");
-if (["store", "moved", "frames"].includes(ask)) execFileSync("cc", ["-O1", "-o", frames, path.join(import.meta.dirname, "frames.c")], { stdio: "inherit" });
+if (["store", "moved", "frames", "shaken"].includes(ask)) execFileSync("cc", ["-O1", "-o", frames, path.join(import.meta.dirname, "frames.c")], { stdio: "inherit" });
 /** What is done to the process after each phase. `none` stops it as well. */
 const MOVES = ask === "frames" ? Array(14).fill("data") : ["none", "code", "code", "data", "code", "none", "data", "code", "code", "none", "data", "code", "data", "none", "code", "code", "none", "code", "data", "code"];
+const SHAKEN = ["none", "data", "back", "caches", "branches"];
+const alive = ["moved", "frames", "shaken"].includes(ask);
 /** The process that runs the engine: a shell script may have started it. */
 function leaf(pid) {
   for (;;) {
@@ -113,6 +118,7 @@ function movedProcess(build, flags) {
   return new Promise((resolve, reject) => {
     const child = spawn(jsc, [...flags, "-m", path.join(root, build, "moved.mjs")], { stdio: ["pipe", "pipe", "pipe"] });
     const phases = [];
+    const moves = ask === "shaken" ? shuffle(SHAKEN.flatMap((move) => [move, move, move, move]), random) : MOVES;
     let said = "";
     let errors = "";
     let rest = "";
@@ -124,13 +130,13 @@ function movedProcess(build, flags) {
       for (let end; (end = rest.indexOf("\n")) >= 0; rest = rest.slice(end + 1)) {
         const ns = /^PHASE ([\d.]+)$/.exec(rest.slice(0, end))?.[1];
         if (ns === undefined) continue;
-        const move = MOVES[phases.length] ?? null;
+        const move = moves[phases.length] ?? null;
         const phase = { ns: Number(ns), then: move, did: "" };
         phases.push(phase);
         if (move === null) { child.stdin.end("\n"); continue; }
         try {
-          phase.did = execFileSync("sudo", [frames, "move", String(leaf(child.pid)), move, ...(ask === "frames" ? ["list"] : [])], { encoding: "utf8", maxBuffer: 1 << 26 }).trim();
-          child.stdin.write("\n");
+          phase.did = execFileSync("sudo", [frames, "move", String(leaf(child.pid)), ...({ back: ["data", "back"], caches: ["none"], branches: ["none"] }[move] ?? [move]), ...(ask === "frames" ? ["list"] : [])], { encoding: "utf8", maxBuffer: 1 << 26 }).trim();
+          child.stdin.write(`${move}\n`);
         } catch (error) {
           child.kill("SIGKILL");
           reject(error);
@@ -139,7 +145,7 @@ function movedProcess(build, flags) {
     });
     child.on("close", (code) => {
       clearTimeout(limit);
-      if (code !== 0 || phases.length !== MOVES.length + 1) reject(new Error(`ended with ${code} after ${phases.length} phases: ${errors.slice(-300)}`));
+      if (code !== 0 || phases.length !== moves.length + 1) reject(new Error(`ended with ${code} after ${phases.length} phases: ${errors.slice(-300)}`));
       else resolve({ ns: phases[0].ns, groups: [], phases, said: errors + said });
     });
   });
@@ -195,7 +201,7 @@ run(kept,`) + `{
 `);
   }
 }
-if (ask === "moved" || ask === "frames") {
+if (alive) {
   await createRequire(import.meta.url)("esbuild").build({
     stdin: {
       contents: `import { suites } from "../suites.mjs";
@@ -203,6 +209,7 @@ import { clock, median } from "../sample.mjs";
 export function run(api, suite, id, plan, phases) {
   const [, now] = clock();
   const step = suites[suite].find((scenario) => scenario.id === id).setup(api);
+  const other = new Int32Array(1 << 24);
   let sink = 0;
   let i = 1;
   for (let size = 1, k = 0; k < plan.groups; k++, size *= 2) for (let j = 0; j < size; j++) sink = (sink + step(i++)) | 0;
@@ -215,7 +222,13 @@ export function run(api, suite, id, plan, phases) {
       if (s >= 5) samples.push(((now() - t) * 1e6) / plan.batch);
     }
     print("PHASE " + median(samples));
-    readline();
+    const then = readline();
+    if (then === "caches") for (let k = 0; k < other.length; k += 8) sink = (sink + ++other[k]) | 0;
+    if (then === "branches") for (let k = 0; k < 20; k++) {
+      let x = k + 1;
+      const list = Array.from({ length: 10000 }, () => (x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff));
+      sink = (sink + list.sort((a, b) => (a & 4095) - (b & 4095) || a - b)[0]) | 0;
+    }
   }
   print("SINK " + sink);
 }
@@ -243,7 +256,7 @@ export function kept(api) {
     outfile: path.join(root, "moved.mjs"),
     logLevel: "warning",
   });
-  for (const build of builds) writeFileSync(path.join(root, build, "moved.mjs"), `import * as api from "./quant.mjs";\nimport { kept, run } from "../moved.mjs";\nconst [noted, where] = kept(api);\nrun(${ask === "frames" ? "noted" : "api"}, ${JSON.stringify(suite)}, ${JSON.stringify(id)}, ${JSON.stringify(plan)}, ${MOVES.length + 1});\n${ask === "frames" ? "where();\n" : ""}`);
+  for (const build of builds) writeFileSync(path.join(root, build, "moved.mjs"), `import * as api from "./quant.mjs";\nimport { kept, run } from "../moved.mjs";\nconst [noted, where] = kept(api);\nrun(${ask === "frames" ? "noted" : "api"}, ${JSON.stringify(suite)}, ${JSON.stringify(id)}, ${JSON.stringify(plan)}, ${ask === "shaken" ? 4 * SHAKEN.length + 1 : MOVES.length + 1});\n${ask === "frames" ? "where();\n" : ""}`);
 }
 try {
   writeFileSync(path.join(out, "options.txt"), execFileSync(jsc, ["--dumpOptions=3", "-e", "0"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
@@ -259,7 +272,7 @@ for (let round = 0; round < processes; round++) {
     if (broken.has(level)) continue;
     for (const build of shuffle(builds, random)) {
       try {
-        const { ns, groups, phases, said } = await (ask === "moved" || ask === "frames" ? movedProcess : timed)(build, OPTIONS[level]);
+        const { ns, groups, phases, said } = await (alive ? movedProcess : timed)(build, OPTIONS[level]);
         samples.push({ build, level, round, ns, groups, phases, at: addresses(said) });
         const name = `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}`;
         if (ask === "shift" && round === 0 && level === "shift 0") writeFileSync(path.join(out, `${name}.txt`), said);
@@ -290,13 +303,13 @@ for (const level of Object.keys(OPTIONS)) {
     return `${list.filter((ns) => ns > 1.06 * fast).length}, ${(median(list) / 1000).toFixed(1)}`;
   })]));
 }
-if (ask === "moved" || ask === "frames") {
+if (alive) {
   // From one phase to the next: a mode that stays, and a mode drawn again.
   const all = samples.flatMap((s) => s.phases.map((phase) => phase.ns)).sort((a, b) => a - b);
   const limit = 1.06 * all[Math.floor(all.length / 10)];
   console.log(`\n${row(["", "what was done", "fast, then fast", "fast, then slow", "slow, then fast", "slow, then slow"])}\n${row(["---", "---", "---:", "---:", "---:", "---:"])}`);
   for (const build of builds) {
-    for (const move of ["none", "data", "code"]) {
+    for (const move of ask === "shaken" ? SHAKEN : ["none", "data", "code"]) {
       const seen = [0, 0, 0, 0];
       for (const { phases } of samples.filter((s) => s.build === build)) {
         for (let i = 0; i + 1 < phases.length; i++) if (phases[i].then === move) seen[2 * (phases[i].ns > limit) + (phases[i + 1].ns > limit)]++;
@@ -305,5 +318,5 @@ if (ask === "moved" || ask === "frames") {
     }
   }
   const did = samples.flatMap((s) => s.phases).filter((phase) => phase.did);
-  for (const move of ["data", "code"]) console.log(`\n${move}: ${did.find((phase) => phase.then === move)?.did.split(" code")[0]}`);
+  for (const move of ["data", "code", "back"]) console.log(`\n${move}: ${did.find((phase) => phase.then === move)?.did.split(" code")[0]}`);
 }

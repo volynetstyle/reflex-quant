@@ -2,6 +2,7 @@
 //
 //   frames move <pid> none|code|data     stop it, copy, put the copies in place
 //   frames move <pid> <from>-<to>        the same for one range of addresses (hex)
+//   frames move <pid> data back          taken away and put back: the same frames, no TLB entry left
 //   frames move <pid> data list          and the frames of all resident data, the stack with it
 //   frames waiting <command> ...         run a command whose loads wait for earlier stores
 //
@@ -100,6 +101,7 @@ int main(int argc, char **argv) {
   unsigned char insn[2];
   if (pread(mem, insn, 2, saved.rip - 2) != 2 || insn[0] != 0x0f || insn[1] != 0x05) { fprintf(stderr, "not in a system call\n"); return 3; }
 
+  int back = argc > 4 && !strcmp(argv[4], "back"), list = argc > 4 && !back;
   read_areas();
   static char copy[RUN * PAGE];
   static uint64_t old[RUN];
@@ -118,6 +120,18 @@ int main(int argc, char **argv) {
       if (k) { at += k * PAGE; continue; }
       while (k < (uint64_t)got && at + k * PAGE < areas[i].to && at + k * PAGE < hi && table[k] >> 63) { old[k] = table[k] & ((1UL << 55) - 1); k++; }
       uint64_t size = k * PAGE;
+      if (back) {
+        long away = call(SYS_mmap, 0, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (away < 0 && away > -4096) { errno = -away; die("mmap"); }
+        long gone = call(SYS_mremap, at, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, away, 0);
+        if (gone != away) { errno = -gone; die("mremap away"); }
+        long here = call(SYS_mremap, away, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, at, 0);
+        if (here != (long)at) { errno = -here; die("mremap back"); }
+        moved += k;
+        for (uint64_t j = 0; j < k; j++) other += frame(at + j * PAGE) != old[j];
+        at += size;
+        continue;
+      }
       if (pread(mem, copy, size, at) != (long)size) die("read");
       long tmp = call(SYS_mmap, 0, size, areas[i].prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
       if (tmp < 0 && tmp > -4096) { errno = -tmp; die("mmap"); }
@@ -129,9 +143,9 @@ int main(int argc, char **argv) {
       at += size;
     }
   }
-  printf("moved %ld other %ld %s", moved, other, argc > 4 ? "data" : "code");
+  printf("moved %ld other %ld %s", moved, other, list ? "data" : "code");
   for (int i = 0; i < count; i++) {
-    if (argc > 4 ? areas[i].kind == 'c' : areas[i].kind != 'c') continue;
+    if (list ? areas[i].kind == 'c' : areas[i].kind != 'c') continue;
     static uint64_t table[RUN];
     for (uint64_t at = areas[i].from; at < areas[i].to; at += RUN * PAGE) {
       long got = pread(map, table, sizeof table, at / PAGE * 8) / 8;
