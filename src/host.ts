@@ -21,13 +21,13 @@ let head = 0;
 let spare = 0;
 let calm = 0;
 /** Queued watchers. */
-let size = 0;
+export let size = 0;
 /**
  * Hold.Drain while a drain is open, plus Hold.Batch per open batch: work
  * waits while > 0. `hold === Hold.Drain` is a drain with no batch in it,
  * where a new watcher's first run need not wait (W6).
  */
-let hold = 0;
+export let hold = 0;
 /** An enum, so the bundle holds literals: a `const` was a load per use. */
 const enum Hold {
   Drain = 1,
@@ -55,7 +55,7 @@ export function flush(): void {
   if (size !== 0 && hold === 0) drain(null);
 }
 
-onWake(wake, flush);
+onWake(wake);
 
 /** A full ring doubles, its watchers moved to the front in queue order. */
 function grow(): void {
