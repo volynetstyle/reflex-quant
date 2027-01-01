@@ -65,7 +65,7 @@ jobs:
           done
           node bench/engines/build.mjs "${of[@]}"
           mkdir -p artifacts
-          node bench/engines/modes.mjs --jsc "$JSC" --ask ${{ matrix.ask.ask }} --processes ${{ matrix.ask.processes }} --seed ${{ matrix.copy }} --out artifacts | tee artifacts/modes.md
+          node bench/engines/modes.mjs --jsc "$JSC" --ask ${{ matrix.ask.ask }} --processes ${{ matrix.ask.processes }} --seed ${{ matrix.copy }} --out artifacts 2>&1 | tee artifacts/modes.md
           cat artifacts/modes.md >> "$GITHUB_STEP_SUMMARY"
           rm -f artifacts/perf.data
           for name in $BUILDS; do cp ".cache/engines/$name/quant.mjs" "artifacts/$name.mjs"; done

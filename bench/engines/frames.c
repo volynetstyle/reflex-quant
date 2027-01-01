@@ -68,8 +68,8 @@ static void read_areas(void) {
 }
 int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "waiting")) {
-    int bad = prctl(PR_SET_SPECULATION_CONTROL, PR_SPEC_STORE_BYPASS, PR_SPEC_DISABLE, 0, 0);
-    fprintf(stderr, "WAITING %s, state %d\n", bad ? strerror(errno) : "set", prctl(PR_GET_SPECULATION_CONTROL, PR_SPEC_STORE_BYPASS, 0, 0, 0));
+    int bad = prctl(PR_SET_SPECULATION_CTRL, PR_SPEC_STORE_BYPASS, PR_SPEC_DISABLE, 0, 0);
+    fprintf(stderr, "WAITING %s, state %d\n", bad ? strerror(errno) : "set", prctl(PR_GET_SPECULATION_CTRL, PR_SPEC_STORE_BYPASS, 0, 0, 0));
     if (bad) return 1;
     execvp(argv[2], argv + 2);
     die("exec");
