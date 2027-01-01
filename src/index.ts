@@ -12,7 +12,7 @@ import {
   read as readNode,
   track,
   untracked,
-  write,
+  set as put,
 } from "./kernel";
 import type { Node, NodeFn } from "./graph";
 
@@ -160,10 +160,11 @@ export const compute: <T>(source: Computed<T>) => T = read;
 export const peek: <T>(source: Readable<T>) => T = refresh as never;
 
 /**
- * Writes, then runs what the write scheduled, unless a batch or a drain is open.
- * Kernel `write` itself under the public type.
+ * Writes, then runs what the write scheduled. A write that reached no
+ * subscriber scheduled nothing, and outside a batch or drain the queue is
+ * already empty (every drain runs until it is), so it skips the host test.
  */
-export const set: <T>(source: Signal<T>, value: T) => void = write as never;
+export const set: <T>(source: Signal<T>, value: T) => void = put as never;
 
 /**
  * `set(source, fn(current))`. An update is a write, not an observation:
@@ -171,9 +172,7 @@ export const set: <T>(source: Signal<T>, value: T) => void = write as never;
  * dependency of the running consumer. If `fn` throws, nothing is written.
  */
 export function update<T>(source: Signal<T>, fn: (value: T) => T): void {
-  const s = source as unknown as Node;
-
-  write(s, untracked(fn, s.value as T));
+  set(source, untracked(fn, (source as unknown as Node).value as T));
 }
 
 export function dispose(target: Computed<unknown> | Effect): void {
