@@ -1,4 +1,4 @@
-//   node bench/lifetime/pauses.mjs <directory>      after run.mjs --build
+//   node bench/lifetime/pauses.mjs <directory> work|idle      after run.mjs --build
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
@@ -25,12 +25,15 @@ function weak(said) {
 const variants = ["as it is", "1 edge, two nodes", "3 literal"];
 const lines = [`## ${process.version}, V8 ${process.versions.v8}, ${cpus()[0].model}`, "", "| pause | variant | first 300 requests, ms | later 300, ms | full collections in a pause | thrown away, in a pause + in requests |", "| --- | --- | ---: | ---: | ---: | ---: |"];
 const all = {};
-for (const mode of ["work:1", "work:2", "work:3", "work:4", "work:8", "idle:12", "idle:30"]) {
-  const rounds = mode.startsWith("idle") ? 1 : 3;
+const idle = process.argv[3] === "idle";
+for (const mode of idle ? ["idle:12", "idle:30"] : ["work:1", "work:2", "work:3", "work:4", "work:8"]) {
   const got = Object.fromEntries(variants.map((v) => [v, []]));
-  for (let r = 0; r < rounds; r++) for (const v of variants) got[v].push(last(await run(v, mode)));
-  for (const v of variants) {
-    const thrown = weak(await run(v, mode, ["--trace-deopt"]));
+  // Waiting costs no processor: three idle processes stand side by side on four cores.
+  if (idle) await Promise.all(variants.map(async (v) => got[v].push(last(await run(v, mode)))));
+  else for (let r = 0; r < 3; r++) for (const v of variants) got[v].push(last(await run(v, mode)));
+  const traced = await Promise.all(variants.map((v) => run(v, mode, ["--trace-deopt"])));
+  for (const [i, v] of variants.entries()) {
+    const thrown = weak(traced[i]);
     all[`${mode}, ${v}`] = { got: got[v], thrown };
     lines.push(`| ${mode} | ${v} | ${median(got[v].map((x) => x.first)).toFixed(1)} | ${median(got[v].map((x) => x.late)).toFixed(1)} | ${got[v][0].seen.join(" ")} | ${thrown} |`);
   }

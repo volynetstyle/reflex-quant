@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lifetime:
-    name: node ${{ matrix.node }} / ${{ matrix.copy }}
+    name: node ${{ matrix.node }} / ${{ matrix.copy }} / ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -19,6 +19,7 @@ jobs:
       matrix:
         node: ["22.23.4", "24", "26"]
         copy: [1, 2]
+        part: [work, idle]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,9 +29,9 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: node bench/lifetime/run.mjs --build && node bench/lifetime/pauses.mjs artifacts
+      - run: node bench/lifetime/run.mjs --build && node bench/lifetime/pauses.mjs artifacts ${{ matrix.part }}
       - run: cat artifacts/pauses.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pauses-${{ matrix.node }}-${{ matrix.copy }}
+          name: pauses-${{ matrix.node }}-${{ matrix.copy }}-${{ matrix.part }}
           path: artifacts/
