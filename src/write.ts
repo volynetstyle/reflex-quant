@@ -21,15 +21,13 @@ export function write(s: Node, value: unknown): boolean {
   // `compare` (P1), spelled out here: V8 compiles Object.is on untyped
   // values to a SameValue builtin call, while this site's `===` keeps the
   // feedback of what is written. Equal operands differ only as +0 and -0,
-  // unequal ones are the same only as two NaNs. Only numbers are asked for
-  // that: a minifier writes `value != value`, which means the same and which V8
-  // compiles to a call once it has seen values of several types. The commit in
-  // `exec` keeps Object.is: it sees `undefined` first and watchers' cleanups,
-  // and the spelled form measured slower there.
+  // unequal ones are the same only as two NaNs. The commit in `exec` keeps
+  // Object.is: it sees `undefined` first and watchers' cleanups, and the
+  // spelled form measured slower there.
   if (
     old === value
       ? value !== 0 || 1 / (old as number) === 1 / (value as number)
-      : typeof value === "number" && value !== value && old !== old
+      : old !== old && value !== value
   )
     return false;
 
