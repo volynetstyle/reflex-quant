@@ -267,6 +267,29 @@ export function moveDep(c: Node, e: Edge, last: Edge | null, next: Edge): void {
   next.prevDep = e;
 }
 
+/**
+ * A read found `e` past `next`, the edge under the cursor: `next` goes to the
+ * end of the list (read later or never, see `miss`), and `e`, unless it was
+ * right behind `next`, moves to the cursor, after `last`.
+ */
+export function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
+  const after = next.nextDep!;
+  const tail = c.lastDep!;
+
+  if (last !== null) last.nextDep = after;
+  else c.firstDep = after;
+  after.prevDep = last;
+
+  next.prevDep = tail;
+  next.nextDep = null;
+  tail.nextDep = next;
+  c.lastDep = next;
+  // A failed marked pass can leave a marked suffix behind: stay inside it.
+  if (tail.ver === Seen.Unread) next.ver = Seen.Unread;
+
+  if (e !== after) moveDep(c, e, last, after);
+}
+
 /** Remove every edge of `c` after `last` (all of them when null). */
 export function cutDeps(c: Node, last: Edge | null): void {
   let e = last === null ? c.firstDep : last.nextDep;
