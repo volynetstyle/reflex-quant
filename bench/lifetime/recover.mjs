@@ -1,6 +1,6 @@
 // What a pause without objects costs, and where the time goes. Nobody calls the collector.
 //
-//   node recover.mjs ast|ast-kept|<Quant bundle> <collections>
+//   node recover.mjs ast|ast-kept|<Quant bundle>|<job.cjs> <collections>
 //
 //   ast       no library: a parser makes a tree of four classes, it is evaluated and dropped
 //   ast-kept  the same, one object of every class stays alive
@@ -8,6 +8,7 @@
 // A cycle: the application does something else until V8 has collected n times, then
 // 300 requests ("first"), 2000 more, and 300 again ("late").
 import { PerformanceObserver, constants } from "node:perf_hooks";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import v8 from "node:v8";
 const [load, amount] = [process.argv[2], Number(process.argv[3])];
@@ -23,7 +24,7 @@ new PerformanceObserver((list) => {
 }).observe({ entryTypes: ["gc"] });
 const turn = () => new Promise((done) => setTimeout(done, 0));
 
-const request = load.startsWith("ast") ? parser(load === "ast-kept") : await quant(load);
+const request = load.endsWith(".cjs") ? createRequire(import.meta.url)(load) : load.startsWith("ast") ? parser(load === "ast-kept") : await quant(load);
 
 function parser(keep) {
   class Num { constructor(value) { this.value = value; } eval() { return this.value; } }

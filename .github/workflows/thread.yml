@@ -1,0 +1,35 @@
+name: Thread
+# The example of the v8-dev thread of 2023 on the two releases around V8's change.
+on:
+  push:
+    branches: [research/jit-lifetime]
+    paths: [".github/workflows/thread.yml", "bench/lifetime/recover*.mjs"]
+permissions:
+  contents: read
+jobs:
+  releases:
+    name: releases / ${{ matrix.copy }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          for v in 26.13.1 26.14.0; do curl -fsSL https://nodejs.org/dist/v$v/node-v$v-linux-x64.tar.xz | tar xJ -C "$RUNNER_TEMP"; done
+          # It has no license, so it is fetched and not kept here.
+          curl -fsSL https://raw.githubusercontent.com/kwasimensah/gc_removes_optimized_code/95809e41b47b16f74099b724155d29907978162b/optimized_code.js -o "$RUNNER_TEMP/optimized_code.js"
+          THREAD="$RUNNER_TEMP/optimized_code.js" node bench/lifetime/recovers.mjs artifacts "26.13.1=$RUNNER_TEMP/node-v26.13.1-linux-x64/bin/node" "26.14.0=$RUNNER_TEMP/node-v26.14.0-linux-x64/bin/node"
+          cat artifacts/recover.md >> "$GITHUB_STEP_SUMMARY"
+          rm -f artifacts/*.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thread-releases-${{ matrix.copy }}
+          path: artifacts/
