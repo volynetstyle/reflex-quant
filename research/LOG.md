@@ -4428,9 +4428,9 @@ Quant, what would prevent it, and does it happen when nobody calls `gc()`? Nothi
 the kernel was changed for this. `bench/lifetime`, runs 53173484366 and 53175664427,
 Node 22.23.4, 24.24.0 and 26.15.1, two machines each.
 
-**It is V8, not Quant.** `example.mjs` has a class with two fields and a loop, and the
-loop is 7 to 18 times slower if all instances die before each `gc()`. Seven variants
-without Quant (`minimal.mjs`), us for the same walk on Node 24 (the first machine):
+**It is V8, not Quant.** In `minimal.mjs`, a class with three fields and a loop, the loop
+is 9 to 18 times slower if all instances die before each `gc()`. Seven variants without
+Quant, us for the same walk on Node 24 (the first machine):
 
 | | collected | code thrown away |
 |---|---:|---:|
@@ -4447,6 +4447,14 @@ hidden class goes, and every function that embeds it goes too. What keeps it is 
 object whose hidden class is this one or comes after it. The names and the prototype
 are not enough. The literal with `__proto__` loses its code as often and is fast all the
 same; why was not looked into.
+
+How much it costs depends on how soon V8 optimizes the function again. `example.mjs`, in
+about thirty lines, loses its code 180 to 197 times in every version (run 53176812337),
+but the loop goes from 13 to 95 us only on Node 26. Node 24 goes from 16 to 20, Node 22
+from 9 to 11 in one part and 24 in the other. And the work must not stand in the frame
+that calls `gc()`: in `example-one-frame.mjs` the slowdown on Node 26 is gone and 15 to
+17 discards are left on Node 24 and 26, probably because a temporary keeps the last
+instance.
 
 **What keeps Quant's code.** us a write, graph disposed and collected every round, Node
 24, first machine. The other five tables agree:
