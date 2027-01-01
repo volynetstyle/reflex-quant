@@ -12,8 +12,8 @@ import {
   read as readNode,
   track,
   untracked,
-  set as put,
 } from "./kernel";
+import { set as put } from "./write";
 import type { Node, NodeFn } from "./graph";
 
 export { batch } from "./host";
