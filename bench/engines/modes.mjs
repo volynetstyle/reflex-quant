@@ -1,7 +1,7 @@
 // A row with two modes: how often a build is in the slow one, and what decides it.
 //
 //   node bench/engines/build.mjs <name>=<checkout> [...]
-//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap
+//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap|store|moved
 //     [--suite scaling] [--id diamonds@1024] [--processes 24] [--seed 1] --out <directory>
 //
 //   builds    every build as it is
@@ -13,10 +13,15 @@
 //   heap      what may move them: other objects before, no collector, a larger nursery
 //   where     a clock looks where the process is (perf); with the same addresses
 //
+//   store     the processor's loads wait for every earlier store (frames.c)
+//   moved     in one process, again and again: its code or its data gets other
+//             physical frames under the same addresses (frames.c)
+//
 // Every process takes the same steps, one process at a time, in an order drawn from
 // the seed. A process is slow above 1.06 times the fastest tenth of its option.
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { cpus } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -39,6 +44,8 @@ const ADDRESSES = ["--reportCompileTimes=1", "--dumpFTLDisassembly=1"];
 const SHIFTS = 16;
 const OPTIONS = {
   data: { usual: [] },
+  store: { usual: [], "loads wait for stores": ["waiting"] },
+  moved: { moved: ADDRESSES },
   heap: {
     usual: [],
     "no collector": ["--useGC=0"],
@@ -86,11 +93,59 @@ for (let k = 0; k < ${level}; k++) {
 }
 `);
 const execute = promisify(execFile);
+const frames = path.join(root, "frames");
+if (ask === "store" || ask === "moved") execFileSync("cc", ["-O1", "-o", frames, path.join(import.meta.dirname, "frames.c")], { stdio: "inherit" });
+/** What is done to the process after each phase. `none` stops it as well. */
+const MOVES = ["none", "code", "code", "data", "code", "none", "data", "code", "code", "none", "data", "code", "data", "none", "code", "code", "none", "code", "data", "code"];
+/** The process that runs the engine: a shell script may have started it. */
+function leaf(pid) {
+  for (;;) {
+    const child = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(" ")[0];
+    if (!child) return pid;
+    pid = Number(child);
+  }
+}
+/** One process that waits after every phase until its pages were moved. */
+function movedProcess(build, flags) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(jsc, [...flags, "-m", path.join(root, build, "moved.mjs")], { stdio: ["pipe", "pipe", "pipe"] });
+    const phases = [];
+    let said = "";
+    let errors = "";
+    let rest = "";
+    const limit = setTimeout(() => child.kill("SIGKILL"), 120_000);
+    child.stderr.setEncoding("utf8").on("data", (text) => (errors += text));
+    child.stdout.setEncoding("utf8").on("data", (text) => {
+      said += text;
+      rest += text;
+      for (let end; (end = rest.indexOf("\n")) >= 0; rest = rest.slice(end + 1)) {
+        const ns = /^PHASE ([\d.]+)$/.exec(rest.slice(0, end))?.[1];
+        if (ns === undefined) continue;
+        const move = MOVES[phases.length] ?? null;
+        const phase = { ns: Number(ns), then: move, did: "" };
+        phases.push(phase);
+        if (move === null) { child.stdin.end("\n"); continue; }
+        try {
+          phase.did = execFileSync("sudo", [frames, "move", String(leaf(child.pid)), move], { encoding: "utf8" }).trim();
+          child.stdin.write("\n");
+        } catch (error) {
+          child.kill("SIGKILL");
+          reject(error);
+        }
+      }
+    });
+    child.on("close", (code) => {
+      clearTimeout(limit);
+      if (code !== 0 || phases.length !== MOVES.length + 1) reject(new Error(`ended with ${code} after ${phases.length} phases: ${errors.slice(-300)}`));
+      else resolve({ ns: phases[0].ns, groups: [], phases, said: errors + said });
+    });
+  });
+}
 const cells = new Map();
 async function timed(build, flags) {
   const given = flags.filter((flag) => flag.startsWith("--"));
   const shift = flags.find((flag) => /^(?:shift|before)/.test(flag));
-  const before = flags.includes("perf") ? ["perf", "record", "-q", "-e", "cpu-clock", "-F", "15000", "-o", path.join(out, "perf.data")] : flags.includes("setarch") ? ["setarch", "-R"] : flags.includes("taskset") ? ["taskset", "-c", "1"] : [];
+  const before = flags.includes("perf") ? ["perf", "record", "-q", "-e", "cpu-clock", "-F", "15000", "-o", path.join(out, "perf.data")] : flags.includes("setarch") ? ["setarch", "-R"] : flags.includes("waiting") ? [frames, "waiting"] : flags.includes("taskset") ? ["taskset", "-c", "1"] : [];
   const [command, ...rest] = [...before, jsc, ...given, "-m", cells.get(shift === undefined ? build : `${build}.${shift}`)];
   const { stdout, stderr } = await execute(command, rest, { encoding: "utf8", maxBuffer: 1 << 29, timeout: 120_000 });
   return { ...JSON.parse(stdout.trimEnd().split("\n").findLast((line) => line.startsWith("{"))), said: stderr + stdout };
@@ -137,6 +192,43 @@ run(kept,`) + `{
 `);
   }
 }
+if (ask === "moved") {
+  await createRequire(import.meta.url)("esbuild").build({
+    stdin: {
+      contents: `import { suites } from "../suites.mjs";
+import { clock, median } from "../sample.mjs";
+export function run(api, suite, id, plan, phases) {
+  const [, now] = clock();
+  const step = suites[suite].find((scenario) => scenario.id === id).setup(api);
+  let sink = 0;
+  let i = 1;
+  for (let size = 1, k = 0; k < plan.groups; k++, size *= 2) for (let j = 0; j < size; j++) sink = (sink + step(i++)) | 0;
+  globalThis.gc();
+  for (let phase = 0; phase < phases; phase++) {
+    const samples = [];
+    for (let s = 0; s < 14; s++) {
+      const t = now();
+      for (let k = 0; k < plan.batch; k++) sink = (sink + step(i++)) | 0;
+      if (s >= 5) samples.push(((now() - t) * 1e6) / plan.batch);
+    }
+    print("PHASE " + median(samples));
+    readline();
+  }
+  print("SINK " + sink);
+}
+`,
+      resolveDir: import.meta.dirname,
+      loader: "js",
+    },
+    bundle: true,
+    format: "esm",
+    platform: "neutral",
+    target: "es2022",
+    outfile: path.join(root, "moved.mjs"),
+    logLevel: "warning",
+  });
+  for (const build of builds) writeFileSync(path.join(root, build, "moved.mjs"), `import * as api from "./quant.mjs";\nimport { run } from "../moved.mjs";\nrun(api, ${JSON.stringify(suite)}, ${JSON.stringify(id)}, ${JSON.stringify(plan)}, ${MOVES.length + 1});\n`);
+}
 try {
   writeFileSync(path.join(out, "options.txt"), execFileSync(jsc, ["--dumpOptions=3", "-e", "0"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
 } catch (error) {
@@ -151,8 +243,8 @@ for (let round = 0; round < processes; round++) {
     if (broken.has(level)) continue;
     for (const build of shuffle(builds, random)) {
       try {
-        const { ns, groups, said } = await timed(build, OPTIONS[level]);
-        samples.push({ build, level, round, ns, groups, at: addresses(said) });
+        const { ns, groups, phases, said } = await (ask === "moved" ? movedProcess : timed)(build, OPTIONS[level]);
+        samples.push({ build, level, round, ns, groups, phases, at: addresses(said) });
         const name = `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}`;
         if (ask === "shift" && round === 0 && level === "shift 0") writeFileSync(path.join(out, `${name}.txt`), said);
         if (ask === "where") {
@@ -160,7 +252,7 @@ for (let round = 0; round < processes; round++) {
           const ips = execFileSync("sh", ["-c", `perf script -i ${path.join(out, "perf.data")} -F ip,sym 2> /dev/null | sed 's/^ *//' | sort | uniq -c | sort -rn | head -4000`], { encoding: "utf8", maxBuffer: 1 << 28 });
           writeFileSync(path.join(out, `${name}.ips.txt`), ips);
         }
-        if (ask === "say" || ask === "data") writeFileSync(path.join(out, `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}.txt`), said);
+        if (ask === "say" || ask === "data" || ask === "moved") writeFileSync(path.join(out, `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}.txt`), said);
       } catch (error) {
         broken.add(level);
         console.log(`${level}: ${String(error.stderr || error.message).slice(0, 300)}`);
@@ -181,4 +273,21 @@ for (const level of Object.keys(OPTIONS)) {
     const list = of.filter((s) => s.build === build).map((s) => s.ns);
     return `${list.filter((ns) => ns > 1.06 * fast).length}, ${(median(list) / 1000).toFixed(1)}`;
   })]));
+}
+if (ask === "moved") {
+  // From one phase to the next: a mode that stays, and a mode drawn again.
+  const all = samples.flatMap((s) => s.phases.map((phase) => phase.ns)).sort((a, b) => a - b);
+  const limit = 1.06 * all[Math.floor(all.length / 10)];
+  console.log(`\n${row(["", "what was done", "fast, then fast", "fast, then slow", "slow, then fast", "slow, then slow"])}\n${row(["---", "---", "---:", "---:", "---:", "---:"])}`);
+  for (const build of builds) {
+    for (const move of ["none", "data", "code"]) {
+      const seen = [0, 0, 0, 0];
+      for (const { phases } of samples.filter((s) => s.build === build)) {
+        for (let i = 0; i + 1 < phases.length; i++) if (phases[i].then === move) seen[2 * (phases[i].ns > limit) + (phases[i + 1].ns > limit)]++;
+      }
+      console.log(row([build, move, ...seen]));
+    }
+  }
+  const did = samples.flatMap((s) => s.phases).filter((phase) => phase.did);
+  for (const move of ["data", "code"]) console.log(`\n${move}: ${did.find((phase) => phase.then === move)?.did.split(" code")[0]}`);
 }

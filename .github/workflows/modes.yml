@@ -5,7 +5,7 @@ name: Modes
 on:
   push:
     branches: [research/placement]
-    paths: ["bench/engines/modes.mjs", ".github/workflows/modes.yml"]
+    paths: ["bench/engines/modes.mjs", "bench/engines/frames.c", ".github/workflows/modes.yml"]
 permissions:
   contents: read
 concurrency:
@@ -28,8 +28,8 @@ jobs:
       matrix:
         copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         ask:
-          - { ask: data, builds: base noE noM all, processes: 24 }
-          - { ask: heap, builds: base all, processes: 20 }
+          - { ask: store, builds: base all, processes: 30 }
+          - { ask: moved, builds: base all, processes: 16 }
     steps:
       - id: cpu
         run: |
@@ -49,6 +49,7 @@ jobs:
         env:
           BUILDS: ${{ matrix.ask.builds }}
         run: |
+          grep -H . /sys/kernel/mm/transparent_hugepage/enabled /sys/devices/system/cpu/vulnerabilities/spec_store_bypass
           npm ci
           if [ ${{ matrix.ask.ask }} = where ]; then
             sudo apt-get update -qq && sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" > /dev/null
