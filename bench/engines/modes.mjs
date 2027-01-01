@@ -1,7 +1,7 @@
 // A row with two modes: how often a build is in the slow one, and what decides it.
 //
 //   node bench/engines/build.mjs <name>=<checkout> [...]
-//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap|store|moved|frames|shaken|halves
+//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap|store|moved|frames|shaken|halves|pads
 //     [--suite scaling] [--id diamonds@1024] [--processes 24] [--seed 1] --out <directory>
 //
 //   builds    every build as it is
@@ -22,6 +22,8 @@
 //             the caches filled with other data, other branches taken
 //   halves    other frames for a random half of the data, many times: the pages that
 //             are in every half that changed the mode are the ones that decide it
+//   pads      the same bundle with 0 to 9 more variables in the module, never used: the
+//             kernel's own variables then lie elsewhere. The code of the first round is kept
 //
 // Every process takes the same steps, one process at a time, in an order drawn from
 // the seed. A process is slow above 1.06 times the fastest tenth of its option.
@@ -55,6 +57,7 @@ const OPTIONS = {
   frames: { moved: ADDRESSES },
   shaken: { shaken: [] },
   halves: { halves: ADDRESSES },
+  pads: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${i} more`, [...ADDRESSES, `pad${i}`]])),
   heap: {
     usual: [],
     "no collector": ["--useGC=0"],
@@ -158,7 +161,7 @@ function movedProcess(build, flags) {
 const cells = new Map();
 async function timed(build, flags) {
   const given = flags.filter((flag) => flag.startsWith("--"));
-  const shift = flags.find((flag) => /^(?:shift|before)/.test(flag));
+  const shift = flags.find((flag) => /^(?:shift|before|pad)/.test(flag));
   const before = flags.includes("perf") ? ["perf", "record", "-q", "-e", "cpu-clock", "-F", "15000", "-o", path.join(out, "perf.data")] : flags.includes("setarch") ? ["setarch", "-R"] : flags.includes("waiting") ? [frames, "waiting"] : flags.includes("taskset") ? ["taskset", "-c", "1"] : [];
   const [command, ...rest] = [...before, jsc, ...given, "-m", cells.get(shift === undefined ? build : `${build}.${shift}`)];
   const { stdout, stderr } = await execute(command, rest, { encoding: "utf8", maxBuffer: 1 << 29, timeout: 120_000 });
@@ -176,6 +179,17 @@ for (const build of builds) {
     const shifted = path.join(root, build, `modes.${suite}.${i}.mjs`);
     writeFileSync(shifted, readFileSync(file, "utf8").replace("run(api,", () => `${filler(i)}run(api,`));
     cells.set(`${build}.shift${i}`, shifted);
+  }
+}
+if (ask === "pads") {
+  for (const build of builds) {
+    for (let i = 0; i < 10; i++) {
+      const names = Array.from({ length: i }, (_, k) => `pad${k}`);
+      writeFileSync(path.join(root, build, `pad${i}.mjs`), `${names.map((name) => `let ${name} = 0;\n`).join("")}${i === 0 ? "" : `globalThis.pads = () => [${names.map((name) => `++${name}`).join(", ")}];\n`}${readFileSync(path.join(root, build, "quant.mjs"), "utf8")}`);
+      const file = path.join(root, build, `modes.${suite}.pad${i}.mjs`);
+      writeFileSync(file, readFileSync(cells.get(build), "utf8").replace("./quant.mjs", `./pad${i}.mjs`));
+      cells.set(`${build}.pad${i}`, file);
+    }
   }
 }
 if (ask === "heap") {
@@ -281,6 +295,7 @@ for (let round = 0; round < processes; round++) {
         samples.push({ build, level, round, ns, groups, phases, at: addresses(said) });
         const name = `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}`;
         if (ask === "shift" && round === 0 && level === "shift 0") writeFileSync(path.join(out, `${name}.txt`), said);
+        if (ask === "pads" && round === 0) writeFileSync(path.join(out, `${build}-${level.split(" ")[0]}.${Math.round(ns)}.txt`), said);
         if (ask === "where") {
           writeFileSync(path.join(out, `${name}.txt`), said);
           const ips = execFileSync("sh", ["-c", `perf script -i ${path.join(out, "perf.data")} -F ip,sym 2> /dev/null | sed 's/^ *//' | sort | uniq -c | sort -rn | head -4000`], { encoding: "utf8", maxBuffer: 1 << 28 });
