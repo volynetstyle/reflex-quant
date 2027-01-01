@@ -4,7 +4,7 @@
 // runtime wrapper). Every operation here exposes existing kernel and host
 // semantics; none adds state.
 import { Flag } from "./graph";
-import { drain, stop, watcher } from "./host";
+import { start, stop } from "./host";
 import {
   dispose as detach,
   createNode,
@@ -92,33 +92,10 @@ export function computed<T>(
  * With `context` it is `effect(() => fn(context))` without the closure, held
  * until the effect is disposed. Reading its fields is not an observation.
  */
-export function effect(fn: () => void | (() => void)): Effect;
-export function effect<P>(
-  fn: (context: P) => void | (() => void),
-  context: P,
-): Effect;
-export function effect<P>(
-  fn: (context: P) => void | (() => void),
-  context?: P,
-): Effect {
-  const effectNode = watcher(fn as NodeFn, true, context);
-
-  try {
-    drain(effectNode);
-  } catch (error) {
-    // W5: roll the unpublished watcher back. The rollback detaches before it
-    // runs the cleanup, so a throwing cleanup still leaves nothing live, and
-    // its error does not replace the run's (F5).
-    try {
-      stop(effectNode);
-    } catch {
-      /** F5 */
-    }
-    throw error;
-  }
-
-  return effectNode as unknown as Effect;
-}
+export const effect: {
+  (fn: () => void | (() => void)): Effect;
+  <P>(fn: (context: P) => void | (() => void), context: P): Effect;
+} = start as never;
 
 /**
  * Read a signal or a computed and, inside a computed or effect, depend on
