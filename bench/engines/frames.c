@@ -2,6 +2,7 @@
 //
 //   frames move <pid> none|code|data     stop it, copy, put the copies in place
 //   frames move <pid> <from>-<to>        the same for one range of addresses (hex)
+//   frames move <pid> data list          and the frames of all resident data, the stack with it
 //   frames waiting <command> ...         run a command whose loads wait for earlier stores
 //
 // Linux on x64, as root. `move` prints the pages it moved, how many of them have
@@ -58,11 +59,11 @@ static void read_areas(void) {
     uint64_t from, to; char p[5]; int at = 0;
     if (sscanf(line, "%lx-%lx %4s %*s %*s %*s %n", &from, &to, p, &at) < 3) continue;
     char *path = line + at; path[strcspn(path, "\n")] = 0;
-    if (p[3] != 'p' || p[0] != 'r' || (*path && strncmp(path, "[anon", 5))) continue;
+    if (p[3] != 'p' || p[0] != 'r' || (*path && strncmp(path, "[anon", 5) && strcmp(path, "[stack]") && strcmp(path, "[heap]"))) continue;
     int prot = PROT_READ | (p[1] == 'w' ? PROT_WRITE : 0) | (p[2] == 'x' ? PROT_EXEC : 0);
     if (prot == PROT_READ) continue;
     areas[count].from = from; areas[count].to = to; areas[count].prot = prot;
-    areas[count++].kind = prot & PROT_EXEC ? 'c' : 'd';
+    areas[count++].kind = *path == '[' && path[1] != 'a' ? 's' : prot & PROT_EXEC ? 'c' : 'd';
   }
   fclose(f);
 }
@@ -104,7 +105,7 @@ int main(int argc, char **argv) {
   static uint64_t old[RUN];
   long moved = 0, other = 0;
   for (int i = 0; i < count; i++) {
-    if (areas[i].kind != kind && kind != 'r') continue;
+    if (areas[i].kind == 's' || (areas[i].kind != kind && kind != 'r')) continue;
     for (uint64_t at = areas[i].from; at < areas[i].to;) {
       if (at < lo) { at = lo < areas[i].to ? lo & -PAGE : areas[i].to; continue; }
       if (at >= hi) break;
@@ -128,9 +129,9 @@ int main(int argc, char **argv) {
       at += size;
     }
   }
-  printf("moved %ld other %ld code", moved, other);
+  printf("moved %ld other %ld %s", moved, other, argc > 4 ? "data" : "code");
   for (int i = 0; i < count; i++) {
-    if (areas[i].kind != 'c') continue;
+    if (argc > 4 ? areas[i].kind == 'c' : areas[i].kind != 'c') continue;
     static uint64_t table[RUN];
     for (uint64_t at = areas[i].from; at < areas[i].to; at += RUN * PAGE) {
       long got = pread(map, table, sizeof table, at / PAGE * 8) / 8;
