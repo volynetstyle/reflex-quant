@@ -4,7 +4,7 @@ name: Engines
 # on the default branch, so it cannot be dispatched.
 on:
   push:
-    branches: [research/engines-jsc, research/minifiers]
+    branches: [research/engines-jsc, research/minifiers, research/placement]
     paths: ["bench/engines/plan.json"]
 permissions:
   contents: read
@@ -77,7 +77,10 @@ jobs:
           OS: ${{ matrix.os }}
         run: |
           of=$(jq '.shards | length' <<< "$PLAN")
-          node bench/engines/run.mjs ${{ fromJSON(needs.plan.outputs.plan).same && '--same-past' || '' }} --rounds "$(jq .rounds <<< "$PLAN")" --seed "$(jq .seed <<< "$PLAN")" --only "$(jq -r .only <<< "$PLAN")" --shard "$SHARD/$of" --out "artifacts/suite-$OS-$SHARD.json" "node=$(command -v node)" "jsc=$JSC"
+          seed=$(jq .seed <<< "$PLAN")
+          # With "repeat" every machine times every row, in an order of its own.
+          if [ "$(jq .repeat <<< "$PLAN")" = true ]; then part=0/1; seed=$((seed + SHARD)); else part="$SHARD/$of"; fi
+          node bench/engines/run.mjs ${{ fromJSON(needs.plan.outputs.plan).same && '--same-past' || '' }} --rounds "$(jq .rounds <<< "$PLAN")" --seed "$seed" --only "$(jq -r .only <<< "$PLAN")" --shard "$part" --out "artifacts/suite-$OS-$SHARD.json" "node=$(command -v node)" "jsc=$JSC"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suite-${{ matrix.os }}-${{ matrix.shard }}
@@ -136,15 +139,16 @@ jobs:
 
   # The published package after the minifiers of applications.
   consumer:
-    name: consumer / ${{ matrix.engine }}
+    name: consumer / ${{ matrix.os }} / ${{ matrix.kind.engine }}
     needs: plan
     if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'consumer') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
+        os: ${{ fromJSON(needs.plan.outputs.plan).systems }}
+        kind:
           - { engine: node 22, node: "22.23.4" }
           - { engine: node 24, node: "24" }
           - { engine: node 26, node: "26" }
@@ -158,14 +162,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ matrix.kind.node }}
           cache: npm
       - run: npm ci
-      - if: matrix.engine == 'jsc'
+      - if: matrix.kind.engine == 'jsc'
         run: bash bench/engines/jsc.sh
       - name: Count
         env:
-          ENGINE_KIND: ${{ matrix.engine }}
+          ENGINE_KIND: ${{ matrix.kind.engine }}
         run: |
           mkdir -p artifacts .cache/consumer
           (cd .cache/consumer && npm init -y > /dev/null && npm install --no-audit --no-fund --ignore-scripts=false esbuild@0.25 terser@5 rolldown@1 @swc/core@1 && npm ls --depth=0)
@@ -187,7 +191,7 @@ jobs:
           cat artifacts/consumer.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: consumer-${{ matrix.engine }}
+          name: consumer-${{ matrix.os }}-${{ matrix.kind.engine }}
           path: artifacts/
           retention-days: 30
 
@@ -237,10 +241,15 @@ jobs:
 
   # Every version is right before it is fast.
   tests:
+    name: tests / ${{ matrix.os }}
     needs: plan
     if: ${{ contains(fromJSON(needs.plan.outputs.plan).jobs, 'tests') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.plan).systems }}
     env:
       PLAN: ${{ needs.plan.outputs.plan }}
     steps:

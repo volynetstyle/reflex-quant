@@ -1,43 +1,27 @@
 {
-  "about": "what in part A costs time (its loop, its hook), and two ways to do without it (branch research/minified-parts)",
+  "about": "fix/minified-write as accepted (near) and the control candidate allwrap, on x64 and on M1",
   "versions": {
     "base": "v1.8.0",
-    "A": "fd81b636cf4a7d0941baf46273878a28cda62289",
-    "loop": "7bf206628f50bb914c62386419bc53befb207e38",
-    "do": "a1a89406a10db6131fb5359ab891fe17d758a53d",
-    "direct": "5e08274c4f39d5a927eca1f7a9501b86be6eac28",
-    "wrap": "1a12330d03ccd8d2a7104e8a6ceebf6dce7af35d",
-    "near": "069b3cb891702e5c8b030030c354ca85c246e8b5",
-    "all": "15bf606b386aa0535534974697dbfd833af7cb1a",
     "allwrap": "a9f953bc1b68371cdf0b8e5ec08f28b1f6c40ccf",
-    "allnear": "ef4858fe4b02d486e9e59b49c5ee2bebb9783618"
+    "near": "ef8b41dc69a348b695898a354e55086c3d3b4fde"
   },
   "jobs": [
     "suite",
     "fresh",
     "consumer",
-    "why"
+    "tests"
   ],
   "why": [
     {
-      "suite": "mechanisms",
-      "only": "^(track.stable-1|track.swap-1|batch.coalesce-64|effect.rerun-1)$",
-      "code": "^(track.stable-1|effect.rerun-1)$"
-    },
-    {
-      "suite": "scaling",
-      "only": "^(settled-cause|fan-out-effects)@1024$"
-    },
-    {
-      "suite": "scenarios",
-      "only": "^(batch.writes-32|stable.wide-8)$"
+      "suite": "mechanisms"
     }
   ],
   "report": "parts",
   "same": true,
   "tools": "esbuild,terser,swc,rolldown",
   "systems": [
-    "ubuntu-latest"
+    "ubuntu-latest",
+    "macos-26"
   ],
   "shards": [
     0,
@@ -54,5 +38,5 @@
   "rounds": 9,
   "only": ".",
   "processes": 40,
-  "seed": 911
+  "seed": 20270101
 }
