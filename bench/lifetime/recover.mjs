@@ -120,12 +120,12 @@ for (let i = 0; i < 9; i++) {
   console.log("window first");
   const first = burst(300);
   console.log("window end");
-  burst(2000);
+  const between = burst(2000).ms;
   console.log("window late");
   const late = burst(300);
   console.log("window end");
   await turn();
   await turn();
-  cycles.push({ before, after, first: { ms: first.ms, bins: first.bins, gc: gcIn(first) }, late: { ms: late.ms, bins: late.bins, gc: gcIn(late) } });
+  cycles.push({ before, after, between, first: { ms: first.ms, bins: first.bins, gc: gcIn(first) }, late: { ms: late.ms, bins: late.bins, gc: gcIn(late) } });
 }
 console.log(JSON.stringify(cycles));

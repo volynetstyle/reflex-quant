@@ -3,10 +3,21 @@ name: Thread
 on:
   push:
     branches: [research/jit-lifetime]
-    paths: [".github/workflows/thread.yml", "bench/lifetime/recover*.mjs"]
+    paths: [".github/workflows/thread.yml"]
 permissions:
   contents: read
 jobs:
+  leak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          for v in 24.24.0 26.13.1 26.14.0; do
+            curl -fsSL https://nodejs.org/dist/v$v/node-v$v-linux-x64.tar.xz | tar xJ -C "$RUNNER_TEMP"
+            for i in 1 2 3; do echo "leak $v $("$RUNNER_TEMP/node-v$v-linux-x64/bin/node" bench/lifetime/leak.mjs)"; done
+          done
   releases:
     name: releases / ${{ matrix.copy }}
     runs-on: ubuntu-24.04

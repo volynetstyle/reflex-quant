@@ -61,8 +61,8 @@ function compiler(job) {
 }
 const lines = [`## ${cpus()[0].model}`, "", ...nodes.map(([name, file]) => `- ${name}: ${sh(file, ["-p", "process.version + ', V8 ' + process.versions.v8"]).trim()}`), "",
   "Per pause; ms, medians of the processes' medians. Compiler: one traced process, mean of 9 pauses.", "",
-  "| | full collections | first 300 | late 300 | extra | of it: collector | compiler, main thread | compiler, other thread | compiled | the rest | lost in 9 pauses | machine code freed in the pause, KB |",
-  "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"];
+  "| | full collections | first 300 | next 2000 | late 300 | extra in the first 300 | of it: collector | compiler, main thread | compiler, other thread | compiled | the rest | lost in 9 pauses | machine code freed in the pause, KB |",
+  "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"];
 for (const j of jobs) {
   const of = (pick) => median(j.got.map((cycles) => median(cycles.slice(1).map(pick))));
   const c = (j.compiler = compiler(j));
@@ -70,7 +70,7 @@ for (const j of jobs) {
   const extra = of((x) => x.first.ms - x.late.ms), gc = of((x) => x.first.gc - x.late.gc), main = c.first.main - c.late.main;
   const freed = of((x) => x.before.machine - x.after.machine) / 1024;
   j.extra = extra;
-  lines.push(`| ${j.name}, ${j.load} | ${j.n} | ${f(first)} | ${f(late)} | ${f(extra)} | ${f(gc)} | ${f(main)} | ${f(c.first.background - c.late.background)} | ${f(c.first.jobs - c.late.jobs)} | ${f(extra - gc - main)} | ${c.lost} | ${f(freed, 0)} |`);
+  lines.push(`| ${j.name}, ${j.load} | ${j.n} | ${f(first)} | ${f(of((x) => x.between))} | ${f(late)} | ${f(extra)} | ${f(gc)} | ${f(main)} | ${f(c.first.background - c.late.background)} | ${f(c.first.jobs - c.late.jobs)} | ${f(extra - gc - main)} | ${c.lost} | ${f(freed, 0)} |`);
 }
 if (process.env.THREAD) {
   lines.push("", "With gc() after each job, as its author wrote it", "", "| | us a job | functions optimized | code lost |", "| --- | ---: | ---: | ---: |");
@@ -84,7 +84,7 @@ if (process.env.THREAD) {
 lines.push("", "How it comes back: ms for 25 requests, one after another", "");
 for (const j of jobs.filter((x) => x.n === 3)) lines.push(`- ${j.name}, ${j.load}: ${Array.from({ length: 12 }, (_, b) => f(median(j.got.map((cs) => median(cs.slice(1).map((x) => x.first.bins[b])))), 2)).join(" ")}`);
 if (!process.env.THREAD) {
-lines.push("", "1000 dropped objects with an accessor that holds 80 KB: heap in MB after each natural full collection", "");
+lines.push("", "60 dropped objects with an accessor that holds 2 MB, each read by optimized code: heap in MB after each natural full collection", "");
 var leak = {};
 for (const [name, file] of nodes) { leak[name] = [1, 2, 3].map(() => last(sh(file, [path.join(here, "leak.mjs")]))); lines.push(`- ${name}: ${leak[name].map((l) => l.join(" ")).join(" / ")}`); }
 }
