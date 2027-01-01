@@ -185,7 +185,7 @@ if (ask === "pads") {
   for (const build of builds) {
     for (let i = 0; i < 10; i++) {
       const names = Array.from({ length: i }, (_, k) => `pad${k}`);
-      writeFileSync(path.join(root, build, `pad${i}.mjs`), `${names.map((name) => `let ${name} = 0;\n`).join("")}${i === 0 ? "" : `globalThis.pads = () => [${names.map((name) => `++${name}`).join(", ")}];\n`}${readFileSync(path.join(root, build, "quant.mjs"), "utf8")}`);
+      writeFileSync(path.join(root, build, `pad${i}.mjs`), `${names.map((name) => `var ${name} = 0;\n`).join("")}${i === 0 ? "" : `globalThis.pads = () => [${names.map((name) => `++${name}`).join(", ")}];\n`}${readFileSync(path.join(root, build, "quant.mjs"), "utf8")}`);
       const file = path.join(root, build, `modes.${suite}.pad${i}.mjs`);
       writeFileSync(file, readFileSync(cells.get(build), "utf8").replace("./quant.mjs", `./pad${i}.mjs`));
       cells.set(`${build}.pad${i}`, file);

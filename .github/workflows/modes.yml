@@ -17,6 +17,7 @@ env:
     N=e2d5b7323bdc58fca8f0b2bffd945ef0c68fc0d9 M=2846f75843d5f457aae36e780984a5b7b5606c51
     S=70cc408d1c5483a5b682602824c873b4201dbb09 E=a84d772d99d5bd199934874801489e7d11c22ecf
     noN=45743d3e58dde5e3eb9c724bcfff905b8e8e56e2 noM=934dbb26176f8aa82b555098927b751c33d100d4
+    late=c28fda870afa4994159343a07fe77ce16ea25515
     local=6772ca72d61a46edeb0ed4fc4d64fb496424d867
     noS=51c253ad79c44b4fb643a8e5e14da4115d491505 noE=6d09cb338e25d9010b18987f8e09217dac90e640
 jobs:
@@ -29,7 +30,7 @@ jobs:
       matrix:
         copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
         ask:
-          - { ask: pads, builds: base all local, processes: 6 }
+          - { ask: pads, builds: base all late, processes: 6 }
     steps:
       - id: cpu
         run: |
