@@ -28,7 +28,7 @@ if (process.env.THREAD) {
   const file = (name, text) => { const to = path.join(out, `${name.replace(/\W+/g, "-")}.cjs`); writeFileSync(to, text); return to; };
   loads = {};
   for (const [name, text] of Object.entries(sources)) {
-    loads[name] = file(name, change(text, "\nmain();", "\nmodule.exports = runJob;"));
+    loads[name] = file(name, change(text, "\nmain();", "\nmodule.exports = runJob;\n// main() no longer stands in this frame, so the frame does not keep it.\nif (typeof forceReference !== \"undefined\") globalThis.kept = forceReference;"));
     const timed = change(change(text, "        runJob();\n", "        const from = performance.now();\n        runJob();\n        times.push(performance.now() - from);\n"), "\nmain();", "\nconst times = [];\nmain();\nconsole.log(JSON.stringify(times.slice(500).sort((a, b) => a - b)[250] * 1000));");
     forced[name] = { plain: file(`${name} as written`, text), timed: file(`${name} timed`, timed) };
   }
