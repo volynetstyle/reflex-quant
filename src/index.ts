@@ -4,7 +4,7 @@
 // runtime wrapper). Every operation here exposes existing kernel and host
 // semantics; none adds state.
 import { Flag } from "./graph";
-import { start, stop } from "./host";
+import { drain, hold, size, stop, watcher } from "./host";
 import {
   dispose as detach,
   createNode,
@@ -92,10 +92,33 @@ export function computed<T>(
  * With `context` it is `effect(() => fn(context))` without the closure, held
  * until the effect is disposed. Reading its fields is not an observation.
  */
-export const effect: {
-  (fn: () => void | (() => void)): Effect;
-  <P>(fn: (context: P) => void | (() => void), context: P): Effect;
-} = start as never;
+export function effect(fn: () => void | (() => void)): Effect;
+export function effect<P>(
+  fn: (context: P) => void | (() => void),
+  context: P,
+): Effect;
+export function effect<P>(
+  fn: (context: P) => void | (() => void),
+  context?: P,
+): Effect {
+  const effectNode = watcher(fn as NodeFn, true, context);
+
+  try {
+    drain(effectNode);
+  } catch (error) {
+    // W5: roll the unpublished watcher back. The rollback detaches before it
+    // runs the cleanup, so a throwing cleanup still leaves nothing live, and
+    // its error does not replace the run's (F5).
+    try {
+      stop(effectNode);
+    } catch {
+      /** F5 */
+    }
+    throw error;
+  }
+
+  return effectNode as unknown as Effect;
+}
 
 /**
  * Read a signal or a computed and, inside a computed or effect, depend on
@@ -137,10 +160,14 @@ export const compute: <T>(source: Computed<T>) => T = read;
 export const peek: <T>(source: Readable<T>) => T = refresh as never;
 
 /**
- * Writes, then runs what the write scheduled, unless a batch or a drain is open.
- * Kernel `write` itself under the public type.
+ * Writes, then runs what the write scheduled. A write that reached no
+ * subscriber scheduled nothing, and outside a batch or drain the queue is
+ * already empty (every drain runs until it is), so it skips the host test.
  */
-export const set: <T>(source: Signal<T>, value: T) => void = write as never;
+export function set<T>(source: Signal<T>, value: T): void {
+  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)
+    drain(null);
+}
 
 /**
  * `set(source, fn(current))`. An update is a write, not an observation:
@@ -148,9 +175,7 @@ export const set: <T>(source: Signal<T>, value: T) => void = write as never;
  * dependency of the running consumer. If `fn` throws, nothing is written.
  */
 export function update<T>(source: Signal<T>, fn: (value: T) => T): void {
-  const s = source as unknown as Node;
-
-  write(s, untracked(fn, s.value as T));
+  set(source, untracked(fn, (source as unknown as Node).value as T));
 }
 
 export function dispose(target: Computed<unknown> | Effect): void {
