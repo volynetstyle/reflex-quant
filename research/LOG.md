@@ -4359,8 +4359,8 @@ the second copy of the same build gives 1.011. M1 runners are too noisy for sing
 
 **Two other forms**, measured against this one (branch `research/minified-parts`). Both
 let the kernel call the host through a second hook. With `set` in the kernel in front of
-`write` (`allwrap`), `batch.writes-32` costs 3 to 9 % more in four drivers and
-`track.stable-1` 14 % more on two kinds of Xeon. With `set` and `write` merged, seven
+`write` (`allwrap`), `batch.writes-32` costs 3 to 8 % more in four drivers and
+`track.stable-1` 14 % more on a Xeon 6975P-C (3 % on most others). With `set` and `write` merged, seven
 rows moved by up to 24 %, and **not because merging costs anything.** The harness has two
 loops around a step in one function, and V8 inlines at most 920 bytes of bytecode into
 it: one whole write. In 1.8.0 the loop that is timed got it, in the merged form the
