@@ -1,0 +1,56 @@
+name: Maps
+# One Node, built twice: as released, and without V8's "Always decrement age in RetainMaps()".
+# Until it is built, the two releases around that change are compared.
+on:
+  push:
+    branches: [research/jit-lifetime]
+    paths: [".github/workflows/maps.yml"]
+permissions:
+  contents: read
+jobs:
+  releases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && node bench/lifetime/run.mjs --build
+      - run: |
+          for v in 26.13.1 26.14.0; do curl -fsSL https://nodejs.org/dist/v$v/node-v$v-linux-x64.tar.xz | tar xJ -C "$RUNNER_TEMP"; done
+          node bench/lifetime/recovers.mjs artifacts "26.13.1=$RUNNER_TEMP/node-v26.13.1-linux-x64/bin/node" "26.14.0=$RUNNER_TEMP/node-v26.14.0-linux-x64/bin/node"
+          cat artifacts/recover.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: releases
+          path: artifacts/
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - run: |
+          git clone -q --depth 1 --branch v26.15.1 https://github.com/nodejs/node.git node
+          sudo apt-get update -q && sudo apt-get install -qy ninja-build clang-19
+      - working-directory: node
+        env: { CC: clang-19, CXX: clang++-19 }
+        run: |
+          ./configure --ninja --without-npm
+          time ninja -C out/Release node
+          mkdir -p "$RUNNER_TEMP/two" && strip -o "$RUNNER_TEMP/two/node-as-released" out/Release/node
+      - working-directory: node
+        env: { CC: clang-19, CXX: clang++-19 }
+        run: |
+          curl -fsSL https://github.com/nodejs/node/commit/8a9c7ccbe39b8842dffe1da59f79786996b555de.patch -o "$RUNNER_TEMP/change.patch"
+          git apply -R --include=deps/v8/src/heap/mark-compact.cc "$RUNNER_TEMP/change.patch"
+          git diff --stat && git diff > "$RUNNER_TEMP/two/reverted.diff" && test -s "$RUNNER_TEMP/two/reverted.diff"
+          time ninja -C out/Release node
+          strip -o "$RUNNER_TEMP/two/node-without-the-change" out/Release/node
+          ! cmp "$RUNNER_TEMP/two/node-as-released" "$RUNNER_TEMP/two/node-without-the-change"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: two-nodes
+          path: ${{ runner.temp }}/two/
