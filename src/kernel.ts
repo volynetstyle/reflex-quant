@@ -10,7 +10,6 @@ import {
   Seen,
   cutDeps,
   moveDep,
-  skipDep,
   unlinkSub,
 } from "./graph";
 import type { Flags, Node, WorkStack } from "./graph";
@@ -1107,6 +1106,29 @@ function begin(c: Node, e: Edge, first: Edge | null, next: Edge | null): void {
 
     u.ver = Seen.Unread;
   }
+}
+
+/**
+ * A read found `e` past `next`, the edge under the cursor: `next` goes to the
+ * end of the list (read later or never, see `miss`), and `e`, unless it was
+ * right behind `next`, moves to the cursor, after `last`.
+ */
+function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
+  const after = next.nextDep!;
+  const tail = c.lastDep!;
+
+  if (last !== null) last.nextDep = after;
+  else c.firstDep = after;
+  after.prevDep = last;
+
+  next.prevDep = tail;
+  next.nextDep = null;
+  tail.nextDep = next;
+  c.lastDep = next;
+  // A failed marked pass can leave a marked suffix behind: stay inside it.
+  if (tail.ver === Seen.Unread) next.ver = Seen.Unread;
+
+  if (e !== after) moveDep(c, e, last, after);
 }
 
 /**
