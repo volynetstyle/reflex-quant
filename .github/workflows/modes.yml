@@ -28,9 +28,8 @@ jobs:
       matrix:
         copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         ask:
-          - { ask: builds, builds: base none N M S E noN noM noS noE all, processes: 24 }
-          - { ask: shift, builds: base all, processes: 9 }
-          - { ask: where, builds: base all, processes: 16 }
+          - { ask: data, builds: base noE noM all, processes: 24 }
+          - { ask: heap, builds: base all, processes: 20 }
     steps:
       - id: cpu
         run: |

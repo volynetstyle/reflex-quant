@@ -1,7 +1,7 @@
 // A row with two modes: how often a build is in the slow one, and what decides it.
 //
 //   node bench/engines/build.mjs <name>=<checkout> [...]
-//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where
+//   node bench/engines/modes.mjs --jsc <shell> --ask builds|options|say|shift|where|data|heap
 //     [--suite scaling] [--id diamonds@1024] [--processes 24] [--seed 1] --out <directory>
 //
 //   builds    every build as it is
@@ -9,6 +9,8 @@
 //   say       the engine reports every compilation; kept whole for every process
 //   shift     code of other functions is made before, more of it at every level, so
 //             all later code stands elsewhere; with the addresses of the FTL's code
+//   data      where the nodes and edges of the graph lie (the shell's describe)
+//   heap      what may move them: other objects before, no collector, a larger nursery
 //   where     a clock looks where the process is (perf); with the same addresses
 //
 // Every process takes the same steps, one process at a time, in an order drawn from
@@ -36,6 +38,18 @@ const builds = all.filter((name) => !name.endsWith("-again"));
 const ADDRESSES = ["--reportCompileTimes=1", "--dumpFTLDisassembly=1"];
 const SHIFTS = 16;
 const OPTIONS = {
+  data: { usual: [] },
+  heap: {
+    usual: [],
+    "no collector": ["--useGC=0"],
+    "only full collections": ["--useGenerationalGC=0"],
+    "swept at once": ["--sweepSynchronously=1"],
+    "no collector, addresses not random": ["--useGC=0", "setarch"],
+    "no collector, one processor": ["--useGC=0", "taskset"],
+    "no collector, compiled in the program's thread": ["--useGC=0", "--useConcurrentJIT=0"],
+    "100 nodes before": ["before100"],
+    "1000 nodes before": ["before1000"],
+  },
   shift: Object.fromEntries(Array.from({ length: SHIFTS }, (_, i) => [`shift ${i}`, [...ADDRESSES, `shift${i}`]])),
   where: { usual: [...ADDRESSES, "perf"] },
   builds: { usual: [] },
@@ -75,11 +89,11 @@ const execute = promisify(execFile);
 const cells = new Map();
 async function timed(build, flags) {
   const given = flags.filter((flag) => flag.startsWith("--"));
-  const shift = flags.find((flag) => flag.startsWith("shift"));
+  const shift = flags.find((flag) => /^(?:shift|before)/.test(flag));
   const before = flags.includes("perf") ? ["perf", "record", "-q", "-e", "cpu-clock", "-F", "15000", "-o", path.join(out, "perf.data")] : flags.includes("setarch") ? ["setarch", "-R"] : flags.includes("taskset") ? ["taskset", "-c", "1"] : [];
   const [command, ...rest] = [...before, jsc, ...given, "-m", cells.get(shift === undefined ? build : `${build}.${shift}`)];
   const { stdout, stderr } = await execute(command, rest, { encoding: "utf8", maxBuffer: 1 << 29, timeout: 120_000 });
-  return { ...JSON.parse(stdout.trimEnd().split("\n").pop()), said: stderr + stdout };
+  return { ...JSON.parse(stdout.trimEnd().split("\n").findLast((line) => line.startsWith("{"))), said: stderr + stdout };
 }
 
 cells.set(builds[0], path.join(root, builds[0], `${suite}.${id}.mjs`));
@@ -93,6 +107,34 @@ for (const build of builds) {
     const shifted = path.join(root, build, `modes.${suite}.${i}.mjs`);
     writeFileSync(shifted, readFileSync(file, "utf8").replace("run(api,", () => `${filler(i)}run(api,`));
     cells.set(`${build}.shift${i}`, shifted);
+  }
+}
+if (ask === "heap") {
+  for (const build of builds) {
+    for (const n of [100, 1000]) {
+      const file = path.join(root, build, `modes.${suite}.before${n}.mjs`);
+      writeFileSync(file, readFileSync(cells.get(build), "utf8").replace("run(api,", () => `globalThis.kept = Array.from({ length: ${n} }, (_, i) => api.signal(i));\nrun(api,`));
+      cells.set(`${build}.before${n}`, file);
+    }
+  }
+}
+// The same program; the nodes are written down as they are made, and described at the end.
+if (ask === "data") {
+  for (const build of builds) {
+    writeFileSync(cells.get(build), readFileSync(cells.get(build), "utf8").replace("run(api,", () => `const made = [];
+const keep = (kind) => (...given) => { const node = api[kind](...given); made.push(node); return node; };
+const at = (x) => (/0x[0-9a-f]+/.exec(describe(x)) ?? ["0"])[0];
+const kept = { ...api, signal: keep("signal"), computed: keep("computed"), effect: keep("effect") };
+print("DATA-BEFORE " + made.length);
+run(kept,`) + `{
+  const edges = [];
+  for (const node of made) for (let e = node.firstDep; e !== null && e !== undefined; e = e.nextDep) edges.push(e);
+  print("NODE " + describe(made[5]));
+  print("NODES " + made.map(at).join(" "));
+  print("EDGES " + edges.map(at).join(" "));
+  print("FNS " + made.map((node) => at(node.fn)).join(" "));
+}
+`);
   }
 }
 try {
@@ -118,7 +160,7 @@ for (let round = 0; round < processes; round++) {
           const ips = execFileSync("sh", ["-c", `perf script -i ${path.join(out, "perf.data")} -F ip,sym 2> /dev/null | sed 's/^ *//' | sort | uniq -c | sort -rn | head -4000`], { encoding: "utf8", maxBuffer: 1 << 28 });
           writeFileSync(path.join(out, `${name}.ips.txt`), ips);
         }
-        if (ask === "say") writeFileSync(path.join(out, `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}.txt`), said);
+        if (ask === "say" || ask === "data") writeFileSync(path.join(out, `${build}.${String(round).padStart(2, "0")}.${Math.round(ns)}.txt`), said);
       } catch (error) {
         broken.add(level);
         console.log(`${level}: ${String(error.stderr || error.message).slice(0, 300)}`);
