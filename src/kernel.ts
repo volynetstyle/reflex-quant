@@ -22,6 +22,7 @@ export { stats } from "./instrumentation";
 const compare = Object.is;
 
 /** The running consumer, or null outside a tracking pass. */
+import { drain, hold, size } from "./host";
 let active: Node | null = null;
 /**
  * The first unread edge of the running pass, where a read in order finds its
@@ -150,8 +151,7 @@ export function write(s: Node, value: unknown): void {
   // Readers that pass nothing on: watchers, and computeds that have no readers
   // or have told them already. The first other one takes the rest of the list
   // along.
-  push: {
-    do {
+  for (;;) {
     const n: Node = e.to;
     const f = n.flags;
 
@@ -163,17 +163,20 @@ export function write(s: Node, value: unknown): void {
     } else {
       if ((f & Flag.Stale) === 0 && n.firstSub !== null) {
         mark(s, e);
-        break push;
+        break;
       }
       if (__STATS__) stats.marks++;
 
       n.flags = written(f);
     }
     e = e.nextSub;
-    } while (e !== null);
-    bump(s);
+
+    if (e === null) {
+      bump(s);
+      break;
+    }
   }
-  deliver();
+  if (size !== 0 && hold === 0) drain(null);
 }
 
 /**
