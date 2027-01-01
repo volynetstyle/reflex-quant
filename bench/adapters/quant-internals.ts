@@ -7,7 +7,8 @@ import type { Node } from "../../src/graph.ts";
 
 // `get` is the public signal read, `readSignal` (`read` names the kernel read here).
 export { batch, compute, computed, dispose, effect, readSignal as get, peek, set, signal, untracked, update } from "../../src/index.ts";
-export { index, read, write } from "../../src/kernel.ts";
+export { index, read } from "../../src/kernel.ts";
+export { write } from "../../src/write.ts";
 export { moveDep as move } from "../../src/graph.ts";
 
 export const name = "quant-internals";

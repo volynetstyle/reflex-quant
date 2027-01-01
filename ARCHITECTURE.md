@@ -37,9 +37,13 @@ Quant separates four concerns.
 ### 1. Kernel mechanism
 
 The kernel consists of the graph representation in `src/graph.ts` and the
-machine in `src/kernel.ts`. The graph holds node and edge types, flags and
+machine in `src/kernel.ts` and `src/write.ts`. The graph holds node and edge types, flags and
 local intrusive-list operations. The machine owns execution context,
 dependency tracking, propagation and validation, including the work stack.
+`src/write.ts` holds the first step of a propagation, `write`, and in front of it the
+public `set`, which delivers what the write scheduled. `set` belongs to the host and
+is the only caller of `write`, so both stand in one module above the host, `set`
+first ("What a build may change"). `write` itself uses nothing of the host.
 The release build bundles these into a standalone module per format, with
 research instrumentation and development diagnostics eliminated; a separate
 development build keeps the diagnostics. The release check verifies these
@@ -259,6 +263,31 @@ may already eliminate a repeated load, while an extra local or parameter can
 change compilation. Compare production bundles repeatedly, including narrow
 stable reads and negative controls, before accepting a hot-path reshape.
 Record regressions and rejected candidates with the evidence for the result.
+
+### What a build may change
+
+An application minifies the published file again. That changes no answer, and it
+may still change the time: by an allocation that was not there, by a function that
+is small enough to inline now, by a comparison the engine has no short form for
+(research/LOG.md, "What an application's minifier does to a write"). So the
+properties a hot path was built for have to outlive the usual tools: esbuild,
+terser, swc and rolldown with their defaults. No other transformation is promised
+anything.
+
+- **A function with one caller stands after it, or is part of it.** A minifier may
+  put a function that is declared first into its only caller, as a closure made at
+  every call. It cannot do that with a constant which the caller names before it
+  exists.
+- **A comparison costs the same loosened.** `x !== x` becomes `x != x`. Where values
+  of several types come by, ask for the type first.
+- **A function that has to stay a call stays one after it has been shortened.** V8
+  offers no other way to say so than its size, so the size is checked after the
+  minifiers, and it comes from code the function needs, never from padding.
+
+`npm run test:bench` checks this in five steps, each apart from the others: the same
+answers, no function made inside another, no byte more allocated in any operation,
+the sizes, and the room in a caller. Time is measured (`bench/engines`), not
+guarded.
 
 ### Who pays for an asymptotic mechanism
 

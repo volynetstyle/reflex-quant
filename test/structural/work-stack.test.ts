@@ -11,8 +11,8 @@ import {
   onWake,
   read,
   stackLength,
-  write,
 } from "../../src/kernel";
+import { write } from "../../src/write";
 import { checkGraph, deps, indexAfter, slotOf } from "../support/graph";
 
 const signal = (value: number) => createNode(null, value, 0);

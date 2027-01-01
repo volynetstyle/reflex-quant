@@ -10,7 +10,8 @@
 import { expect, it } from "vitest";
 import { Flag } from "../../src/graph";
 import type { Node } from "../../src/graph";
-import { createNode, idle, read, write } from "../../src/kernel";
+import { createNode, idle, read } from "../../src/kernel";
+import { write } from "../../src/write";
 import { checkGraph, indexAfter } from "../support/graph";
 
 const signal = (value: number) => createNode(null, value, 0);

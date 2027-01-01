@@ -18,6 +18,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const cache = path.join(root, ".cache/mutants");
 const K = "kernel.ts";
 const T = "kernel.ts";
+const W = "write.ts";
 const H = "host.ts";
 const I = "index.ts";
 const G = "graph.ts";
@@ -120,7 +121,7 @@ export const mutants = [
     [K, "? Flag.Dirty | Flag.Woken : Flag.Stale);\n", "? Flag.Dirty | Flag.Stale : Flag.Stale);\n", 2]],
   ["woken-when-running", "a running watcher gets STALE (versions decide), not WOKEN|DIRTY",
     [K, "          f | ((f & Flag.Busy) === 0 ? Flag.Dirty", "          f | (n.fn !== null ? Flag.Dirty"],
-    [K, "      n.flags = woken(f);\n", "      n.flags = f | (n.fn !== null ? Flag.Dirty | Flag.Woken : Flag.Stale);\n"]],
+    [W, "      n.flags = woken(f);\n", "      n.flags = f | (n.fn !== null ? Flag.Dirty | Flag.Woken : Flag.Stale);\n"]],
   ["no-fresh-source", "a source without subscribers is absent before any scan (optimization)",
     [T, "  if (first === null) return attach(c, s, last, next);\n  if (first.to !== c) {\n", "  if (first !== null && first.to !== c) {\n"],
     [T, "  } else if (first.ver === Seen.Unread && ", "  } else if (first !== null && first.ver === Seen.Unread && "]],
@@ -178,9 +179,10 @@ export const mutants = [
   ["no-attachment-handoff", "P5: a new observer receives the invalidation that preceded its edge",
     [K, "  if ((s.flags & Flag.Stale) !== 0) mark(null, e);\n", ""]],
   ["no-version-expiry", "P1/P5: an observation survives its producer's version wrap",
-    [K, "  if (version === 0) expire(n);\n", ""]],
+    [K, "  if (version === 0) expire(n);\n", ""],
+    [K, "    if (version === 0) expire(s);\n", ""]],
   ["wake-guard", "the kernel wakes a watcher only when it is neither STALE nor WOKEN (re-delivery after a failed validation)",
-    [K, "      n.flags = woken(f);\n      wake(n);", "      n.flags = woken(f);\n      if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
+    [W, "      n.flags = woken(f);\n      wake(n);", "      n.flags = woken(f);\n      if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
     [K, "? Flag.Dirty | Flag.Woken : Flag.Stale);\n        wake(n);", "? Flag.Dirty | Flag.Woken : Flag.Stale);\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
     [K, "        n.flags = f | Flag.Stale;\n        wake(n);", "        n.flags = f | Flag.Stale;\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"]],
   ["no-retry", "a watcher whose validation threw stays runnable by a plain run (V1)",
@@ -236,9 +238,9 @@ export const mutants = [
   ["self-dispose-keeps-cleanup", "W3 (Q4): a watcher disposed in its own run keeps no returned cleanup (retained memory)",
     [K, "  detach(n);\n  if ((n.flags & Flag.Watch) !== 0) return;\n", "  detach(n);\n"]],
   ["no-trim", "empty work stacks release oversized capacity after push, validation and indexed runs (retained memory)",
-    [K, "  if (stack.length > Limit.Trim) cut();\n", ""]],
+    [K, "  if (stack.length > Limit.Trim) cut();\n", "", 2]],
   ["no-trim-mark", "a completed push releases capacity without waiting for a later demand",
-    [K, "    } else if (direct === null) {\n      trim();\n      return;\n    }", "    } else if (direct === null) return;"]],
+    [K, "    } else if (direct === null) {\n      if (stack.length > Limit.Trim) cut();\n      return;\n    }", "    } else if (direct === null) return;"]],
   ["no-trim-validation", "a successful validation releases its temporary capacity",
     [K, "        if (top === base) {\n          trim();\n          return;\n        }", "        if (top === base) return;"]],
   ["no-trim-failed-validation", "a throwing validation releases capacity after unwinding its entries",
@@ -275,9 +277,9 @@ export const mutants = [
   ["gone-unsaid", "W3: a node disposed in its own run is detached at the end of it",
     [K, "  else n.flags |= Flag.Gone;\n", ""]],
   ["construction-commits", "W5: an effect() call that throws detaches its watcher",
-    [I, "      stop(effectNode);\n    } catch {", "    } catch {"]],
+    [H, "      stop(w);\n    } catch {", "    } catch {"]],
   ["rollback-error-replaces", "F5: a throwing rollback cleanup does not replace the failed run's error",
-    [I, "    try {\n      stop(effectNode);\n    } catch {\n      /** F5 */\n    }", "    stop(effectNode);"]],
+    [H, "    try {\n      stop(w);\n    } catch {\n      /** F5 */\n    }", "    stop(w);"]],
   ["batch-error-replaces", "F5: a deferred watcher's error at the batch end does not replace the body's",
     [H, "      try {\n        flush();\n      } catch {\n        // F5: a later error does not replace the body's.\n      }", "      flush();"]],
   ["no-queue-shrink", "S8: small drains give back a ring four times larger than they need (LOG 48, LOG 50)",
@@ -292,8 +294,7 @@ export const mutants = [
   ["no-repeat-check", "immediate repeat recognised before the scans",
     [T, "  if (last !== null && last.from === n) {\n    if (__STATS__) stats.repeats++;\n    return n.value;\n  }\n", "", 2]],
   ["run-direct", "a construction run happens under an open drain, and a batch defers it (W2, W4)",
-    [I, "    drain(effectNode);", "    exec(effectNode);"],
-    [I, "  createNode,\n", "  createNode,\n  exec,\n"]],
+    [H, "    drain(w);", "    exec(w);"]],
   ["start-outside-drain", "a top-level construction run opens the drain it runs under (W2)",
     [H, "  hold = Hold.Drain;\n  if (first !== null) {", "  if (first !== null) {"]],
   ["construction-queued", "W6: a construction run inside an open drain happens before effect() returns",

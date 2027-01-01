@@ -2,7 +2,8 @@ import { Flag } from "../../src/graph";
 // Structural layer (test/README.md): adversarial dependency tracking on the kernel. Every case checks
 // values, relation uniqueness, list integrity and the work counters.
 import { beforeEach, describe, expect, it } from "vitest";
-import { idle, createNode, dispose, read, stats, write } from "../../src/kernel";
+import { idle, createNode, dispose, read, stats } from "../../src/kernel";
+import { write } from "../../src/write";
 import type { Edge, Node } from "../../src/graph";
 import { checkGraph, deps, edgeCount, indices, resetStats, subs } from "../support/graph";
 

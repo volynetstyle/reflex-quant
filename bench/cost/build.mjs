@@ -25,6 +25,7 @@ const T = "kernel.ts";
 const K = "kernel.ts";
 const H = "host.ts";
 const I = "index.ts";
+const W = "write.ts";
 
 const prefixScan =
   "    let p = last !== null ? last.prevDep : null;\n    let budget = Limit.Scan;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;\n    }\n";
@@ -46,17 +47,9 @@ export const variants = {
   lean: ["index-first-miss and no-displaced together", ...firstMiss, ...displaced],
 };
 
-const setGuard = "  if (write(source as unknown as Node, value) && size !== 0 && hold === 0)\n    drain(null);";
-const hostImport = 'import { drain, hold, size, stop, watcher } from "./host";';
-const withFlush = 'import { drain, flush, hold, size, stop, watcher } from "./host";';
-const setFlush = [
-  [I, hostImport, withFlush],
-  [I, setGuard, "  write(source as unknown as Node, value);\n  flush();"],
-];
-
 /**
  * The public write and read paths against the release (current: set tests
- * the queue at the call site, LOG 27; read and peek are kernel track and peek
+ * the queue itself, LOG 27; read and peek are kernel track and peek
  * under the public type, LOG 30). flush-call and get-function are the earlier
  * forms, kept as regression guards; size-first and commit, measured in two
  * runs (research/COST-MODEL.md), are retired. None changes an answer: run.mjs
@@ -64,12 +57,16 @@ const setFlush = [
  * (QUANT_SRC=.cache/cost/src/surface-<v>).
  */
 export const surfaceVariants = {
-  current: ["set tests the queue at the call site: as released"],
+  current: ["set tests the queue itself: as released"],
   "universal-read": [
     "signals read through the compatible universal read (kernel read), as 1.x code does, instead of readSignal",
     [I, "export const readSignal: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedReadSignal : track\n) as never;", "export const readSignal: <T>(source: Signal<T>) => T = readNode as never;"],
   ],
-  "flush-call": ["set calls flush() (previous release)", ...setFlush],
+  "flush-call": [
+    "set calls flush() (previous release)",
+    [W, 'import { drain, hold, size } from "./host";', 'import { flush } from "./host";'],
+    [W, "  if (write(s, value) && size !== 0 && hold === 0) drain(null);", "  write(s, value);\n  flush();"],
+  ],
   "get-function": [
     "readSignal and peek as surface functions around kernel track and peek (an earlier release's form)",
     [I, "export const readSignal: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedReadSignal : track\n) as never;", "export function readSignal<T>(source: Signal<T>): T {\n  return track(source as unknown as Node) as T;\n}"],

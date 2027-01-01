@@ -10,7 +10,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { Flag, Limit, Seen } from "../../src/graph";
 import type { Node } from "../../src/graph";
-import { createNode, dispose, idle, read, stackHighWater, stackLength, stats, write } from "../../src/kernel";
+import { createNode, dispose, idle, read, stackHighWater, stackLength, stats } from "../../src/kernel";
+import { write } from "../../src/write";
 import { checkGraph, deps, edgeCount, resetStats, tentative } from "../support/graph";
 
 const KEEP: number = Limit.Keep;
