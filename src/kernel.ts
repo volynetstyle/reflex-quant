@@ -10,7 +10,6 @@ import {
   Seen,
   cutDeps,
   moveDep,
-  skipDep,
   unlinkSub,
 } from "./graph";
 import type { Flags, Node, WorkStack } from "./graph";
@@ -41,7 +40,9 @@ const stack: WorkStack = new Array(256).fill(null);
 let top = 0;
 /** Longest the work stack has been when `trim` cut it (research). */
 let peak = 0;
-export let wake: (w: Node) => void = () => {};
+const nothing = (): void => {};
+let wake: (w: Node) => void = nothing;
+let deliver: () => void = nothing;
 
 /**
  * The host's part of a push: `record` gets every watcher it reaches, and
@@ -52,8 +53,12 @@ export let wake: (w: Node) => void = () => {};
  * mid-propagation. It must run no user code and call no kernel operation
  * synchronously; it may only record the watcher.
  */
-export function onWake(record: (w: Node) => void): void {
+export function onWake(
+  record: (w: Node) => void,
+  run: () => void = nothing,
+): void {
   wake = record;
+  deliver = run;
 }
 
 /**
@@ -107,11 +112,73 @@ function cut(): void {
 
 // ------------------------------------------------------------------- write
 
+/** The public `set`. It stands before `write`, so no minifier can move `write` into it. */
+export function set(s: Node, value: unknown): void {
+  if (write(s, value)) deliver();
+}
+
+/**
+ * Store a changed value and tell its readers; whether there were any. A source
+ * without subscribers keeps its version: only an edge holds an observation, and
+ * an edge attached later records the version current then. Skipping the bump
+ * also keeps the version out of a loop-carried read-modify-write.
+ */
+export function write(s: Node, value: unknown): boolean {
+  const old = s.value;
+
+  // `compare` (P1), spelled out here: V8 compiles Object.is on untyped
+  // values to a SameValue builtin call, while this site's `===` keeps the
+  // feedback of what is written. Equal operands differ only as +0 and -0,
+  // unequal ones are the same only as two NaNs. Only numbers are asked for
+  // that: a minifier writes `value != value`, which means the same and which V8
+  // compiles to a call once it has seen values of several types. The commit in
+  // `exec` keeps Object.is: it sees `undefined` first and watchers' cleanups,
+  // and the spelled form measured slower there.
+  if (
+    old === value
+      ? value !== 0 || 1 / (old as number) === 1 / (value as number)
+      : typeof value === "number" && value !== value && old !== old
+  )
+    return false;
+
+  s.value = value;
+
+  let e = s.firstSub;
+
+  if (e === null) return false;
+
+  // Readers that pass nothing on: watchers, and computeds that have no readers
+  // or have told them already. The first other one takes the rest of the list
+  // along.
+  do {
+    const n = e.to;
+    const f = n.flags;
+
+    if ((f & Flag.Watch) !== 0) {
+      if (__STATS__) stats.marks++;
+
+      n.flags = woken(f);
+      wake(n);
+    } else {
+      if ((f & Flag.Stale) === 0 && n.firstSub !== null) {
+        mark(s, e);
+        return true;
+      }
+      if (__STATS__) stats.marks++;
+
+      n.flags = written(f);
+    }
+    e = e.nextSub;
+  } while (e !== null);
+  bump(s);
+  return true;
+}
+
 /**
  * The flags of a watcher when a signal it has read is written. While it runs, it
  * may not have read the signal yet, so versions decide.
  */
-export function woken(f: Flags): Flags {
+function woken(f: Flags): Flags {
   return f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
 }
 
@@ -125,7 +192,7 @@ export function woken(f: Flags): Flags {
  * decide, and the write is an obligation of its own (P5) that no marked cause
  * covers. A run already due stays due.
  */
-export function written(f: Flags): Flags {
+function written(f: Flags): Flags {
   return (f & (Flag.Pending | Flag.Busy)) === 0
     ? f | Flag.Written
     : (f & Flag.Dirty) === 0
@@ -139,7 +206,7 @@ export function written(f: Flags): Flags {
  * equals no version. Tracking markers (UNREAD, SKIPPED) are negative and
  * stay. O(out-degree) once per 2^29 changes.
  */
-export function bump(n: Node): void {
+function bump(n: Node): void {
   const version = (n.ver + CounterLimit.Unit) & CounterLimit.Mask;
 
   if (version === 0) expire(n);
@@ -163,15 +230,19 @@ function expire(n: Node): void {
  *
  * One function on purpose: at more than 460 bytes of bytecode V8 leaves it a
  * call, so a write stays small enough to be inlined whatever an application
- * writes (`bench/inlining.test.mjs`).
+ * writes (`bench/inlining.test.mjs`). So `bump`, `woken`, `written` and `trim`
+ * are spelled out here, and it stays a call after a minifier has shortened it.
  */
-export function mark(s: Node | null, first: Edge): void {
+function mark(s: Node | null, first: Edge): void {
   const base = top;
   let direct: Edge | null = null;
   let e: Edge | null = first;
 
   if (s !== null) {
-    bump(s);
+    const version = (s.ver + CounterLimit.Unit) & CounterLimit.Mask;
+
+    if (version === 0) expire(s);
+    s.ver = version;
     direct = first;
     e = null;
   }
@@ -185,7 +256,6 @@ export function mark(s: Node | null, first: Edge): void {
 
       if (__STATS__) stats.marks++;
 
-      // `woken` and `written`, spelled out: this function is to stay a call.
       if ((f & Flag.Watch) !== 0) {
         n.flags =
           f | ((f & Flag.Busy) === 0 ? Flag.Dirty | Flag.Woken : Flag.Stale);
@@ -261,7 +331,7 @@ export function mark(s: Node | null, first: Edge): void {
       e = stack[--top] as Edge;
       stack[top] = null;
     } else if (direct === null) {
-      trim();
+      if (stack.length > Limit.Trim) cut();
       return;
     }
   }
@@ -1104,6 +1174,29 @@ function begin(c: Node, e: Edge, first: Edge | null, next: Edge | null): void {
 
     u.ver = Seen.Unread;
   }
+}
+
+/**
+ * A read found `e` past `next`, the edge under the cursor: `next` goes to the
+ * end of the list (read later or never, see `miss`), and `e`, unless it was
+ * right behind `next`, moves to the cursor, after `last`.
+ */
+function skipDep(c: Node, last: Edge | null, next: Edge, e: Edge): void {
+  const after = next.nextDep!;
+  const tail = c.lastDep!;
+
+  if (last !== null) last.nextDep = after;
+  else c.firstDep = after;
+  after.prevDep = last;
+
+  next.prevDep = tail;
+  next.nextDep = null;
+  tail.nextDep = next;
+  c.lastDep = next;
+  // A failed marked pass can leave a marked suffix behind: stay inside it.
+  if (tail.ver === Seen.Unread) next.ver = Seen.Unread;
+
+  if (e !== after) moveDep(c, e, last, after);
 }
 
 /**
