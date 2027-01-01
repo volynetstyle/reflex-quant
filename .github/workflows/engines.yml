@@ -20,7 +20,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      # Nothing is timed if one of the versions does not compile.
+      - run: |
+          while read -r name ref; do
+            git worktree add --detach ".cache/at/$name" "$ref"
+            echo "$name"
+            node node_modules/typescript/bin/tsc -p ".cache/at/$name/tsconfig.build.json" --noEmit --emitDeclarationOnly false
+          done < <(jq -r '.versions | to_entries[] | "\(.key) \(.value)"' bench/engines/plan.json)
       - id: read
         run: echo "plan=$(jq -c . bench/engines/plan.json)" >> "$GITHUB_OUTPUT"
 

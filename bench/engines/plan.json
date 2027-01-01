@@ -3,14 +3,14 @@
   "versions": {
     "base": "v1.8.0",
     "A": "fd81b636cf4a7d0941baf46273878a28cda62289",
-    "loop": "525ac94ca2acd2bba268d8c11840859983969cd3",
-    "do": "310b389861752214ebaf93712b3ebd6a7d910558",
-    "direct": "308af4b9e96f5f37e627d7e30235e012b77d6e02",
-    "wrap": "4bdcc846f7d0965f7406e7f641005adcf2594858",
-    "near": "e862fa45a5f5c29ffea6a618521bcd3ffc1d1f1c",
+    "loop": "7bf206628f50bb914c62386419bc53befb207e38",
+    "do": "a1a89406a10db6131fb5359ab891fe17d758a53d",
+    "direct": "5e08274c4f39d5a927eca1f7a9501b86be6eac28",
+    "wrap": "1a12330d03ccd8d2a7104e8a6ceebf6dce7af35d",
+    "near": "069b3cb891702e5c8b030030c354ca85c246e8b5",
     "all": "15bf606b386aa0535534974697dbfd833af7cb1a",
-    "allwrap": "3d61a8f8948de31faf4bf95f2b04857976539235",
-    "allnear": "d30033ee5b23f61f8ab3411a0dc3a4bc0ebc85c7"
+    "allwrap": "a9f953bc1b68371cdf0b8e5ec08f28b1f6c40ccf",
+    "allnear": "ef4858fe4b02d486e9e59b49c5ee2bebb9783618"
   },
   "jobs": [
     "suite",
