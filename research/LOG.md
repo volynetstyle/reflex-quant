@@ -4294,3 +4294,101 @@ among 100 has a spread of -8 to +16 % there and decides nothing.
 
 **Rejected.** *The same for `computed`.* It has subscribers, so it would need the ninth
 field, and every signal would pay for it.
+
+## What an application's minifier does to a write (2027-01-01)
+
+**The question.** The shape 1.6.1 gave the kernel is that of the published file. An
+application minifies that file again. 1.8.0 was put through esbuild (Vite up to 7),
+terser (webpack), swc (Next.js, Rspack) and rolldown (Vite 8), and each build ran in 60
+to 100 fresh processes (`fresh.mjs`; branch `research/engines-jsc`, runs 53043979321,
+53042587254 and 53044931690).
+
+**Reads keep what 1.6.1 gave them, a `set` does not.** `set` of a signal without
+readers, median in ns, and in brackets the processes of 60 above 1.35 times the fast
+ones. Every column is one machine, so compare down and not across:
+
+| 1.8.0 | Node 22 | Node 24 | Node 26 | JavaScriptCore |
+|---|---:|---:|---:|---:|
+| as published | 3.75 (0) | 2.23 (0) | 2.16 (0) | 5.50 (1) |
+| terser | 7.74 (60) | 3.89 (60) | 3.69 (60) | 8.09 (57) |
+| swc | 5.30 (60) | 3.02 (57) | 2.91 (60) | 5.31 (0) |
+| rolldown | 6.87 (42) | 2.23 (6) | 2.17 (1) | 5.30 (1) |
+
+esbuild is level with the published file. **Three causes**, each found by taking it away
+(terser without two of its options is level again: 3.75, 2.23, 2.17 and 5.30):
+
+1. *A function made at every call.* terser moves a function with one caller into it, as
+   `(function (s, value) {...})(s, value)`, if the function is declared before that
+   caller. This hit `write` in `set`, `watcher` in `effect` and `skipDep` in `miss`: 64
+   bytes more for every `set`, every effect made, and every read that skips the same
+   edge again. Both engines pay.
+2. *A looser comparison.* `old !== old`, the test for NaN, becomes `old != old`. After
+   values of several types V8 has no short form for it: 0.7 to 1.6 ns a `set`, and
+   nothing in JavaScriptCore.
+3. *`mark` small enough to inline.* `(flags & 16) !== 0` becomes `flags & 16`, and the
+   bytecode of `mark` falls from 474 to 442 (terser) and 436 (rolldown), below V8's 460.
+   `set` has no room left then.
+
+**Change.** None of the three is a mechanism, and no answer, order or counter changes.
+
+- *`set` and `write` stand in `src/write.ts`*, above the host, `set` first. A minifier
+  cannot move a constant into a function that names it before it exists. `effect` is
+  `start` in the host, before `watcher`, and `skipDep` is in the kernel, after `miss`,
+  for the same reason.
+- *Only numbers are asked whether they are NaN.* `typeof value === "number"` comes
+  first, so the comparison sees numbers alone and costs the same strict or loose.
+- *`mark` spells out `bump` and `trim`*, as it did `woken` and `written`. 521 bytes now,
+  and 483 to 530 after the four tools. V8 offers no way but its size to keep a function
+  a call, so this one still leans on 460; what it leans with is its own code.
+
+**Result.** `set` without readers, median ns of 40 processes that had the same past
+(run 53143549870; compare within a column, 1.8.0 / this change):
+
+| build | Node 22 | Node 24 | Node 26 | JavaScriptCore | M1, Node 22 | M1, Node 24 | M1, JavaScriptCore |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as published | 3.43 / 3.43 | 1.65 / 1.61 | 2.47 / 2.46 | 2.98 / 2.98 | 3.19 / 3.08 | 3.37 / 3.20 | 5.35 / 5.39 |
+| esbuild | 4.06 / 3.43 | 2.03 / 1.78 | 3.28 / 2.74 | 2.98 / 2.98 | 3.17 / 3.09 | 3.38 / 3.43 | 5.31 / 5.39 |
+| terser | 7.55 / 3.43 | 3.45 / 1.62 | 4.98 / 2.46 | 7.80 / 3.24 | 6.17 / 3.05 | 6.03 / 3.20 | 9.04 / 5.77 |
+| swc | 5.30 / 3.43 | 2.82 / 1.88 | 4.11 / 2.74 | 3.24 / 3.24 | 3.68 / 3.14 | 3.77 / 3.35 | 6.05 / 5.92 |
+| rolldown | 6.86 / 3.43 | 1.66 / 1.63 | 2.47 / 2.46 | 3.00 / 3.00 | 5.29 / 3.06 | 3.44 / 3.23 | 5.39 / 5.33 |
+
+The 92 rows, every build after the same steps, steady, geomean against 1.8.0: 1.001 in
+V8 and 1.000 in JavaScriptCore on x64, 1.005 and 1.028 on M1. The 1.028 is one row,
+`write.no-subscribers`, which has two modes (700 and 3000 ns) in every build, 1.8.0 too;
+the second copy of the same build gives 1.011. M1 runners are too noisy for single rows.
+
+**Two other forms**, measured against this one (branch `research/minified-parts`). Both
+let the kernel call the host through a second hook. With `set` in the kernel in front of
+`write` (`allwrap`), `batch.writes-32` costs 3 to 9 % more in four drivers and
+`track.stable-1` 14 % more on two kinds of Xeon. With `set` and `write` merged, seven
+rows moved by up to 24 %, and **not because merging costs anything.** The harness has two
+loops around a step in one function, and V8 inlines at most 920 bytes of bytecode into
+it: one whole write. In 1.8.0 the loop that is timed got it, in the merged form the
+other. With one loop in the driver, or with a larger budget, the difference is gone in
+all those rows, the gain of `effect.rerun-1` as well (run 53147399484). Other orders of
+the functions in the file, other addresses of the code and other addresses of the
+objects change nothing (16 of each, run 53143817988). Compiled in the program's thread
+1.8.0 gets the slow loop itself (13.2 for 9.3 ns); this change does not.
+
+`value-sort.256x32`, 6 % in the first run, is not a loss: 1.000 on ten machines with
+three builds of each version (0.988 to 1.009, run 53143554625).
+
+**Open.**
+
+- `diamonds@1024` in JavaScriptCore on one processor, EPYC 9V74: 10 to 15 % slower in
+  about 40 % of the processes, in 5 % with 1.8.0 and in 2 % with `allwrap`. Not on five
+  other processors and not seen on M1. It does not depend on the order of the functions,
+  and none of the parts shows it alone. The cause is not known.
+- `chain-cutoff@1024` in V8 on x64: 1.1 to 1.5 ms more, once, within the first 63 steps.
+  It comes with the larger `mark`, and is not there when V8 compiles in the program's
+  thread. Steady times are level.
+- Constants that a minifier makes variables. A read that runs a computed takes 22.2 to
+  22.5 ns in Node 26 in every build that keeps `const`, and 24.8 to 25.8 in esbuild's and
+  swc's, before this change and after it. In Node 22 and 24 the difference is about 5 %.
+
+**Guard** (`npm run test:bench`). `consumers.test.mjs` minifies `dist/index.js`, all of
+it and what is left for an application that imports seven names, with the four tools:
+the same answers over the scenarios, no function inside another, and no operation that
+allocates two bytes more, counted in the interpreter. `inlining.test.mjs` asks V8 for
+the sizes and the room after each tool. On the sources of 1.8.0 both fail in Node 22, 24
+and 26, with the three closures, the 64 bytes and `mark` by name (run 53051376758).

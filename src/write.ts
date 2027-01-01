@@ -11,9 +11,9 @@ import { bump, mark, wake, woken, written } from "./kernel";
 
 /**
  * The public `set`: store, then run what the write scheduled, unless a batch or
- * a drain is open. It is not merged with `write`: some writes then cost about a
- * fifth more (research/LOG.md, "What an
- * application's minifier does to a write").
+ * a drain is open. It is small, so V8 inlines it at every call, also where its
+ * budget has no room for another `write` (research/LOG.md, "What an application's
+ * minifier does to a write").
  */
 export function set(s: Node, value: unknown): void {
   if (write(s, value) && size !== 0 && hold === 0) drain(null);
