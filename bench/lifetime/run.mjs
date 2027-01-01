@@ -11,7 +11,7 @@ const here = import.meta.dirname;
 const root = path.resolve(here, "../..");
 const out = path.resolve(process.argv[2] ?? "artifacts");
 const cache = path.join(root, ".cache/lifetime");
-mkdirSync(out, { recursive: true });
+if (process.argv[2] !== "--build") mkdirSync(out, { recursive: true });
 mkdirSync(cache, { recursive: true });
 const { outputFiles } = await build({ entryPoints: [path.join(root, "src/index.ts")], bundle: true, write: false, format: "esm", target: "es2022", define: { __DEV__: "false", __STATS__: "false" }, minifySyntax: true });
 const text = outputFiles[0].text;
@@ -45,6 +45,7 @@ function local(exported) {
 }
 const files = {};
 for (const [variant, source] of Object.entries(variants)) writeFileSync((files[variant] = path.join(cache, `${variant.replace(/\W+/g, "-")}.mjs`)), source);
+if (process.argv[2] === "--build") process.exit();
 
 const run = (script, args, flags = []) => execFileSync(process.execPath, ["--expose-gc", ...flags, path.join(here, script), ...args], { encoding: "utf8", maxBuffer: 1 << 29 });
 const last = (said) => JSON.parse(said.trimEnd().split("\n").findLast((line) => line.startsWith("{")));

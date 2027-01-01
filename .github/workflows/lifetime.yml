@@ -28,9 +28,9 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: node bench/lifetime/run.mjs artifacts
-      - run: cat artifacts/lifetime.md >> "$GITHUB_STEP_SUMMARY"
+      - run: node bench/lifetime/run.mjs --build && node bench/lifetime/pauses.mjs artifacts
+      - run: cat artifacts/pauses.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lifetime-${{ matrix.node }}-${{ matrix.copy }}
+          name: pauses-${{ matrix.node }}-${{ matrix.copy }}
           path: artifacts/
