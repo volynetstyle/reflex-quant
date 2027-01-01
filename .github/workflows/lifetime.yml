@@ -1,0 +1,36 @@
+name: Lifetime
+# How long V8's knowledge of a class lives (bench/lifetime).
+on:
+  push:
+    branches: [research/jit-lifetime]
+    paths: ["bench/lifetime/**", ".github/workflows/lifetime.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: lifetime
+  cancel-in-progress: true
+jobs:
+  lifetime:
+    name: node ${{ matrix.node }} / ${{ matrix.copy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.23.4", "24", "26"]
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: node bench/lifetime/run.mjs artifacts
+      - run: cat artifacts/lifetime.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lifetime-${{ matrix.node }}-${{ matrix.copy }}
+          path: artifacts/
