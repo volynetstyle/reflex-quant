@@ -403,7 +403,12 @@ function pull(root: Node): void {
   root.flags = __DEV__
     ? (f & ~Flag.Validate) | Flag.Checking
     : f & ~Flag.Validate;
+  // The top of the work stack goes through a local, as in `mark`'s exits: a run
+  // in between leaves it as it was, so here it is only written. Read back just
+  // after a node's flags were written, it costs JavaScriptCore a false
+  // dependency where the two addresses look alike.
   const base = top;
+  let at = base;
   let n = root;
   let e = root.firstDep;
 
@@ -451,7 +456,8 @@ function pull(root: Node): void {
               s.flags = __DEV__
                 ? (sf & ~Flag.Validate) | Flag.Checking
                 : sf & ~Flag.Validate;
-              stack[top++] = e;
+              stack[at] = e;
+              top = ++at;
               n = s;
               e = s.firstDep;
               continue;
@@ -472,14 +478,15 @@ function pull(root: Node): void {
 
       // Climb; a parent whose child changed runs as well.
       for (;;) {
-        if (top === base) {
+        if (at === base) {
           trim();
 
           return;
         }
 
-        const up = stack[--top] as Edge;
-        stack[top] = null;
+        const up = stack[--at] as Edge;
+        top = at;
+        stack[at] = null;
         n = up.to;
 
         if (up.from.ver === (up.ver & Seen.Version)) {
@@ -493,9 +500,10 @@ function pull(root: Node): void {
   } catch (error) {
     for (;;) {
       if (n.fn !== null) reopen(n);
-      if (top === base) break;
-      n = (stack[--top] as Edge).to;
-      stack[top] = null;
+      if (at === base) break;
+      n = (stack[--at] as Edge).to;
+      top = at;
+      stack[at] = null;
     }
     trim();
     throw error;
