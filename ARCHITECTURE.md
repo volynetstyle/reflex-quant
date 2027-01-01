@@ -37,9 +37,13 @@ Quant separates four concerns.
 ### 1. Kernel mechanism
 
 The kernel consists of the graph representation in `src/graph.ts` and the
-machine in `src/kernel.ts`. The graph holds node and edge types, flags and
+machine in `src/kernel.ts` and `src/write.ts`. The graph holds node and edge types, flags and
 local intrusive-list operations. The machine owns execution context,
 dependency tracking, propagation and validation, including the work stack.
+`src/write.ts` holds the first step of a propagation, `write`, and in front of it the
+public `set`, which delivers what the write scheduled. `set` belongs to the host and
+is the only caller of `write`, so both stand in one module above the host, `set`
+first ("What a build may change"). `write` itself uses nothing of the host.
 The release build bundles these into a standalone module per format, with
 research instrumentation and development diagnostics eliminated; a separate
 development build keeps the diagnostics. The release check verifies these
@@ -122,7 +126,7 @@ It does **not** mean ownership of multiple effects, cleanups, resources, compone
 
 The host may decide **when** eligible watcher work runs. The kernel decides only **what reactive evidence exists** and when the host must be notified.
 
-**Host precondition: the wake hook is not reentrant.** The kernel calls the hook installed with `onWake` from inside `write` and `mark`, in the middle of a propagation whose flags, witnesses and work stack are not yet consistent. The hook must run no user code and call no kernel operation (read, write, validation, execution, disposal) synchronously; it may only record the watcher for later delivery, as `host.ts` `wake` does. Every soundness argument for the certificate and every tracking bound treats `mark` as one step that user code cannot interleave. The public API installs only the reference host, so no program can break this; a different host must keep it. The development build does not diagnose it. The second hook, which delivers, is called at the end of `write`, when the propagation is complete, and may run user code.
+**Host precondition: the wake hook is not reentrant.** The kernel calls the hook installed with `onWake` from inside `write` and `mark`, in the middle of a propagation whose flags, witnesses and work stack are not yet consistent. The hook must run no user code and call no kernel operation (read, write, validation, execution, disposal) synchronously; it may only record the watcher for later delivery, as `host.ts` `wake` does. Every soundness argument for the certificate and every tracking bound treats `mark` as one step that user code cannot interleave. The public API installs only the reference host, so no program can break this; a different host must keep it. The development build does not diagnose it.
 
 Do not move scheduling, ownership, or lifecycle policy into the kernel merely because another runtime does so.
 

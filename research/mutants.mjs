@@ -18,6 +18,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const cache = path.join(root, ".cache/mutants");
 const K = "kernel.ts";
 const T = "kernel.ts";
+const W = "write.ts";
 const H = "host.ts";
 const I = "index.ts";
 const G = "graph.ts";
@@ -120,7 +121,7 @@ export const mutants = [
     [K, "? Flag.Dirty | Flag.Woken : Flag.Stale);\n", "? Flag.Dirty | Flag.Stale : Flag.Stale);\n", 2]],
   ["woken-when-running", "a running watcher gets STALE (versions decide), not WOKEN|DIRTY",
     [K, "          f | ((f & Flag.Busy) === 0 ? Flag.Dirty", "          f | (n.fn !== null ? Flag.Dirty"],
-    [K, "      n.flags = woken(f);\n", "      n.flags = f | (n.fn !== null ? Flag.Dirty | Flag.Woken : Flag.Stale);\n"]],
+    [W, "      n.flags = woken(f);\n", "      n.flags = f | (n.fn !== null ? Flag.Dirty | Flag.Woken : Flag.Stale);\n"]],
   ["no-fresh-source", "a source without subscribers is absent before any scan (optimization)",
     [T, "  if (first === null) return attach(c, s, last, next);\n  if (first.to !== c) {\n", "  if (first !== null && first.to !== c) {\n"],
     [T, "  } else if (first.ver === Seen.Unread && ", "  } else if (first !== null && first.ver === Seen.Unread && "]],
@@ -181,7 +182,7 @@ export const mutants = [
     [K, "  if (version === 0) expire(n);\n", ""],
     [K, "    if (version === 0) expire(s);\n", ""]],
   ["wake-guard", "the kernel wakes a watcher only when it is neither STALE nor WOKEN (re-delivery after a failed validation)",
-    [K, "      n.flags = woken(f);\n      wake(n);", "      n.flags = woken(f);\n      if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
+    [W, "      n.flags = woken(f);\n      wake(n);", "      n.flags = woken(f);\n      if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
     [K, "? Flag.Dirty | Flag.Woken : Flag.Stale);\n        wake(n);", "? Flag.Dirty | Flag.Woken : Flag.Stale);\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"],
     [K, "        n.flags = f | Flag.Stale;\n        wake(n);", "        n.flags = f | Flag.Stale;\n        if ((f & (Flag.Stale | Flag.Woken)) === 0) wake(n);"]],
   ["no-retry", "a watcher whose validation threw stays runnable by a plain run (V1)",

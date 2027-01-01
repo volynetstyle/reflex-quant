@@ -25,6 +25,7 @@ const T = "kernel.ts";
 const K = "kernel.ts";
 const H = "host.ts";
 const I = "index.ts";
+const W = "write.ts";
 
 const prefixScan =
   "    let p = last !== null ? last.prevDep : null;\n    let budget = Limit.Scan;\n    while (p !== null && p.from !== s && --budget !== 0) p = p.prevDep;\n    if (p !== null && p.from === s) {\n      if (__STATS__) stats.dups++;\n      return s.value;\n    }\n";
@@ -47,18 +48,24 @@ export const variants = {
 };
 
 /**
- * The public read paths against the release (read and peek are kernel read and
- * peek under the public type, LOG 30; set is kernel write). get-function is the
- * earlier form, kept as a regression guard; flush-call, size-first and commit
- * (research/COST-MODEL.md) are retired. None changes an answer: run.mjs
+ * The public write and read paths against the release (current: set tests
+ * the queue itself, LOG 27; read and peek are kernel track and peek
+ * under the public type, LOG 30). flush-call and get-function are the earlier
+ * forms, kept as regression guards; size-first and commit, measured in two
+ * runs (research/COST-MODEL.md), are retired. None changes an answer: run.mjs
  * requires equal checksums, and the test suite runs against each source copy
  * (QUANT_SRC=.cache/cost/src/surface-<v>).
  */
 export const surfaceVariants = {
-  current: ["as released"],
+  current: ["set tests the queue itself: as released"],
   "universal-read": [
     "signals read through the compatible universal read (kernel read), as 1.x code does, instead of readSignal",
     [I, "export const readSignal: <T>(source: Signal<T>) => T = (\n  __DEV__ ? checkedReadSignal : track\n) as never;", "export const readSignal: <T>(source: Signal<T>) => T = readNode as never;"],
+  ],
+  "flush-call": [
+    "set calls flush() (previous release)",
+    [W, 'import { drain, hold, size } from "./host";', 'import { flush } from "./host";'],
+    [W, "  if (write(s, value) && size !== 0 && hold === 0) drain(null);", "  write(s, value);\n  flush();"],
   ],
   "get-function": [
     "readSignal and peek as surface functions around kernel track and peek (an earlier release's form)",

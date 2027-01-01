@@ -3,7 +3,8 @@ import { CounterLimit, Flag, Limit, Seen } from "../../src/graph";
 // Each assertion pins an optimization (O1, O2) or an asymptotic property;
 // removing the mechanism keeps every value correct and fails here.
 import { beforeEach, describe, expect, it } from "vitest";
-import { idle, createNode, read, stackHighWater, stackLength, stats, write } from "../../src/kernel";
+import { idle, createNode, read, stackHighWater, stackLength, stats } from "../../src/kernel";
+import { write } from "../../src/write";
 import type { Node } from "../../src/graph";
 import { check, checkGraph, edgeCount, resetStats } from "../support/graph";
 import { queueLength } from "../../src/host";

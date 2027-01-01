@@ -12,8 +12,8 @@ import {
   stackHighWater,
   stackLength,
   untracked,
-  write,
 } from "../../src/kernel";
+import { write } from "../../src/write";
 import { stop, watcher } from "../../src/host";
 import { run } from "../support/deliver";
 import { checkGraph, indexAfter } from "../support/graph";

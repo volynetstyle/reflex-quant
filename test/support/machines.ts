@@ -10,7 +10,8 @@ import {
 } from "../../reference/reflex/test/differential/harness";
 import type { Observation, Op, Program } from "../../reference/reflex/test/differential/api";
 import { RuntimeMachine } from "../../reference/reflex/test/differential/internal/machine/RuntimeMachine";
-import { createNode, read, track, write } from "../../src/kernel";
+import { createNode, read, track } from "../../src/kernel";
+import { write } from "../../src/write";
 import type { Node } from "../../src/graph";
 import { stop, watcher } from "../../src/host";
 import { ContractSpecMachine } from "./contract-spec";

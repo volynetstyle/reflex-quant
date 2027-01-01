@@ -43,7 +43,7 @@ const CALLS = ["miss", "pull", "mark", "drain"];
  * What an application calls, by its name in the kernel, and how many of them one
  * function has room for.
  */
-const ENTRIES = { read: 6, track: 6, peek: 6, write: 1 };
+const ENTRIES = { read: 6, track: 6, peek: 6, set: 1, write: 1 };
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "quant-inlining-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -119,13 +119,13 @@ test("reads and a write fit into their caller, whatever ran before", async (t) =
     const most = new Map();
     found.forEach((of, i) => {
       if (jobs[i][0] !== build) return;
-      // The kernel's `read` under the public name: a tool may number it.
+      // A name that is public as well: a tool may number it.
       for (const [as, { own, inlined }] of of) {
         const name = as.replace(/2$/, "");
         most.set(name, Math.max(most.get(name) ?? 0, own + inlined));
       }
     });
-    for (const name of ["read", "write"])
+    for (const name of ["read", "set", "write"])
       assert.ok(most.has(name), `${name} ${build} was never considered for inlining`);
     for (const [name, size] of most) {
       const room = Math.floor(ROOM / ENTRIES[name]);
